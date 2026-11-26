@@ -13,6 +13,7 @@ Every MeeTube release, newest first.<br>
 | [**3.6.8** Siuu](#368-siuu) | 2026-12-01 | Your buttons |
 | [**3.6.5** Vega](#365-vega) | 2026-11-30 | Ask |
 | [**3.6.4** Swag](#364-swag) | 2026-11-27 | Coolest |
+| [**3.6.1-fork** Fury](#361-fork-fury) | 2026-11-26 | MeeTune on launch, real-time audio quality picker, system link routing |
 | [**3.6.1** Fury](#361-fury) | 2026-11-25 | Refinement |
 | [**3.6.0** Sakura](#360-sakura) | 2026-11-24 | Android Auto |
 | [**3.5.8** Amber](#358-amber) | 2026-11-21 | Karaoke |
@@ -56,6 +57,7 @@ Every MeeTube release, newest first.<br>
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
 
+<<<<<<< HEAD
 ## 3.6.8 Siuu
 
 > **Your buttons**<br>
@@ -223,6 +225,15 @@ A big thank you to the MeeTube Community. Your reports, ideas and kind words sha
 ### Thanks
 
 A big thank you to the MeeTube Community. Your reports, ideas and kind words shape every update, and this one is for you. In this release thanks to @AbhishekGanvir, @memesflawless-sudo and @aaalthaff for reporting. Come say hi at [t.me/meetubecommunity](https://t.me/meetubecommunity).
+
+## 3.6.1-fork Fury
+
+> **MeeTune Default & Live Audio Quality**<br>
+> 📅 2026-11-26
+
+- **MeeTune by default:** Launches straight into MeeTune on startup.
+- **Real-time audio quality:** Tap the audio pill in MeeTune to switch streams instantly with a frosted glass picker.
+- **Link handling:** YouTube opens in MeeTube, YouTube Music opens in MeeTune.
 
 ## 3.6.1 Fury
 
