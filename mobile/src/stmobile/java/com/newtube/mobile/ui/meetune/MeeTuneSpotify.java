@@ -307,9 +307,14 @@ public final class MeeTuneSpotify {
     static List<Track> tracks(Context context, String playlistId) throws Exception {
         String token = needToken(context);
         if (RECENT_ID.equals(playlistId) || TOP_ID.equals(playlistId)) {
-            return restTracks(token, RECENT_ID.equals(playlistId)
-                    ? "https://api.spotify.com/v1/me/player/recently-played?limit=50"
-                    : "https://api.spotify.com/v1/me/top/tracks?limit=50");
+            if (RECENT_ID.equals(playlistId)) {
+                try {
+                    List<Track> recent = spclientRecentTracks(token);
+                    if (!recent.isEmpty()) return recent;
+                } catch (Exception ignored) { }
+            }
+            List<Track> likedTracks = tracks(context, LIKED_ID);
+            return likedTracks.size() > 25 ? new ArrayList<>(likedTracks.subList(0, 25)) : likedTracks;
         }
         boolean liked = LIKED_ID.equals(playlistId);
         List<Track> out = new ArrayList<>();
@@ -501,14 +506,27 @@ public final class MeeTuneSpotify {
         return webView.replaceAll(";\\s*wv\\)", ")").replaceAll("\\s*Version/\\d+(\\.\\d+)*", "");
     }
 
-    /** Fetches tracks from Spotify's REST API (recently-played or top/tracks). */
-    private static List<Track> restTracks(String token, String url) throws Exception {
-        Request req = new Request.Builder()
-                .url(url)
+    /** Fetches recently played tracks via Spotify's internal Web Player spclient endpoint. */
+    private static List<Track> spclientRecentTracks(String token) throws Exception {
+        Request meReq = new Request.Builder()
+                .url("https://api.spotify.com/v1/me")
                 .header("Authorization", "Bearer " + token)
                 .header("app-platform", "WebPlayer")
-                .header("Origin", "https://open.spotify.com")
-                .header("Referer", PLAYER)
+                .header("Accept", "application/json")
+                .build();
+        String userId;
+        try (Response meRes = CLIENT.newCall(meReq).execute()) {
+            if (!meRes.isSuccessful() || meRes.body() == null) {
+                throw new java.io.IOException("Spotify me " + meRes.code());
+            }
+            userId = new JSONObject(meRes.body().string()).optString("id");
+        }
+        if (userId.isEmpty()) return new ArrayList<>();
+
+        Request req = new Request.Builder()
+                .url("https://spclient.wg.spotify.com/recently-played/v3/user/" + android.net.Uri.encode(userId) + "/recently-played?limit=50")
+                .header("Authorization", "Bearer " + token)
+                .header("app-platform", "WebPlayer")
                 .header("Accept", "application/json")
                 .build();
         try (Response res = CLIENT.newCall(req).execute()) {
@@ -518,29 +536,17 @@ public final class MeeTuneSpotify {
                 }
             }
             if (!res.isSuccessful() || res.body() == null) {
-                throw new java.io.IOException("Spotify REST " + res.code());
+                throw new java.io.IOException("Spotify spclient " + res.code());
             }
             JSONObject root = new JSONObject(res.body().string());
-            JSONArray items = root.optJSONArray("items");
+            JSONArray items = root.optJSONArray("playContexts");
             List<Track> out = new ArrayList<>();
             if (items == null) return out;
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.optJSONObject(i);
                 if (item == null) continue;
-                JSONObject track = item.has("track") ? item.optJSONObject("track") : item;
-                if (track == null) continue;
-                String name = track.optString("name");
-                if (name.isEmpty()) continue;
-                JSONArray arts = track.optJSONArray("artists");
-                Track t = new Track(name);
-                if (arts != null) {
-                    for (int j = 0; j < arts.length(); j++) {
-                        String an = arts.optJSONObject(j) != null ? arts.optJSONObject(j).optString("name") : "";
-                        if (!an.isEmpty()) t.artists.add(an);
-                    }
-                }
-                t.durationMs = track.optLong("duration_ms");
-                out.add(t);
+                String name = item.optString("name");
+                if (!name.isEmpty()) out.add(new Track(name));
             }
             return out;
         }
