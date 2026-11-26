@@ -328,7 +328,7 @@ android {
             // MEETUBE: every release has a code name after its number (Settings > About, App info);
             // APK files and the update manifest use the number alone.
             versionCode 30601
-            versionName "3.6.1 Fury"
+            versionName "3.6.1-fork Fury"
         }
     }
 }
