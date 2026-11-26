@@ -314,7 +314,7 @@ public final class MeeTuneSpotify {
                 } catch (Exception ignored) { }
             }
             List<Track> likedTracks = tracks(context, LIKED_ID);
-            return likedTracks.size() > 25 ? new ArrayList<>(likedTracks.subList(0, 25)) : likedTracks;
+            return likedTracks.size() > 50 ? new ArrayList<>(likedTracks.subList(0, 50)) : likedTracks;
         }
         boolean liked = LIKED_ID.equals(playlistId);
         List<Track> out = new ArrayList<>();

@@ -384,7 +384,7 @@ final class MusicApi {
                 }
                 if (!artistOk) continue;
                 long ms = MeeTuneCanvas.durationMs(item.duration != null ? item.duration : lastTime(item.subtitle));
-                if (durationMs > 0 && ms > 0 && Math.abs(ms - durationMs) > 5000) continue;
+                if (durationMs > 0 && ms > 0 && Math.abs(ms - durationMs) > 12000) continue;
                 return item;
             }
         }
