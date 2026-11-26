@@ -420,8 +420,10 @@ public final class MeeTuneLibrary {
         Toast.makeText(a, R.string.meetune_spotify_loading, Toast.LENGTH_SHORT).show();
         MeeTune.run(a, () -> MeeTuneSpotify.playlists(a), (lists, error) -> {
             if (lists == null || lists.isEmpty()) {
-                Toast.makeText(a, lists == null ? R.string.meetune_spotify_import_failed : R.string.meetune_spotify_none,
-                        Toast.LENGTH_LONG).show();
+                String msg = lists == null && error != null && error.getMessage() != null
+                        ? "Spotify error: " + error.getMessage()
+                        : a.getString(lists == null ? R.string.meetune_spotify_import_failed : R.string.meetune_spotify_none);
+                Toast.makeText(a, msg, Toast.LENGTH_LONG).show();
                 return;
             }
             String[] names = new String[lists.size()];
