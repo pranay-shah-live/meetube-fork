@@ -66,6 +66,8 @@ public final class MeeTuneSpotify {
     private static final String[] OPERATIONS = {"searchDesktop", "canvas", "libraryV3", "fetchPlaylist", "fetchLibraryTracks"};
     /** Liked Songs, listed with the playlists. */
     static final String LIKED_ID = "liked";
+    static final String RECENT_ID = "recent";
+    static final String TOP_ID = "top";
     private static final String[] HOSTS = {"https://open.spotify.com", "https://accounts.spotify.com",
             "https://www.spotify.com", "https://spotify.com", "https://api-partner.spotify.com"};
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build();
@@ -277,6 +279,8 @@ public final class MeeTuneSpotify {
                 new JSONObject().put("offset", 0).put("limit", 1));
         JSONObject tracks = obj(liked, "me", "library", "tracks");
         if (tracks != null && tracks.optInt("totalCount") > 0) out.add(new Playlist(LIKED_ID, "Liked Songs", tracks.optInt("totalCount")));
+        out.add(new Playlist(RECENT_ID, "Recently Played (History)", 50));
+        out.add(new Playlist(TOP_ID, "Top Tracks (Recommendations)", 50));
         for (int offset = 0; offset < 2000; offset += 50) {
             JSONObject page = obj(query(token, "libraryV3", code(context, "libraryV3", LIBRARY), new JSONObject()
                     .put("filters", new JSONArray().put("Playlists")).put("order", JSONObject.NULL).put("textFilter", "")
@@ -302,6 +306,11 @@ public final class MeeTuneSpotify {
     /** A playlist's songs, in order (episodes and local files left out). Blocking. */
     static List<Track> tracks(Context context, String playlistId) throws Exception {
         String token = needToken(context);
+        if (RECENT_ID.equals(playlistId) || TOP_ID.equals(playlistId)) {
+            return restTracks(token, RECENT_ID.equals(playlistId)
+                    ? "https://api.spotify.com/v1/me/player/recently-played?limit=50"
+                    : "https://api.spotify.com/v1/me/top/tracks?limit=50");
+        }
         boolean liked = LIKED_ID.equals(playlistId);
         List<Track> out = new ArrayList<>();
         for (int offset = 0; offset < 10_000; offset += 100) {
@@ -490,5 +499,44 @@ public final class MeeTuneSpotify {
     /** A WebView's agent without its "; wv" and "Version/x" (Spotify's sign-in refuses an embedded browser). */
     private static String agent(String webView) {
         return webView.replaceAll(";\\s*wv\\)", ")").replaceAll("\\s*Version/\\d+(\\.\\d+)*", "");
+    }
+
+    /** Fetches tracks from Spotify's REST API (recently-played or top/tracks). */
+    private static List<Track> restTracks(String token, String url) throws Exception {
+        okhttp3.Request req = new okhttp3.Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer " + token)
+                .build();
+        try (okhttp3.Response res = new okhttp3.OkHttpClient().newCall(req).execute()) {
+            if (!res.isSuccessful() || res.body() == null) {
+                throw new java.io.IOException("Spotify REST " + res.code());
+            }
+            JSONObject root = new JSONObject(res.body().string());
+            JSONArray items = root.optJSONArray("items");
+            List<Track> out = new ArrayList<>();
+            if (items == null) return out;
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) continue;
+                JSONObject track = item.has("track") ? item.optJSONObject("track") : item;
+                if (track == null) continue;
+                String name = track.optString("name");
+                if (name.isEmpty()) continue;
+                JSONArray arts = track.optJSONArray("artists");
+                StringBuilder artist = new StringBuilder();
+                if (arts != null) {
+                    for (int j = 0; j < arts.length(); j++) {
+                        String an = arts.optJSONObject(j) != null ? arts.optJSONObject(j).optString("name") : "";
+                        if (!an.isEmpty()) {
+                            if (artist.length() > 0) artist.append(", ");
+                            artist.append(an);
+                        }
+                    }
+                }
+                int secs = (int) Math.round(track.optLong("duration_ms") / 1000.0);
+                out.add(new Track(name, artist.toString(), secs));
+            }
+            return out;
+        }
     }
 }
