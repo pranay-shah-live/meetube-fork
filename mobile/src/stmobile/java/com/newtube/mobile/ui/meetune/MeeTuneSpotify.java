@@ -523,18 +523,15 @@ public final class MeeTuneSpotify {
                 String name = track.optString("name");
                 if (name.isEmpty()) continue;
                 JSONArray arts = track.optJSONArray("artists");
-                StringBuilder artist = new StringBuilder();
+                Track t = new Track(name);
                 if (arts != null) {
                     for (int j = 0; j < arts.length(); j++) {
                         String an = arts.optJSONObject(j) != null ? arts.optJSONObject(j).optString("name") : "";
-                        if (!an.isEmpty()) {
-                            if (artist.length() > 0) artist.append(", ");
-                            artist.append(an);
-                        }
+                        if (!an.isEmpty()) t.artists.add(an);
                     }
                 }
-                int secs = (int) Math.round(track.optLong("duration_ms") / 1000.0);
-                out.add(new Track(name, artist.toString(), secs));
+                t.durationMs = track.optLong("duration_ms");
+                out.add(t);
             }
             return out;
         }
