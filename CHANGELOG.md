@@ -13,6 +13,7 @@ Every MeeTube release, newest first.<br>
 | [**3.6.8** Siuu](#368-siuu) | 2026-12-01 | Your buttons |
 | [**3.6.5** Vega](#365-vega) | 2026-11-30 | Ask |
 | [**3.6.4** Swag](#364-swag) | 2026-11-27 | Coolest |
+| [**3.6.4-fork** Fury](#364-fork-fury) | 2026-11-27 | Spotify spclient recent tracks & Liked Songs recommendation fallback |
 | [**3.6.3-fork** Fury](#363-fork-fury) | 2026-11-27 | Fix Spotify history & recommendations import headers |
 | [**3.6.2-fork** Fury](#362-fork-fury) | 2026-11-26 | Layman audio quality labels, instant stream flush, Spotify history & recommendations import, in-app updater configuration |
 | [**3.6.1-fork** Fury](#361-fork-fury) | 2026-11-26 | MeeTune on launch, real-time audio quality picker, system link routing |
@@ -59,6 +60,7 @@ Every MeeTube release, newest first.<br>
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
 
+<<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
@@ -229,6 +231,14 @@ A big thank you to the MeeTube Community. Your reports, ideas and kind words sha
 ### Thanks
 
 A big thank you to the MeeTube Community. Your reports, ideas and kind words shape every update, and this one is for you. In this release thanks to @AbhishekGanvir, @memesflawless-sudo and @aaalthaff for reporting. Come say hi at [t.me/meetubecommunity](https://t.me/meetubecommunity).
+
+## 3.6.4-fork Fury
+
+> **Spotify Web Player spclient & Recommendations Fallback**<br>
+> 📅 2026-11-27
+
+- **Spotify Web Player spclient endpoint:** Robust fetching for recently played tracks without developer OAuth scope restrictions.
+- **Liked Songs recommendations fallback:** Automatically seeds recommendations using your top liked tracks.
 
 ## 3.6.3-fork Fury
 
