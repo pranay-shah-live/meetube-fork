@@ -407,6 +407,7 @@ public class MobileBrowseActivity extends MobileActivity
         bindViews();
         if (savedInstanceState == null) {
             beatBrandMark();
+            startActivity(new Intent(this, com.newtube.mobile.ui.meetune.MeeTuneActivity.class));
         }
         setupContentGrid();
         setupBottomNav();
