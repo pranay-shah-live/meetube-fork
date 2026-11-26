@@ -4381,6 +4381,7 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override public void selectFormat(FormatItem item) {
                 if (mExoPlayerController != null && item != null) {
                     mExoPlayerController.selectFormat(item);
+                    mExoPlayerController.setPositionMs(mExoPlayerController.getPositionMs());
                 }
             }
         };

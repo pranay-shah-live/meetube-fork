@@ -919,7 +919,7 @@ public final class MeeTunePlayerSkin {
             if (item == null || item.getTitle() == null) continue;
             TextView row = new TextView(ctx);
             boolean selected = item.isSelected();
-            row.setText((selected ? "✓  " : "     ") + item.getTitle());
+            row.setText((selected ? "✓  " : "     ") + formatAudioLabel(item));
             row.setTextColor(selected ? 0xFFFFFFFF : 0xCCFFFFFF);
             row.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
             row.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
@@ -927,6 +927,7 @@ public final class MeeTunePlayerSkin {
             row.setOnClickListener(v -> {
                 popup.dismiss();
                 if (!selected && mControls != null) {
+                    swapFormat();
                     mControls.selectFormat(item);
                 }
             });
@@ -939,6 +940,37 @@ public final class MeeTunePlayerSkin {
         int xOff = (anchor.getWidth() - card.getMeasuredWidth()) / 2;
         int yOff = -(anchor.getHeight() + card.getMeasuredHeight() + Math.round(8 * dp));
         popup.showAsDropDown(anchor, xOff, yOff);
+    }
+
+    private static String formatAudioLabel(com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item) {
+        String title = item.getTitle();
+        int kbps = -1;
+        String codec = "";
+        if (item.getTrack() != null && item.getTrack().format != null) {
+            int br = item.getTrack().format.bitrate;
+            if (br > 0) kbps = Math.round(br / 1000f);
+            String mime = item.getTrack().format.sampleMimeType;
+            String c = item.getTrack().format.codecs;
+            if ((mime != null && mime.contains("opus")) || (c != null && c.contains("opus"))) codec = "Opus";
+            else if ((mime != null && mime.contains("mp4a")) || (c != null && c.contains("mp4a"))) codec = "AAC";
+            else if (mime != null && mime.contains("ac3")) codec = "Dolby";
+        }
+        if (kbps <= 0 && title != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+(?:\\.[0-9]+)?)\\s*Mbps", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(title);
+            if (m.find()) {
+                try { kbps = Math.round(Float.parseFloat(m.group(1)) * 1000f); } catch (NumberFormatException ignored) {}
+            }
+            if (codec.isEmpty()) {
+                String low = title.toLowerCase(java.util.Locale.US);
+                if (low.contains("opus")) codec = "Opus";
+                else if (low.contains("mp4a") || low.contains("aac")) codec = "AAC";
+            }
+        }
+        if (kbps <= 0) return title;
+        String tier = kbps >= 120 ? "High" : (kbps >= 70 ? "Medium" : "Low");
+        return codec.isEmpty()
+                ? tier + " (" + kbps + " kbps)"
+                : tier + " · " + codec + " (" + kbps + " kbps)";
     }
 
     private boolean mFormatPending;
