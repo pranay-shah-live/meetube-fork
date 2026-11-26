@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.6.2-fork** Fury](#362-fork-fury) | 2026-11-26 | Layman audio quality labels, instant stream flush, Spotify history & recommendations import, in-app updater configuration |
 | [**3.6.1-fork** Fury](#361-fork-fury) | 2026-11-26 | MeeTune on launch, real-time audio quality picker, system link routing |
 | [**3.6.1** Fury](#361-fury) | 2026-11-25 | Refinement |
 | [**3.6.0** Sakura](#360-sakura) | 2026-11-24 | Android Auto |
@@ -53,6 +54,16 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.6.2-fork Fury
+
+> **Audio Quality Polish, Spotify History Import & In-app Updates**<br>
+> 📅 2026-11-26
+
+- **Layman audio labels:** Clear quality tiers (`High · Opus 150 kbps`, `Medium · Opus 80 kbps`, `Low · AAC 50 kbps`).
+- **Instant stream switch:** Immediate buffer flush and re-sync on quality selection with animated pill refresh.
+- **Spotify history & top tracks:** Directly import Recently Played and Top Tracks within the Spotify library menu.
+- **In-app updater:** Configured manifest updater targeting `pranay-shah-live/meetube-fork`.
 
 ## 3.6.1-fork Fury
 
