@@ -447,11 +447,20 @@ public final class MeeTuneSpotify {
 
     /** Fetches tracks from Spotify's REST API (recently-played or top/tracks). */
     private static List<Track> restTracks(String token, String url) throws Exception {
-        okhttp3.Request req = new okhttp3.Request.Builder()
+        Request req = new Request.Builder()
                 .url(url)
                 .header("Authorization", "Bearer " + token)
+                .header("app-platform", "WebPlayer")
+                .header("Origin", "https://open.spotify.com")
+                .header("Referer", PLAYER)
+                .header("Accept", "application/json")
                 .build();
-        try (okhttp3.Response res = new okhttp3.OkHttpClient().newCall(req).execute()) {
+        try (Response res = CLIENT.newCall(req).execute()) {
+            if (res.code() == 401) {
+                synchronized (MeeTuneSpotify.class) {
+                    sToken = null;
+                }
+            }
             if (!res.isSuccessful() || res.body() == null) {
                 throw new java.io.IOException("Spotify REST " + res.code());
             }
