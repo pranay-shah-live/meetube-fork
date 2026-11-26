@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.6.5-fork** Fury](#365-fork-fury) | 2026-11-27 | Increase Spotify history limit to 50 & improve YouTube Music track matching |
 | [**3.6.4-fork** Fury](#364-fork-fury) | 2026-11-27 | Spotify spclient recent tracks & Liked Songs recommendation fallback |
 | [**3.6.3-fork** Fury](#363-fork-fury) | 2026-11-27 | Fix Spotify history & recommendations import headers |
 | [**3.6.2-fork** Fury](#362-fork-fury) | 2026-11-26 | Layman audio quality labels, instant stream flush, Spotify history & recommendations import, in-app updater configuration |
@@ -56,6 +57,14 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.6.5-fork Fury
+
+> **Spotify 50-Track Import & Looser Matching**<br>
+> 📅 2026-11-27
+
+- **50-track limit:** Increased Recent / Recommendations cap to 50 tracks.
+- **Improved track matching:** Widened duration tolerance to 12s so slight intro/outro differences between Spotify and YouTube Music don't drop tracks.
 
 ## 3.6.4-fork Fury
 
