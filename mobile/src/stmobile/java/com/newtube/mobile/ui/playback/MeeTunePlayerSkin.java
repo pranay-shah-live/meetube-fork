@@ -96,6 +96,11 @@ public final class MeeTunePlayerSkin {
 
         /** MEETUNE(video song): the picture goes back to the video player's own view. */
         void videoBack();
+
+        @Nullable
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem> audioFormats();
+
+        void selectFormat(com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item);
     }
 
     private static final long TICK_MS = 250; // the sung line keeps up
@@ -879,7 +884,7 @@ public final class MeeTunePlayerSkin {
     /** Frosted-glass audio quality picker anchored above the format pill; switches stream in real time. */
     private void showAudioQualityPicker(View anchor) {
         java.util.List<com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem> formats =
-                mActivity != null ? mActivity.getAudioFormats() : null;
+                mControls != null ? mControls.audioFormats() : null;
         if (formats == null || formats.isEmpty()) {
             showDevice(mRoot.findViewById(R.id.meetune_player_device).getVisibility() != View.VISIBLE);
             return;
@@ -921,8 +926,8 @@ public final class MeeTunePlayerSkin {
             row.setPadding(Math.round(8 * dp), Math.round(10 * dp), Math.round(12 * dp), Math.round(10 * dp));
             row.setOnClickListener(v -> {
                 popup.dismiss();
-                if (!selected && mActivity != null) {
-                    mActivity.selectFormat(item);
+                if (!selected && mControls != null) {
+                    mControls.selectFormat(item);
                 }
             });
             card.addView(row);
