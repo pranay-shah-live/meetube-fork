@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.6.1-fork** Fury](#361-fork-fury) | 2026-11-26 | MeeTune on launch, real-time audio quality picker, system link routing |
 | [**3.6.1** Fury](#361-fury) | 2026-11-25 | Refinement |
 | [**3.6.0** Sakura](#360-sakura) | 2026-11-24 | Android Auto |
 | [**3.5.8** Amber](#358-amber) | 2026-11-21 | Karaoke |
@@ -52,6 +53,15 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.6.1-fork Fury
+
+> **MeeTune Default & Live Audio Quality**<br>
+> 📅 2026-11-26
+
+- **MeeTune by default:** Launches straight into MeeTune on startup.
+- **Real-time audio quality:** Tap the audio pill in MeeTune to switch streams instantly with a frosted glass picker.
+- **Link handling:** YouTube opens in MeeTube, YouTube Music opens in MeeTune.
 
 ## 3.6.1 Fury
 
