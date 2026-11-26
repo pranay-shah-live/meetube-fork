@@ -630,7 +630,8 @@ public final class MeeTunePlayerSkin {
     }
 
     private static String formatAudioLabel(com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item) {
-        String title = item.getTitle();
+        CharSequence rawTitle = item.getTitle();
+        String title = rawTitle != null ? rawTitle.toString() : null;
         int kbps = -1;
         String codec = "";
         if (item.getTrack() != null && item.getTrack().format != null) {
