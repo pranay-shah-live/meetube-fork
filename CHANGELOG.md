@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.6.3-fork** Fury](#363-fork-fury) | 2026-11-27 | Fix Spotify history & recommendations import headers |
 | [**3.6.2-fork** Fury](#362-fork-fury) | 2026-11-26 | Layman audio quality labels, instant stream flush, Spotify history & recommendations import, in-app updater configuration |
 | [**3.6.1-fork** Fury](#361-fork-fury) | 2026-11-26 | MeeTune on launch, real-time audio quality picker, system link routing |
 | [**3.6.1** Fury](#361-fury) | 2026-11-25 | Refinement |
@@ -54,6 +55,13 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.6.3-fork Fury
+
+> **Spotify Import Fix**<br>
+> 📅 2026-11-27
+
+- **Spotify history & top tracks fix:** Use shared HTTP client and WebPlayer headers so Spotify REST requests succeed.
 
 ## 3.6.2-fork Fury
 
