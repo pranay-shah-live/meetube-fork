@@ -13,6 +13,7 @@ Every MeeTube release, newest first.<br>
 | [**3.6.8** Siuu](#368-siuu) | 2026-12-01 | Your buttons |
 | [**3.6.5** Vega](#365-vega) | 2026-11-30 | Ask |
 | [**3.6.4** Swag](#364-swag) | 2026-11-27 | Coolest |
+| [**3.6.2-fork** Fury](#362-fork-fury) | 2026-11-26 | Layman audio quality labels, instant stream flush, Spotify history & recommendations import, in-app updater configuration |
 | [**3.6.1-fork** Fury](#361-fork-fury) | 2026-11-26 | MeeTune on launch, real-time audio quality picker, system link routing |
 | [**3.6.1** Fury](#361-fury) | 2026-11-25 | Refinement |
 | [**3.6.0** Sakura](#360-sakura) | 2026-11-24 | Android Auto |
@@ -57,6 +58,7 @@ Every MeeTube release, newest first.<br>
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
 
+<<<<<<< HEAD
 <<<<<<< HEAD
 ## 3.6.8 Siuu
 
@@ -225,6 +227,16 @@ A big thank you to the MeeTube Community. Your reports, ideas and kind words sha
 ### Thanks
 
 A big thank you to the MeeTube Community. Your reports, ideas and kind words shape every update, and this one is for you. In this release thanks to @AbhishekGanvir, @memesflawless-sudo and @aaalthaff for reporting. Come say hi at [t.me/meetubecommunity](https://t.me/meetubecommunity).
+
+## 3.6.2-fork Fury
+
+> **Audio Quality Polish, Spotify History Import & In-app Updates**<br>
+> 📅 2026-11-26
+
+- **Layman audio labels:** Clear quality tiers (`High · Opus 150 kbps`, `Medium · Opus 80 kbps`, `Low · AAC 50 kbps`).
+- **Instant stream switch:** Immediate buffer flush and re-sync on quality selection with animated pill refresh.
+- **Spotify history & top tracks:** Directly import Recently Played and Top Tracks within the Spotify library menu.
+- **In-app updater:** Configured manifest updater targeting `pranay-shah-live/meetube-fork`.
 
 ## 3.6.1-fork Fury
 
