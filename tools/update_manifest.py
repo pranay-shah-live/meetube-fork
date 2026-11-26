@@ -93,7 +93,8 @@ def translate(lines, target):
 
 
 def version_code(name):
-    major, minor, patch = (int(p) for p in name.split("."))
+    clean = name.split("-")[0]
+    major, minor, patch = (int(p) for p in clean.split("."))
     return major * 10000 + minor * 100 + patch
 
 
@@ -123,7 +124,7 @@ def parse_changelog(path):
     for raw in path.read_text(encoding="utf-8").splitlines():
         if raw.startswith("## "):
             flush()
-            heading = re.match(r"## (\d+\.\d+\.\d+)\b", raw)
+            heading = re.match(r"## (\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?)\b", raw)
             bullet, section = None, ""
             current = heading.group(1) if heading else None  # "## Unreleased" belongs to no version
             if current:
