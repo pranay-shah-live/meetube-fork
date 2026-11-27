@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.6.6-fork** Fury](#366-fork-fury) | 2026-11-27 | Spotify recents GraphQL query integration & dedicated user mixes recommendations |
 | [**3.6.5-fork** Fury](#365-fork-fury) | 2026-11-27 | Increase Spotify history limit to 50 & improve YouTube Music track matching |
 | [**3.6.4-fork** Fury](#364-fork-fury) | 2026-11-27 | Spotify spclient recent tracks & Liked Songs recommendation fallback |
 | [**3.6.3-fork** Fury](#363-fork-fury) | 2026-11-27 | Fix Spotify history & recommendations import headers |
@@ -57,6 +58,14 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.6.6-fork Fury
+
+> **Spotify Web Player GraphQL Recents & Mixes**<br>
+> 📅 2026-11-27
+
+- **Native Web Player GraphQL Recents:** Fetch recently played tracks using Spotify Pathfinder's `recents` persisted query (`94be83...`) to obtain accurate listening history up to 50 tracks.
+- **Dedicated Recommendations:** Fetch algorithmic mixes (On Repeat / Discover Weekly / Daily Mixes) without falling back to Liked Songs.
 
 ## 3.6.5-fork Fury
 

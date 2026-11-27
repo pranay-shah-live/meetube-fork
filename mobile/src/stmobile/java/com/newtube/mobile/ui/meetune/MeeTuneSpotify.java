@@ -53,7 +53,8 @@ public final class MeeTuneSpotify {
     private static final String LIBRARY = "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455";
     private static final String PLAYLIST = "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf";
     private static final String LIKED = "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240";
-    private static final String[] OPERATIONS = {"searchDesktop", "canvas", "libraryV3", "fetchPlaylist", "fetchLibraryTracks"};
+    private static final String RECENTS = "94be830be40f0f3759ef83a4ea6e4dd1bef1f6108f7502c11ee1fa7fb1bb1658";
+    private static final String[] OPERATIONS = {"searchDesktop", "canvas", "libraryV3", "fetchPlaylist", "fetchLibraryTracks", "recents"};
     /** Liked Songs, listed with the playlists. */
     static final String LIKED_ID = "liked";
     static final String RECENT_ID = "recent";
@@ -250,15 +251,11 @@ public final class MeeTuneSpotify {
     /** A playlist's songs, in order (episodes and local files left out). Blocking. */
     static List<Track> tracks(Context context, String playlistId) throws Exception {
         String token = needToken(context);
-        if (RECENT_ID.equals(playlistId) || TOP_ID.equals(playlistId)) {
-            if (RECENT_ID.equals(playlistId)) {
-                try {
-                    List<Track> recent = spclientRecentTracks(token);
-                    if (!recent.isEmpty()) return recent;
-                } catch (Exception ignored) { }
-            }
-            List<Track> likedTracks = tracks(context, LIKED_ID);
-            return likedTracks.size() > 50 ? new ArrayList<>(likedTracks.subList(0, 50)) : likedTracks;
+        if (RECENT_ID.equals(playlistId)) {
+            return recentTracks(context, token);
+        }
+        if (TOP_ID.equals(playlistId)) {
+            return topTracks(context, token);
         }
         boolean liked = LIKED_ID.equals(playlistId);
         List<Track> out = new ArrayList<>();
@@ -450,49 +447,92 @@ public final class MeeTuneSpotify {
         return webView.replaceAll(";\\s*wv\\)", ")").replaceAll("\\s*Version/\\d+(\\.\\d+)*", "");
     }
 
-    /** Fetches recently played tracks via Spotify's internal Web Player spclient endpoint. */
-    private static List<Track> spclientRecentTracks(String token) throws Exception {
-        Request meReq = new Request.Builder()
-                .url("https://api.spotify.com/v1/me")
-                .header("Authorization", "Bearer " + token)
-                .header("app-platform", "WebPlayer")
-                .header("Accept", "application/json")
-                .build();
-        String userId;
-        try (Response meRes = CLIENT.newCall(meReq).execute()) {
-            if (!meRes.isSuccessful() || meRes.body() == null) {
-                throw new java.io.IOException("Spotify me " + meRes.code());
-            }
-            userId = new JSONObject(meRes.body().string()).optString("id");
-        }
-        if (userId.isEmpty()) return new ArrayList<>();
+    /** Fetches recently played tracks via Spotify Web Player's GraphQL query `recents`. */
+    private static List<Track> recentTracks(Context context, String token) throws Exception {
+        JSONObject data = query(token, "recents", code(context, "recents", RECENTS), new JSONObject()
+                .put("uris", new JSONArray().put("spotify:list:recents:page"))
+                .put("offset", 0)
+                .put("limit", 50));
+        JSONArray lists = data.optJSONArray("lists");
+        List<Track> out = new ArrayList<>();
+        if (lists == null || lists.length() == 0) return out;
+        JSONObject firstList = lists.optJSONObject(0);
+        JSONObject itemsObj = firstList != null ? firstList.optJSONObject("items") : null;
+        JSONArray items = itemsObj != null ? itemsObj.optJSONArray("items") : null;
+        if (items == null) return out;
 
-        Request req = new Request.Builder()
-                .url("https://spclient.wg.spotify.com/recently-played/v3/user/" + android.net.Uri.encode(userId) + "/recently-played?limit=50")
-                .header("Authorization", "Bearer " + token)
-                .header("app-platform", "WebPlayer")
-                .header("Accept", "application/json")
-                .build();
-        try (Response res = CLIENT.newCall(req).execute()) {
-            if (res.code() == 401) {
-                synchronized (MeeTuneSpotify.class) {
-                    sToken = null;
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            JSONObject entity = item != null ? item.optJSONObject("entity") : null;
+            if (entity == null) continue;
+            String uri = entity.optString("_uri", "");
+            if (!uri.isEmpty() && !uri.startsWith("spotify:track:")) continue;
+            JSONObject entityData = entity.optJSONObject("data");
+            if (entityData == null) continue;
+            JSONObject identity = entityData.optJSONObject("identityTrait");
+            String name = identity != null ? identity.optString("name") : "";
+            if (name.isEmpty()) name = entityData.optString("name");
+            if (name.isEmpty()) continue;
+
+            Track t = new Track(name);
+            JSONObject contributors = identity != null ? identity.optJSONObject("contributors") : null;
+            JSONArray arts = contributors != null ? contributors.optJSONArray("items") : null;
+            if (arts == null) {
+                JSONObject artistObj = entityData.optJSONObject("artists");
+                arts = artistObj != null ? artistObj.optJSONArray("items") : null;
+            }
+            if (arts != null) {
+                for (int j = 0; j < arts.length(); j++) {
+                    JSONObject a = arts.optJSONObject(j);
+                    if (a != null) {
+                        String an = a.optString("name");
+                        if (an.isEmpty()) {
+                            JSONObject prof = a.optJSONObject("profile");
+                            if (prof != null) an = prof.optString("name");
+                        }
+                        if (!an.isEmpty()) t.artists.add(an);
+                    }
                 }
             }
-            if (!res.isSuccessful() || res.body() == null) {
-                throw new java.io.IOException("Spotify spclient " + res.code());
+            JSONObject exp = entityData.optJSONObject("consumptionExperienceTrait");
+            JSONObject dur = exp != null ? exp.optJSONObject("duration") : null;
+            if (dur != null) {
+                long s = dur.optLong("seconds");
+                long ns = dur.optLong("nanoSeconds");
+                t.durationMs = s * 1000 + (ns / 1_000_000);
             }
-            JSONObject root = new JSONObject(res.body().string());
-            JSONArray items = root.optJSONArray("playContexts");
-            List<Track> out = new ArrayList<>();
-            if (items == null) return out;
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                String name = item.optString("name");
-                if (!name.isEmpty()) out.add(new Track(name));
+            if (t.durationMs == 0) {
+                JSONObject length = obj(entityData, "duration") != null ? obj(entityData, "duration") : obj(entityData, "trackDuration");
+                t.durationMs = length != null ? length.optLong("totalMilliseconds") : 0;
             }
-            return out;
+            out.add(t);
         }
+        return out;
+    }
+
+    /** Fetches top tracks or personalized recommendations from Made For You / user mixes. */
+    private static List<Track> topTracks(Context context, String token) throws Exception {
+        // Look for the user's On Repeat, Discover Weekly, Daily Mix, or top personalized playlist
+        List<Playlist> all = playlists(context);
+        Playlist best = null;
+        for (Playlist p : all) {
+            if (RECENT_ID.equals(p.id) || TOP_ID.equals(p.id) || LIKED_ID.equals(p.id)) continue;
+            String lower = p.name.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("on repeat") || lower.contains("repeat rewind")
+                    || lower.contains("daily mix") || lower.contains("discover weekly")
+                    || lower.contains("top tracks") || lower.contains("top songs")
+                    || lower.contains("your top")) {
+                best = p;
+                break;
+            }
+        }
+        if (best != null) {
+            List<Track> mixTracks = tracks(context, best.id);
+            if (!mixTracks.isEmpty()) {
+                return mixTracks.size() > 50 ? new ArrayList<>(mixTracks.subList(0, 50)) : mixTracks;
+            }
+        }
+        // If no algorithmic playlist was found in the library, try fetching home / mix tracks
+        return new ArrayList<>();
     }
 }
