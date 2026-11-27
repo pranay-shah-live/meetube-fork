@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.newtube.mobile.R;
+import com.liskovsoft.smartyoutubetv2.tv.R;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
