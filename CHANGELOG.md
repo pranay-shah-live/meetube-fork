@@ -13,6 +13,7 @@ Every MeeTube release, newest first.<br>
 | [**3.6.8** Siuu](#368-siuu) | 2026-12-01 | Your buttons |
 | [**3.6.5** Vega](#365-vega) | 2026-11-30 | Ask |
 | [**3.6.4** Swag](#364-swag) | 2026-11-27 | Coolest |
+| [**3.6.6-fork** Fury](#366-fork-fury) | 2026-11-27 | Spotify recents GraphQL query integration & dedicated user mixes recommendations |
 | [**3.6.5-fork** Fury](#365-fork-fury) | 2026-11-27 | Increase Spotify history limit to 50 & improve YouTube Music track matching |
 | [**3.6.4-fork** Fury](#364-fork-fury) | 2026-11-27 | Spotify spclient recent tracks & Liked Songs recommendation fallback |
 | [**3.6.3-fork** Fury](#363-fork-fury) | 2026-11-27 | Fix Spotify history & recommendations import headers |
@@ -61,6 +62,7 @@ Every MeeTube release, newest first.<br>
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
 
+<<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
@@ -233,6 +235,14 @@ A big thank you to the MeeTube Community. Your reports, ideas and kind words sha
 ### Thanks
 
 A big thank you to the MeeTube Community. Your reports, ideas and kind words shape every update, and this one is for you. In this release thanks to @AbhishekGanvir, @memesflawless-sudo and @aaalthaff for reporting. Come say hi at [t.me/meetubecommunity](https://t.me/meetubecommunity).
+
+## 3.6.6-fork Fury
+
+> **Spotify Web Player GraphQL Recents & Mixes**<br>
+> 📅 2026-11-27
+
+- **Native Web Player GraphQL Recents:** Fetch recently played tracks using Spotify Pathfinder's `recents` persisted query (`94be83...`) to obtain accurate listening history up to 50 tracks.
+- **Dedicated Recommendations:** Fetch algorithmic mixes (On Repeat / Discover Weekly / Daily Mixes) without falling back to Liked Songs.
 
 ## 3.6.5-fork Fury
 
