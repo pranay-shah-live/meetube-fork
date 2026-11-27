@@ -10,7 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
-| [**3.6.6-fork** Fury](#366-fork-fury) | 2026-11-27 | Spotify recents GraphQL query integration & dedicated user mixes recommendations |
+| [**3.6.6-fork** Fury](#366-fork-fury) | 2026-11-27 | Spotify recents GraphQL query integration, dedicated user mixes & first-launch taste tuner |
 | [**3.6.5-fork** Fury](#365-fork-fury) | 2026-11-27 | Increase Spotify history limit to 50 & improve YouTube Music track matching |
 | [**3.6.4-fork** Fury](#364-fork-fury) | 2026-11-27 | Spotify spclient recent tracks & Liked Songs recommendation fallback |
 | [**3.6.3-fork** Fury](#363-fork-fury) | 2026-11-27 | Fix Spotify history & recommendations import headers |
@@ -61,11 +61,12 @@ Every MeeTube release, newest first.<br>
 
 ## 3.6.6-fork Fury
 
-> **Spotify Web Player GraphQL Recents & Mixes**<br>
+> **Spotify Web Player GraphQL Recents, Dedicated Mixes & Recommendation Taste Tuner**<br>
 > 📅 2026-11-27
 
 - **Native Web Player GraphQL Recents:** Fetch recently played tracks using Spotify Pathfinder's `recents` persisted query (`94be83...`) to obtain accurate listening history up to 50 tracks.
 - **Dedicated Recommendations:** Fetch algorithmic mixes (On Repeat / Discover Weekly / Daily Mixes) without falling back to Liked Songs.
+- **First-Launch Recommendation Tuner & Reset:** Seed the recommendation algorithm on first launch or via Settings by picking favorite artists to curate a personalized "Tuned for you" Home feed.
 
 ## 3.6.5-fork Fury
 

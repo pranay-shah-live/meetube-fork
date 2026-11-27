@@ -305,6 +305,10 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         MeeTune.sHomeMore = mHomeMore;
         MeeTuneLibrary.sChanged = mLibraryChanged;
         sOpen = new java.lang.ref.WeakReference<>(this);
+
+        if (!MeeTuneTaste.isSetupDone(this)) {
+            mList.post(() -> MeeTuneTaste.showTuneDialog(this, () -> show(mTabs[HOME], true)));
+        }
     }
 
     /** MeeTune's screen while it is open, so Convert to video can close it (Back then lands in MeeTube). */
