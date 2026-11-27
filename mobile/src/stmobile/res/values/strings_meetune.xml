@@ -431,4 +431,12 @@
     <string name="meetune_downloads_resumed">Resumed %1$d downloads</string>
     <string name="meetune_downloads_cancelled">Cancelled %1$d downloads</string>
     <string name="meetune_downloads_none_coming">Nothing is downloading</string>
+
+    <!-- Recommendation Taste & Feed Reset -->
+    <string name="meetune_tune_feed_title">Tune your recommendations</string>
+    <string name="meetune_tune_feed_apply">Tune Feed</string>
+    <string name="meetune_tune_feed_settings">Reset &amp; tune recommendations</string>
+    <string name="meetune_tune_feed_settings_summary">Pick your favorite artists to build and seed your Home feed algorithm</string>
+    <string name="meetune_tuned_shelf_title">Tuned for you</string>
+    <string name="meetune_feed_reset_done">Feed recommendations tuned</string>
 </resources>

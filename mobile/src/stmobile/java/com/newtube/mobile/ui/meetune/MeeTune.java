@@ -249,6 +249,11 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("no_account", on).apply();
     }
 
+    public static void clearHome() {
+        sHome = null;
+        sHomeAt = 0;
+    }
+
     /**
      * Starts loading Home unless it's fresh or already on its way: at the tap that opens MeeTune, so it
      * loads while MeeTube blurs away. Main thread.
@@ -373,6 +378,7 @@ public final class MeeTune {
         } catch (Exception ignored) {
             // Home stands without its moods row.
         }
+        MeeTuneTaste.injectTunedShelves(context, shelves);
         shuffle(shelves);
         return shelves;
     }
