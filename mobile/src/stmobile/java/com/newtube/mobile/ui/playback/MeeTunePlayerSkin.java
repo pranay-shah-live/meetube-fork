@@ -1799,9 +1799,14 @@ public final class MeeTunePlayerSkin {
             text.setLineSpacing(0, 1.25f);
             mLyricLines.addView(text);
         } else {
-            for (String words : mLyrics.lines) {
-                TextView line = lyricLine(words, 30, 0x59FFFFFF);
+            for (int i = 0; i < mLyrics.lines.size(); i++) {
+                final long startMs = mLyrics.times[i];
+                TextView line = lyricLine(mLyrics.lines.get(i), 30, 0x59FFFFFF);
                 line.setPadding(0, 0, 0, Math.round(20 * density));
+                line.setOnClickListener(v -> {
+                    mTouchedAt = android.os.SystemClock.uptimeMillis(); // don't fight the tap with auto-scroll
+                    mControls.seek(Math.max(0, startMs - mLyricsOffset)); // jump to the line's start time
+                });
                 mLyricLines.addView(line);
             }
         }
