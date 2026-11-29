@@ -2172,7 +2172,8 @@ public final class MeeTunePlayerSkin {
             for (Video video : after) input.append(",q:").append(video.videoId).append(':').append(video.fromQueue);
         }
         List<Video> nextInput = MeeTune.upNext(mVideo);
-        if (nextInput.isEmpty()) nextInput = mControls.related();
+        boolean radioKind = !nextInput.isEmpty();
+        if (!radioKind) nextInput = mControls.related();
         for (Video video : nextInput) input.append(",n:").append(video.videoId);
         String fingerprint = input.toString();
         if (fingerprint.equals(mQueueInputKey)) return;
@@ -2181,7 +2182,6 @@ public final class MeeTunePlayerSkin {
         rows.add(new QueueRow(ROW_LABEL, null, R.string.mobile_watch_queue_now_playing));
         rows.add(new QueueRow(ROW_NOW, mVideo, 0));
         List<QueueRow> queued = new java.util.ArrayList<>();
-        List<Video> after = com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance().getAllAfterCurrent();
         if (after != null) {
             for (Video video : after) {
                 if (video.fromQueue && !mVideo.videoId.equals(video.videoId) && matches(video, query)) {
@@ -2193,14 +2193,9 @@ public final class MeeTunePlayerSkin {
             rows.add(new QueueRow(ROW_LABEL, null, R.string.meetune_queue_playing_next));
             rows.addAll(queued);
         }
-        List<Video> next = MeeTune.upNext(mVideo);
-        int kind = ROW_RADIO;
-        if (next.isEmpty()) {
-            next = mControls.related();
-            kind = ROW_SUGGESTED;
-        }
+        int kind = radioKind ? ROW_RADIO : ROW_SUGGESTED;
         List<QueueRow> radio = new java.util.ArrayList<>();
-        for (Video video : next) {
+        for (Video video : nextInput) {
             if (video.videoId != null && !mVideo.videoId.equals(video.videoId) && matches(video, query)) {
                 radio.add(new QueueRow(kind, video, 0));
             }
