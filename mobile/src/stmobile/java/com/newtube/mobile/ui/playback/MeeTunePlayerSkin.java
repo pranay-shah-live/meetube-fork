@@ -2987,7 +2987,7 @@ public final class MeeTunePlayerSkin {
             androidx.media3.common.Format heard = mControls.audioFormat(); // Library's Cached songs lists it once whole
             com.newtube.mobile.ui.meetune.MeeTuneSongCache.remember(mRoot.getContext(), mVideoId, heard != null ? heard.id : null);
         }
-        if (position > 8000 && mControls.playing()) { // the next song, whole, into the disk cache (once per song)
+        if (position > 20000 && playing) { // delay whole-song prefetch; still keep the fast-skip cache
             com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SuggestionsController suggestions =
                     com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(mRoot.getContext())
                             .getController(com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SuggestionsController.class);

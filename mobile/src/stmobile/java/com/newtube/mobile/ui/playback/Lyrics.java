@@ -90,7 +90,13 @@ final class Lyrics {
     /** A source's answer when it has no lyrics for the song. */
     private static final Lyrics MISS = new Lyrics("", "", Collections.emptyList(), null, "");
 
+    // The general pool also serves playback features such as transcripts and chapters.
     static final ExecutorService POOL = Executors.newCachedThreadPool();
+    // Bound provider network fan-out separately so unrelated playback tasks remain unaffected.
+    private static final ExecutorService PROVIDERS = Executors.newFixedThreadPool(2,
+            task -> new Thread(task, "meetube-lyrics-provider"));
+    /** A single in-flight lookup per video; concurrent callers share its result. */
+    private static final Map<String, List<Consumer<Song>>> sInFlight = new LinkedHashMap<>();
     /** Songs whose lyrics were found, by video id; a miss is asked again next time. */
     private static final Map<String, Song> sFound = Collections.synchronizedMap(
             new LinkedHashMap<String, Song>(16, 0.75f, true) {
@@ -127,11 +133,22 @@ final class Lyrics {
                       @NonNull Consumer<Song> result) {
         Song known = sFound.get(videoId);
         if (known != null) {
-            result.accept(known);
+            new Handler(Looper.getMainLooper()).post(() -> result.accept(known));
             return;
         }
+        synchronized (sInFlight) {
+            List<Consumer<Song>> waiting = sInFlight.get(videoId);
+            if (waiting != null) {
+                waiting.add(result);
+                return;
+            }
+            waiting = new ArrayList<>();
+            waiting.add(result);
+            sInFlight.put(videoId, waiting);
+        }
         Handler main = new Handler(Looper.getMainLooper());
-        POOL.execute(() -> {
+        try {
+            POOL.execute(() -> {
             Song found = null;
             try {
                 found = find(videoId, fallbackTitle, fallbackArtist);
@@ -142,8 +159,29 @@ final class Lyrics {
                 sFound.put(videoId, found);
             }
             Song answer = found;
-            main.post(() -> result.accept(answer));
-        });
+            List<Consumer<Song>> waiting;
+            synchronized (sInFlight) {
+                waiting = sInFlight.remove(videoId);
+            }
+            if (waiting != null) main.post(() -> deliver(waiting, answer));
+            });
+        } catch (RuntimeException rejected) {
+            List<Consumer<Song>> waiting;
+            synchronized (sInFlight) {
+                waiting = sInFlight.remove(videoId);
+            }
+            if (waiting != null) main.post(() -> deliver(waiting, null));
+        }
+    }
+
+    private static void deliver(List<Consumer<Song>> callbacks, @Nullable Song song) {
+        for (Consumer<Song> callback : callbacks) {
+            try {
+                callback.accept(song);
+            } catch (RuntimeException ignored) {
+                // One consumer must not prevent delivery to the others.
+            }
+        }
     }
 
     /**
@@ -153,7 +191,8 @@ final class Lyrics {
      */
     static void fetch(@NonNull Song song, int provider, @NonNull Consumer<Lyrics> result) {
         Handler main = new Handler(Looper.getMainLooper());
-        POOL.execute(() -> {
+        try {
+            PROVIDERS.execute(() -> {
             Lyrics found = null;
             try {
                 found = ask(song, provider);
@@ -165,7 +204,10 @@ final class Lyrics {
                 song.answer(provider, answer);
                 result.accept(song.lyrics(provider));
             });
-        });
+            });
+        } catch (RuntimeException rejected) {
+            main.post(() -> result.accept(null));
+        }
     }
 
     @Nullable
@@ -192,7 +234,7 @@ final class Lyrics {
         for (int i = 0; i < PAXSENIX; i++) {
             int provider = i;
             // BiniLyrics is lrc.red's catalogue matched by name: raced only when lrc.red had no ISRC
-            racing.add(i == BINI && query.isrc != null ? null : POOL.submit(() -> ask(song, provider)));
+            racing.add(i == BINI && query.isrc != null ? null : PROVIDERS.submit(() -> ask(song, provider)));
         }
         try {
             int plain = -1;
@@ -214,7 +256,7 @@ final class Lyrics {
             // Asked only now, not raced: PaxSenix fetches Apple's 3 MB web player for a token, and
             // Genius scrapes a page, so Genius is kept for when everything else missed.
             if (timedOk || plain < 0) {
-                Lyrics apple = song.answer(PAXSENIX, await(POOL.submit(() -> ask(song, PAXSENIX))));
+                Lyrics apple = song.answer(PAXSENIX, await(PROVIDERS.submit(() -> ask(song, PAXSENIX))));
                 if (apple != null && (apple.times != null || plain < 0)) {
                     return song.show(PAXSENIX);
                 }
@@ -222,7 +264,7 @@ final class Lyrics {
             if (plain >= 0) {
                 return song.show(plain);
             }
-            Lyrics genius = song.answer(GENIUS, await(POOL.submit(() -> ask(song, GENIUS))));
+            Lyrics genius = song.answer(GENIUS, await(PROVIDERS.submit(() -> ask(song, GENIUS))));
             return genius != null ? song.show(GENIUS) : null;
         } finally {
             for (int i = 0; i < racing.size(); i++) {
