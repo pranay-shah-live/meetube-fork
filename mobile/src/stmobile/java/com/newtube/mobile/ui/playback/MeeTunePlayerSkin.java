@@ -478,6 +478,8 @@ public final class MeeTunePlayerSkin {
     @Nullable private com.newtube.mobile.ui.meetune.MeeTuneCanvas.Clip mCanvasClip;
     /** 0: hidden, 1: shown (times the still cover's own alpha, which it follows). */
     private float mCanvasLevel;
+    /** Last canvas play intent, avoiding player calls unless song/mode visibility actually changes. */
+    @Nullable private Boolean mCanvasWanted;
 
     private void initCanvas() {
         mCanvas = mRoot.findViewById(R.id.meetune_player_canvas);
@@ -528,12 +530,17 @@ public final class MeeTunePlayerSkin {
         mCanvas.setAlpha(resting ? mArt.getAlpha() * mCanvasLevel : 0f);
         // Round a whole moving cover the blurred backdrop shows, not the cover (back as a tile on the pill).
         if (!mVideoSong) mArt.setImageAlpha(resting ? Math.round(255 * (1f - mCanvasLevel)) : 255);
-        // Unseen means resting: on the lyrics, queue or games page the cover is faded out, so the
-        // clip's decoder idles there too (a decoder is a decoder, whatever page is up).
-        if (mCanvasPlayer != null && mCanvasClip != null) {
-            boolean shown = resting && mArt.getAlpha() > 0.5f;
-            boolean wanted = shown && mControls.playing();
-            if (mCanvasPlayer.getPlayWhenReady() != wanted) mCanvasPlayer.setPlayWhenReady(wanted);
+        updateCanvasPlayback();
+    }
+
+    private void updateCanvasPlayback() {
+        if (mCanvasPlayer == null || mCanvasClip == null) return;
+        boolean coverShown = mMode == NORMAL && mRoot.getVisibility() == View.VISIBLE
+                && mArt.getVisibility() == View.VISIBLE && mArt.getAlpha() > 0.5f;
+        boolean wanted = coverShown && mControls.playing();
+        if (mCanvasWanted == null || mCanvasWanted != wanted) {
+            mCanvasWanted = wanted;
+            mCanvasPlayer.setPlayWhenReady(wanted);
         }
     }
 
@@ -584,7 +591,8 @@ public final class MeeTunePlayerSkin {
         }
         mCanvasPlayer.setMediaItem(item.build());
         mCanvasPlayer.prepare();
-        mCanvasPlayer.setPlayWhenReady(mControls.playing());
+        mCanvasWanted = null;
+        updateCanvasPlayback();
         canvasShape();
         mCanvas.setVisibility(View.VISIBLE);
         fitArt();
@@ -837,6 +845,7 @@ public final class MeeTunePlayerSkin {
     /** Back to the still cover (a new song, or a clip that would not play). */
     private void stopCanvas() {
         mCanvasClip = null;
+        mCanvasWanted = null;
         if (mCanvasPlayer != null) mCanvasPlayer.stop();
         mCanvasLevel = 0f;
         mCanvas.setAlpha(0f);
@@ -2075,6 +2084,7 @@ public final class MeeTunePlayerSkin {
             mTitleRow.setVisibility(lyrics ? View.GONE : View.VISIBLE);
             mRoot.findViewById(R.id.meetune_player_format_space).setVisibility(lyrics || mLand ? View.GONE : View.INVISIBLE); // the title row's spacer
         }
+        updateCanvasPlayback();
         int pad = mLyricsButton.getPaddingLeft(); // setBackground swaps in the drawable's padding: keep the icon's 12dp
         mLyricsButton.setBackground(lyrics && !subpage
                 ? androidx.core.content.ContextCompat.getDrawable(mRoot.getContext(), R.drawable.meetune_lyrics_on)
@@ -2092,7 +2102,6 @@ public final class MeeTunePlayerSkin {
             setFocus(queue);
             if (queue) {
                 mQueueKey = null;
-                mQueueInputKey = null;
                 refreshQueue();
                 mQueueList.scrollToPosition(0);
             } else if (mQueueSearch.length() > 0 || mQueueSearch.hasFocus()) {
@@ -2154,8 +2163,6 @@ public final class MeeTunePlayerSkin {
     private final List<QueueRow> mQueueRows = new java.util.ArrayList<>();
     /** What the list shows (kinds, ids, the search): a tick that finds the same rebinds nothing. */
     @Nullable private String mQueueKey;
-    /** A cheap fingerprint of the queue's inputs; when it holds, no rows need building at all. */
-    @Nullable private String mQueueInputKey;
     private boolean mQueueDragging;
     @Nullable private EqBars mQueueBars;
     /** The cover's accent, for the queue's bars too. */
@@ -2164,24 +2171,11 @@ public final class MeeTunePlayerSkin {
     private void refreshQueue() {
         if (mVideo == null || mVideo.videoId == null) return;
         String query = mQueueSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
-        // Fingerprint the inputs before building rows: the 250 ms tick calls this often, and an
-        // unchanged queue used to allocate every row object only to throw it away at the key check.
-        StringBuilder input = new StringBuilder(query).append('|').append(mVideo.videoId);
-        List<Video> after = com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance().getAllAfterCurrent();
-        if (after != null) {
-            for (Video video : after) input.append(",q:").append(video.videoId).append(':').append(video.fromQueue);
-        }
-        List<Video> nextInput = MeeTune.upNext(mVideo);
-        boolean radioKind = !nextInput.isEmpty();
-        if (!radioKind) nextInput = mControls.related();
-        for (Video video : nextInput) input.append(",n:").append(video.videoId);
-        String fingerprint = input.toString();
-        if (fingerprint.equals(mQueueInputKey)) return;
-        mQueueInputKey = fingerprint;
         List<QueueRow> rows = new java.util.ArrayList<>();
         rows.add(new QueueRow(ROW_LABEL, null, R.string.mobile_watch_queue_now_playing));
         rows.add(new QueueRow(ROW_NOW, mVideo, 0));
         List<QueueRow> queued = new java.util.ArrayList<>();
+        List<Video> after = com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance().getAllAfterCurrent();
         if (after != null) {
             for (Video video : after) {
                 if (video.fromQueue && !mVideo.videoId.equals(video.videoId) && matches(video, query)) {
@@ -2193,9 +2187,14 @@ public final class MeeTunePlayerSkin {
             rows.add(new QueueRow(ROW_LABEL, null, R.string.meetune_queue_playing_next));
             rows.addAll(queued);
         }
-        int kind = radioKind ? ROW_RADIO : ROW_SUGGESTED;
+        List<Video> next = MeeTune.upNext(mVideo);
+        int kind = ROW_RADIO;
+        if (next.isEmpty()) {
+            next = mControls.related();
+            kind = ROW_SUGGESTED;
+        }
         List<QueueRow> radio = new java.util.ArrayList<>();
-        for (Video video : nextInput) {
+        for (Video video : next) {
             if (video.videoId != null && !mVideo.videoId.equals(video.videoId) && matches(video, query)) {
                 radio.add(new QueueRow(kind, video, 0));
             }
@@ -2249,7 +2248,6 @@ public final class MeeTunePlayerSkin {
             MeeTune.reorderUpNext(ids);
         }
         mQueueKey = null;
-        mQueueInputKey = null;
         refreshQueue();
     }
 
@@ -2879,6 +2877,7 @@ public final class MeeTunePlayerSkin {
         mRoot.removeCallbacks(mTick);
         mRoot.post(mTick);
         if (mCanvasClip != null) startCanvas(mCanvasClip);
+        updateCanvasPlayback();
     }
 
     void hide() {
@@ -2974,13 +2973,7 @@ public final class MeeTunePlayerSkin {
         mPlay.setImageResource(playing ? R.drawable.ic_meetune_pause : R.drawable.ic_meetune_play);
         if (mWasPlaying != null && mWasPlaying != playing) popTitle(playing);
         mWasPlaying = playing;
-        if (mCanvasPlayer != null) {
-            // The moving cover rests while the song does — and while the cover itself is unseen
-            // (lyrics, queue, games): no decoder work behind a faded-out cover.
-            boolean coverShown = mArt.getVisibility() == View.VISIBLE && mArt.getAlpha() > 0.5f;
-            boolean wanted = coverShown && playing;
-            if (mCanvasPlayer.getPlayWhenReady() != wanted) mCanvasPlayer.setPlayWhenReady(wanted);
-        }
+        updateCanvasPlayback();
         int star = liked() ? R.drawable.ic_meetune_heart_filled : R.drawable.ic_meetune_heart;
         if (mWasLiked == null || mWasLiked != (star == R.drawable.ic_meetune_heart_filled)) {
             // Liked or unliked elsewhere (Home, the queue, a notification): the poll is what sees it.
