@@ -393,7 +393,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         mSearchField.requestFocus();
         mSearchField.post(() -> { // once the field shows (it was gone off Search)
             InputMethodManager input = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (input != null) input.showSoftInput(mSearchField, InputMethodManager.SHOW_IMPLICIT);
+            if (input != null) input.showSoftInput(mSearchField, InputMethodManager.SHOW_FORCED);
         });
     }
 
