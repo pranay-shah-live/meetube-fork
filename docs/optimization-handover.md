@@ -1,13 +1,13 @@
 # MeeTune performance work — handover
 
-Date: 2026-11-29. Branch: `main`. Current cleanup is based on source review;
-the attempted device benchmark was invalid and must not be treated as evidence.
+Date: 2026-11-29. The optimization attempt after `fb2d049` was reverted in
+`4d83673`; treat that commit as the clean source baseline.
 
 ## Context
 User asked to reduce MeeTune's resource usage without rewriting major parts or dropping
 features. Evaluation identified four changes, ordered by risk:
 
-1. Event-driven player UI (not implemented; only tiny guards retained)
+1. Event-driven player UI (not implemented)
 2. Deferred/partial next-song prefetch (NOT started — user confirmed no metered-network gating wanted)
 3. Lazy lyric rows + cancelling stale lookups (NOT started)
 4. Pause canvas decoder when cover unseen (not retained)
@@ -70,7 +70,7 @@ Constraints:
 No Android SDK is installed in the AntiGem Linux environment, so local Gradle compilation is
 not possible. CI builds on push to `main` in `pranay-shah-live/meetube-fork`.
 
-The ad-hoc benchmark attempt was flawed: different songs, unlike cache/process states, Battery
+An ad-hoc benchmark attempt used different songs, unlike cache/process states, Battery
 Saver was on during part of the run, playback/foreground state was not consistently controlled,
 and the script's checks were incorrect. Its memory, CPU and gfxinfo values are **invalid for
 comparing builds**. The script was removed. Do not use those values to justify keeping or

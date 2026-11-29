@@ -2955,6 +2955,9 @@ public final class MeeTunePlayerSkin {
         mPlay.setImageResource(playing ? R.drawable.ic_meetune_pause : R.drawable.ic_meetune_play);
         if (mWasPlaying != null && mWasPlaying != playing) popTitle(playing);
         mWasPlaying = playing;
+        if (mCanvasPlayer != null && mCanvasPlayer.getPlayWhenReady() != playing) {
+            mCanvasPlayer.setPlayWhenReady(playing); // the moving cover rests while the song does
+        }
         int star = liked() ? R.drawable.ic_meetune_heart_filled : R.drawable.ic_meetune_heart;
         mLike.setImageResource(star);
         mHeadLike.setImageResource(star);
