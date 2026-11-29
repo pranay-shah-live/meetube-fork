@@ -1,35 +1,29 @@
 # MeeTune performance work — handover
 
-Date: 2026-11-29. Branch: `main`. Last commit: `c699d61`.
+Date: 2026-11-29. Branch: `main`. Current cleanup is based on source review;
+the attempted device benchmark was invalid and must not be treated as evidence.
 
 ## Context
 User asked to reduce MeeTune's resource usage without rewriting major parts or dropping
 features. Evaluation identified four changes, ordered by risk:
 
-1. Event-driven player UI (partly done)
+1. Event-driven player UI (not implemented; only tiny guards retained)
 2. Deferred/partial next-song prefetch (NOT started — user confirmed no metered-network gating wanted)
 3. Lazy lyric rows + cancelling stale lookups (NOT started)
-4. Pause canvas decoder when cover unseen (DONE)
+4. Pause canvas decoder when cover unseen (not retained)
 
-## Done — commit c699d61
+## Source review of the attempted optimization
 File: `mobile/src/stmobile/java/com/newtube/mobile/ui/playback/MeeTunePlayerSkin.java`
 
-- **Canvas** (`followArt()` ~L472, `update()` ~L2538): the muted looping ExoPlayer that plays a
-  moving cover now sets `PlayWhenReady` to `coverShown && mControls.playing()`. On the lyrics,
-  queue and games pages `fade(mArt, false)` sets the cover `INVISIBLE`; the decoder now idles
-  there instead of running behind it. `startCanvas()` still seeds `PlayWhenReady`; the preDraw
-  listener corrects it on the next frame. Uses one consistent mechanism (`setPlayWhenReady`)
-  throughout — do not mix in `pause()`/`play()`.
-- **Heart icons**: new `@Nullable Boolean mWasLiked`; icons are re-set only when `liked()`
-  changes. The 250 ms poll is retained on purpose — likes from Home/queue/notifications have
-  no callback into this view.
-- **Clock text**: new `mElapsedText`/`mRemainingText` caches; `showTimes()` skips `setText`
-  when the formatted second is unchanged. The countdown↔total swap animation is untouched.
-- **Queue**: new `mQueueInputKey` fingerprint (query, current song, playlist ids + `fromQueue`,
-  upNext/related ids) computed before building rows. An unchanged queue no longer allocates
-  `QueueRow` objects every tick. `mQueueKey` is kept as a second safety net; anywhere that
-  resets `mQueueKey` must also reset `mQueueInputKey` (two sites updated: `setMode()` and
-  `commitQueueOrder()`).
+- The first queue fingerprint was a regression: `refreshQueue()` runs only while the queue page
+  is open, and the existing `mQueueKey` already avoids adapter updates for unchanged rows. The
+  added fingerprint performed another full traversal/string construction. It has been removed.
+- The original canvas pause attempt called player methods from `followArt()`, which runs from
+  the pre-draw callback. That per-frame call path has been removed.
+- Canvas, heart and clock changes were reverted to the known prior behavior. The canvas idea
+  changes visible playback and needs a complete lifecycle design before another attempt.
+- The lyric-tap-to-seek feature in commit `fb2d049` is retained; it is independent of this
+  optimization review.
 
 Not changed: the hardware-volume-key poll (`getStreamVolume` + `setProgress`) — removing it
 would let the slider drift from reality, which the source comment explicitly guards against.
@@ -74,9 +68,15 @@ Constraints:
 
 ## Verification notes
 No Android SDK is installed in the AntiGem Linux environment, so local Gradle compilation is
-not possible. CI builds on push to `main` in `pranay-shah-live/meetube-fork`. A simple brace /
-paren balance check was used locally; rely on CI for real compilation.
+not possible. CI builds on push to `main` in `pranay-shah-live/meetube-fork`.
 
-Suggested before/after scenarios: long queue left open, ten rapid skips, Canvas track with
-cover visible vs lyrics open vs screen off. Watch retained RAM after repeated switches to
-distinguish a leak from a cache that plateaus.
+The ad-hoc benchmark attempt was flawed: different songs, unlike cache/process states, Battery
+Saver was on during part of the run, playback/foreground state was not consistently controlled,
+and the script's checks were incorrect. Its memory, CPU and gfxinfo values are **invalid for
+comparing builds**. The script was removed. Do not use those values to justify keeping or
+reverting a change.
+
+## Clean baseline
+The previous build at commit `fb2d049` is the known-good source baseline for the lyric-seek
+feature. The post-`fb2d049` optimization commits should not be shipped as performance gains.
+Do not reset history or force-push: retain commits, and make any cleanup as a normal commit.

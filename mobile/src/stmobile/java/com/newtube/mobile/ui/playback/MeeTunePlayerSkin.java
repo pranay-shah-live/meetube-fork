@@ -158,8 +158,6 @@ public final class MeeTunePlayerSkin {
     private boolean mNextArtFetched;
     /** The play state the last update saw (null before the first): a change pops the title. */
     @Nullable private Boolean mWasPlaying;
-    /** The heart icons' last known liked state; null until the first tick sets them. */
-    @Nullable private Boolean mWasLiked;
 
     /**
      * Play: the title swells a little and springs back with a soft bounce. Pause: it dips a little and
@@ -478,8 +476,6 @@ public final class MeeTunePlayerSkin {
     @Nullable private com.newtube.mobile.ui.meetune.MeeTuneCanvas.Clip mCanvasClip;
     /** 0: hidden, 1: shown (times the still cover's own alpha, which it follows). */
     private float mCanvasLevel;
-    /** Last canvas play intent, avoiding player calls unless song/mode visibility actually changes. */
-    @Nullable private Boolean mCanvasWanted;
 
     private void initCanvas() {
         mCanvas = mRoot.findViewById(R.id.meetune_player_canvas);
@@ -531,17 +527,6 @@ public final class MeeTunePlayerSkin {
         // Round a whole moving cover the blurred backdrop shows, not the cover (back as a tile on the pill).
         if (!mVideoSong) mArt.setImageAlpha(resting ? Math.round(255 * (1f - mCanvasLevel)) : 255);
         updateCanvasPlayback();
-    }
-
-    private void updateCanvasPlayback() {
-        if (mCanvasPlayer == null || mCanvasClip == null) return;
-        boolean coverShown = mMode == NORMAL && mRoot.getVisibility() == View.VISIBLE
-                && mArt.getVisibility() == View.VISIBLE && mArt.getAlpha() > 0.5f;
-        boolean wanted = coverShown && mControls.playing();
-        if (mCanvasWanted == null || mCanvasWanted != wanted) {
-            mCanvasWanted = wanted;
-            mCanvasPlayer.setPlayWhenReady(wanted);
-        }
     }
 
     /** Play {@code clip} muted and looping over the cover; it fades in with its first frame. */
@@ -845,7 +830,6 @@ public final class MeeTunePlayerSkin {
     /** Back to the still cover (a new song, or a clip that would not play). */
     private void stopCanvas() {
         mCanvasClip = null;
-        mCanvasWanted = null;
         if (mCanvasPlayer != null) mCanvasPlayer.stop();
         mCanvasLevel = 0f;
         mCanvas.setAlpha(0f);
@@ -2084,7 +2068,6 @@ public final class MeeTunePlayerSkin {
             mTitleRow.setVisibility(lyrics ? View.GONE : View.VISIBLE);
             mRoot.findViewById(R.id.meetune_player_format_space).setVisibility(lyrics || mLand ? View.GONE : View.INVISIBLE); // the title row's spacer
         }
-        updateCanvasPlayback();
         int pad = mLyricsButton.getPaddingLeft(); // setBackground swaps in the drawable's padding: keep the icon's 12dp
         mLyricsButton.setBackground(lyrics && !subpage
                 ? androidx.core.content.ContextCompat.getDrawable(mRoot.getContext(), R.drawable.meetune_lyrics_on)
@@ -2877,7 +2860,6 @@ public final class MeeTunePlayerSkin {
         mRoot.removeCallbacks(mTick);
         mRoot.post(mTick);
         if (mCanvasClip != null) startCanvas(mCanvasClip);
-        updateCanvasPlayback();
     }
 
     void hide() {
@@ -2973,14 +2955,9 @@ public final class MeeTunePlayerSkin {
         mPlay.setImageResource(playing ? R.drawable.ic_meetune_pause : R.drawable.ic_meetune_play);
         if (mWasPlaying != null && mWasPlaying != playing) popTitle(playing);
         mWasPlaying = playing;
-        updateCanvasPlayback();
         int star = liked() ? R.drawable.ic_meetune_heart_filled : R.drawable.ic_meetune_heart;
-        if (mWasLiked == null || mWasLiked != (star == R.drawable.ic_meetune_heart_filled)) {
-            // Liked or unliked elsewhere (Home, the queue, a notification): the poll is what sees it.
-            mLike.setImageResource(star);
-            mHeadLike.setImageResource(star);
-            mWasLiked = star == R.drawable.ic_meetune_heart_filled;
-        }
+        mLike.setImageResource(star);
+        mHeadLike.setImageResource(star);
         followLyrics(position);
         if (mAudio != null && !mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
             int step = mAudio.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -3063,15 +3040,8 @@ public final class MeeTunePlayerSkin {
     private long mShowTotalUntil;
     private boolean mTotalShown;
     private boolean mTotalSwapping;
-    /** The last clock text, so the 250 ms tick doesn't reformat and re-set an unchanged second. */
-    @Nullable private String mElapsedText, mRemainingText;
-
     private void showTimes(long position, long duration) {
-        String elapsed = time(Math.max(0, position));
-        if (!elapsed.equals(mElapsedText)) {
-            mElapsedText = elapsed;
-            mElapsed.setText(elapsed);
-        }
+        mElapsed.setText(time(Math.max(0, position)));
         boolean total = android.os.SystemClock.uptimeMillis() < mShowTotalUntil;
         String text = duration <= 0 ? "" : total ? time(duration) : "-" + time(Math.max(0, duration - position));
         if (total != mTotalShown) { // countdown <-> whole length: the old one rolls up and out, the new one in
@@ -3090,10 +3060,7 @@ public final class MeeTunePlayerSkin {
                     }).start();
             return;
         }
-        if (!mTotalSwapping && !text.equals(mRemainingText)) {
-            mRemainingText = text;
-            mRemaining.setText(text);
-        }
+        if (!mTotalSwapping) mRemaining.setText(text);
     }
 
     private static String time(long ms) {
