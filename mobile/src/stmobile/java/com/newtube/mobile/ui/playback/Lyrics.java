@@ -93,7 +93,7 @@ final class Lyrics {
     // The general pool also serves playback features such as transcripts and chapters.
     static final ExecutorService POOL = Executors.newCachedThreadPool();
     // Bound provider network fan-out separately so unrelated playback tasks remain unaffected.
-    private static final ExecutorService PROVIDERS = Executors.newFixedThreadPool(2,
+    private static final ExecutorService PROVIDER_WORKERS = Executors.newFixedThreadPool(2,
             task -> new Thread(task, "meetube-lyrics-provider"));
     /** A single in-flight lookup per video; concurrent callers share its result. */
     private static final Map<String, List<Consumer<Song>>> sInFlight = new LinkedHashMap<>();
@@ -192,7 +192,7 @@ final class Lyrics {
     static void fetch(@NonNull Song song, int provider, @NonNull Consumer<Lyrics> result) {
         Handler main = new Handler(Looper.getMainLooper());
         try {
-            PROVIDERS.execute(() -> {
+            PROVIDER_WORKERS.execute(() -> {
             Lyrics found = null;
             try {
                 found = ask(song, provider);
@@ -234,7 +234,7 @@ final class Lyrics {
         for (int i = 0; i < PAXSENIX; i++) {
             int provider = i;
             // BiniLyrics is lrc.red's catalogue matched by name: raced only when lrc.red had no ISRC
-            racing.add(i == BINI && query.isrc != null ? null : PROVIDERS.submit(() -> ask(song, provider)));
+            racing.add(i == BINI && query.isrc != null ? null : PROVIDER_WORKERS.submit(() -> ask(song, provider)));
         }
         try {
             int plain = -1;
@@ -256,7 +256,7 @@ final class Lyrics {
             // Asked only now, not raced: PaxSenix fetches Apple's 3 MB web player for a token, and
             // Genius scrapes a page, so Genius is kept for when everything else missed.
             if (timedOk || plain < 0) {
-                Lyrics apple = song.answer(PAXSENIX, await(PROVIDERS.submit(() -> ask(song, PAXSENIX))));
+                Lyrics apple = song.answer(PAXSENIX, await(PROVIDER_WORKERS.submit(() -> ask(song, PAXSENIX))));
                 if (apple != null && (apple.times != null || plain < 0)) {
                     return song.show(PAXSENIX);
                 }
@@ -264,7 +264,7 @@ final class Lyrics {
             if (plain >= 0) {
                 return song.show(plain);
             }
-            Lyrics genius = song.answer(GENIUS, await(PROVIDERS.submit(() -> ask(song, GENIUS))));
+            Lyrics genius = song.answer(GENIUS, await(PROVIDER_WORKERS.submit(() -> ask(song, GENIUS))));
             return genius != null ? song.show(GENIUS) : null;
         } finally {
             for (int i = 0; i < racing.size(); i++) {
