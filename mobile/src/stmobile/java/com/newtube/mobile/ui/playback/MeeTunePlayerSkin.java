@@ -158,6 +158,8 @@ public final class MeeTunePlayerSkin {
     private boolean mNextArtFetched;
     /** The play state the last update saw (null before the first): a change pops the title. */
     @Nullable private Boolean mWasPlaying;
+    /** The heart icons' last known liked state; null until the first tick sets them. */
+    @Nullable private Boolean mWasLiked;
 
     /**
      * Play: the title swells a little and springs back with a soft bounce. Pause: it dips a little and
@@ -526,6 +528,13 @@ public final class MeeTunePlayerSkin {
         mCanvas.setAlpha(resting ? mArt.getAlpha() * mCanvasLevel : 0f);
         // Round a whole moving cover the blurred backdrop shows, not the cover (back as a tile on the pill).
         if (!mVideoSong) mArt.setImageAlpha(resting ? Math.round(255 * (1f - mCanvasLevel)) : 255);
+        // Unseen means resting: on the lyrics, queue or games page the cover is faded out, so the
+        // clip's decoder idles there too (a decoder is a decoder, whatever page is up).
+        if (mCanvasPlayer != null && mCanvasClip != null) {
+            boolean shown = resting && mArt.getAlpha() > 0.5f;
+            boolean wanted = shown && mControls.playing();
+            if (mCanvasPlayer.getPlayWhenReady() != wanted) mCanvasPlayer.setPlayWhenReady(wanted);
+        }
     }
 
     /** Play {@code clip} muted and looping over the cover; it fades in with its first frame. */
@@ -2083,6 +2092,7 @@ public final class MeeTunePlayerSkin {
             setFocus(queue);
             if (queue) {
                 mQueueKey = null;
+                mQueueInputKey = null;
                 refreshQueue();
                 mQueueList.scrollToPosition(0);
             } else if (mQueueSearch.length() > 0 || mQueueSearch.hasFocus()) {
@@ -2144,6 +2154,8 @@ public final class MeeTunePlayerSkin {
     private final List<QueueRow> mQueueRows = new java.util.ArrayList<>();
     /** What the list shows (kinds, ids, the search): a tick that finds the same rebinds nothing. */
     @Nullable private String mQueueKey;
+    /** A cheap fingerprint of the queue's inputs; when it holds, no rows need building at all. */
+    @Nullable private String mQueueInputKey;
     private boolean mQueueDragging;
     @Nullable private EqBars mQueueBars;
     /** The cover's accent, for the queue's bars too. */
@@ -2152,6 +2164,19 @@ public final class MeeTunePlayerSkin {
     private void refreshQueue() {
         if (mVideo == null || mVideo.videoId == null) return;
         String query = mQueueSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+        // Fingerprint the inputs before building rows: the 250 ms tick calls this often, and an
+        // unchanged queue used to allocate every row object only to throw it away at the key check.
+        StringBuilder input = new StringBuilder(query).append('|').append(mVideo.videoId);
+        List<Video> after = com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance().getAllAfterCurrent();
+        if (after != null) {
+            for (Video video : after) input.append(",q:").append(video.videoId).append(':').append(video.fromQueue);
+        }
+        List<Video> nextInput = MeeTune.upNext(mVideo);
+        if (nextInput.isEmpty()) nextInput = mControls.related();
+        for (Video video : nextInput) input.append(",n:").append(video.videoId);
+        String fingerprint = input.toString();
+        if (fingerprint.equals(mQueueInputKey)) return;
+        mQueueInputKey = fingerprint;
         List<QueueRow> rows = new java.util.ArrayList<>();
         rows.add(new QueueRow(ROW_LABEL, null, R.string.mobile_watch_queue_now_playing));
         rows.add(new QueueRow(ROW_NOW, mVideo, 0));
@@ -2229,6 +2254,7 @@ public final class MeeTunePlayerSkin {
             MeeTune.reorderUpNext(ids);
         }
         mQueueKey = null;
+        mQueueInputKey = null;
         refreshQueue();
     }
 
@@ -2953,12 +2979,20 @@ public final class MeeTunePlayerSkin {
         mPlay.setImageResource(playing ? R.drawable.ic_meetune_pause : R.drawable.ic_meetune_play);
         if (mWasPlaying != null && mWasPlaying != playing) popTitle(playing);
         mWasPlaying = playing;
-        if (mCanvasPlayer != null && mCanvasPlayer.getPlayWhenReady() != playing) {
-            mCanvasPlayer.setPlayWhenReady(playing); // the moving cover rests while the song does
+        if (mCanvasPlayer != null) {
+            // The moving cover rests while the song does — and while the cover itself is unseen
+            // (lyrics, queue, games): no decoder work behind a faded-out cover.
+            boolean coverShown = mArt.getVisibility() == View.VISIBLE && mArt.getAlpha() > 0.5f;
+            boolean wanted = coverShown && playing;
+            if (mCanvasPlayer.getPlayWhenReady() != wanted) mCanvasPlayer.setPlayWhenReady(wanted);
         }
         int star = liked() ? R.drawable.ic_meetune_heart_filled : R.drawable.ic_meetune_heart;
-        mLike.setImageResource(star);
-        mHeadLike.setImageResource(star);
+        if (mWasLiked == null || mWasLiked != (star == R.drawable.ic_meetune_heart_filled)) {
+            // Liked or unliked elsewhere (Home, the queue, a notification): the poll is what sees it.
+            mLike.setImageResource(star);
+            mHeadLike.setImageResource(star);
+            mWasLiked = star == R.drawable.ic_meetune_heart_filled;
+        }
         followLyrics(position);
         if (mAudio != null && !mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
             int step = mAudio.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -3041,9 +3075,15 @@ public final class MeeTunePlayerSkin {
     private long mShowTotalUntil;
     private boolean mTotalShown;
     private boolean mTotalSwapping;
+    /** The last clock text, so the 250 ms tick doesn't reformat and re-set an unchanged second. */
+    @Nullable private String mElapsedText, mRemainingText;
 
     private void showTimes(long position, long duration) {
-        mElapsed.setText(time(Math.max(0, position)));
+        String elapsed = time(Math.max(0, position));
+        if (!elapsed.equals(mElapsedText)) {
+            mElapsedText = elapsed;
+            mElapsed.setText(elapsed);
+        }
         boolean total = android.os.SystemClock.uptimeMillis() < mShowTotalUntil;
         String text = duration <= 0 ? "" : total ? time(duration) : "-" + time(Math.max(0, duration - position));
         if (total != mTotalShown) { // countdown <-> whole length: the old one rolls up and out, the new one in
@@ -3062,7 +3102,10 @@ public final class MeeTunePlayerSkin {
                     }).start();
             return;
         }
-        if (!mTotalSwapping) mRemaining.setText(text);
+        if (!mTotalSwapping && !text.equals(mRemainingText)) {
+            mRemainingText = text;
+            mRemaining.setText(text);
+        }
     }
 
     private static String time(long ms) {
