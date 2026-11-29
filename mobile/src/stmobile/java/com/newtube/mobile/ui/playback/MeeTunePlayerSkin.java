@@ -3043,6 +3043,7 @@ public final class MeeTunePlayerSkin {
     private long mShowTotalUntil;
     private boolean mTotalShown;
     private boolean mTotalSwapping;
+
     private void showTimes(long position, long duration) {
         mElapsed.setText(time(Math.max(0, position)));
         boolean total = android.os.SystemClock.uptimeMillis() < mShowTotalUntil;
