@@ -220,16 +220,6 @@
 
         </view>
 
-        <ViewStub
-            android:id="@+id/meetune_player_games_stub"
-            android:inflatedId="@+id/meetune_player_games_page"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginHorizontal="12dp"
-            android:layout_marginBottom="4dp"
-            android:layout="@layout/meetune_games_page" />
-
         <!-- Queue: the song small at the top as on Lyrics, then what plays now and next. -->
         <LinearLayout
             android:id="@+id/meetune_player_queue_page"
@@ -876,5 +866,14 @@
 
 
     </LinearLayout>
+
+    <!-- MEETUNE(comments): the song's comments, in the watch page's own panel (CommentsPanel), over
+         the music look. Inflated on the first open (ViewStub), like the queue's pages. -->
+    <ViewStub
+        android:id="@+id/meetune_player_comments_stub"
+        android:inflatedId="@+id/meetune_player_comments_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout="@layout/meetune_comments_panel" />
 
 </FrameLayout>

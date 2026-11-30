@@ -4392,6 +4392,33 @@ public class MobilePlaybackActivity extends MobileActivity
      * the player's rows: Upgrade quality (only while Streaming quality caps the sound), Sleep timer,
      * Lyrics offset and Send log.
      */
+    /**
+     * MEETUNE(comments): the song's comments over the music look. The panel is the watch page's own
+     * (one per activity), so the song and its video share what is loaded; the look only hosts it.
+     */
+    private void showMeeTuneComments() {
+        if (mMeeTune == null || mCommentsPanel == null || getVideo() == null) {
+            return;
+        }
+        if (mCommentsKey == null) {
+            com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.meetune_comments_none);
+            return;
+        }
+        mMeeTune.mountComments(mCommentsPanel.getLayout());
+        mCommentsPanel.open();
+    }
+
+    /** The panel closed: if the music look was hosting it, it goes back to the watch page. */
+    private void unmountMeeTuneComments(CommentsPanelLayout layout) {
+        if (mMeeTune != null) {
+            mMeeTune.unmountComments(layout);
+        }
+        View watch = findViewById(R.id.mobile_watch_area);
+        if (watch instanceof ViewGroup && layout.getParent() != watch) {
+            ((ViewGroup) watch).addView(layout, 0);
+        }
+    }
+
     /** MEETUNE: a song is playing, so the sleep timer says song instead of video. */
     private boolean meeTuneSong() {
         return com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo());
@@ -4413,8 +4440,6 @@ public class MobilePlaybackActivity extends MobileActivity
                 mCommentsKey != null && com.newtube.mobile.ui.meetune.MeeTune.playerComments(this)
                         ? new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_watch_comment,
                         R.string.mobile_comments_title, this::openMeeTuneComments) : null,
-                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_meetune_games,
-                        R.string.meetune_games, () -> mMeeTune.openGames(this)),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_sleep_timer,
                         R.string.mobile_player_sleep_timer, this::showSleepTimerSheet),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_speed,
@@ -8304,6 +8329,11 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         mSwipeDownRawX = downRawX;
         if (mMeeTune != null && mMeeTune.isShown()) { // MEETUNE: the music look only swipes down, to minimize
+            // Its comments panel is up: the drag is the panel's own (header, lists), never the player's.
+            if (mCommentsPanel != null && mCommentsPanel.isOpen()
+                    && mCommentsPanel.getLayout().getParent() == mMeeTune.commentsHost()) {
+                return PlayerContainerLayout.SWIPE_NONE;
+            }
             return direction == PlayerContainerLayout.DOWN && canStartDismissDrag() && !mMeeTune.holdsSwipeDown(downRawX, downRawY)
                     ? SWIPE_MINIMIZE : PlayerContainerLayout.SWIPE_NONE;
         }
@@ -11631,6 +11661,10 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mPlayerComments != null) {
             mPlayerComments.setVisibility(mCommentsKey != null ? View.VISIBLE : View.GONE);
         }
+        // MEETUNE(comments): the music look's More carries its own Comments row.
+        if (mMeeTune != null) {
+            mMeeTune.setCommentsAvailable(visibility == View.VISIBLE);
+        }
     }
 
     private void onCommentsEntryClicked() {
@@ -11804,6 +11838,9 @@ public class MobilePlaybackActivity extends MobileActivity
         public void onCommentsPanelShown(boolean shown) {
             if (shown) {
                 closeSidePanelsImmediately(); // MEETUBE(lyrics-panel): also covers a deferred open
+            } else {
+                // MEETUNE(comments): the music look was hosting the panel; it goes back.
+                unmountMeeTuneComments(mCommentsPanel.getLayout());
             }
             // MEETUBE(shorts): the comments of a short closed - it fills the screen again.
             if (!shown && mShorts != null && mShorts.isCommentsOpen()) {

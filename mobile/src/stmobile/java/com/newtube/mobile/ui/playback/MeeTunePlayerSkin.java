@@ -23,14 +23,10 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-import androidx.activity.ComponentActivity;
-import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.lifecycle.DefaultLifecycleObserver;
-import androidx.lifecycle.LifecycleOwner;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
 
@@ -42,7 +38,6 @@ import com.newtube.mobile.ui.common.GlassView;
 import com.newtube.mobile.ui.common.GlowProgressBar;
 import com.newtube.mobile.ui.common.Haptics;
 import com.newtube.mobile.ui.meetune.MeeTune;
-import com.newtube.mobile.ui.meetune.games.GamesPage;
 
 import java.util.List;
 import java.util.Locale;
@@ -125,15 +120,10 @@ public final class MeeTunePlayerSkin {
     private static final int LYRICS = 1; // the lyrics over the controls
     private static final int FULL = 2; // the lyrics, the whole page
     private static final int QUEUE = 3; // what plays now and next, over the bar
-    private static final int GAMES = 4;
-    @Nullable private GamesPage mGamesPage;
-    private final OnBackPressedCallback mGamesBack = new OnBackPressedCallback(false) {
-        @Override public void handleOnBackPressed() {
-            backFromGames();
-        }
-    };
-    private static final long LEAD_MS = 120; // a line lights as it starts (switched on time, not on the tick)
+    private static final long LEAD_MS = 300; // as LyricsSheet: a line lights as it starts
     private static final long HANDS_OFF_MS = 4_000;
+    /** MEETUNE(comments): the song has a comments key, so the row is shown in the More menu. */
+    private boolean mCommentsAvailable;
     private int mMode = NORMAL;
     private final View mPage;
     private final View mControlsColumn;
@@ -232,10 +222,7 @@ public final class MeeTunePlayerSkin {
         mQueueList.setAdapter(mQueue);
         mQueueList.setItemAnimator(null); // the dragged row moves by itself; a refresh never cross-fades
         mQueueDrag.attachToRecyclerView(mQueueList);
-        mQueueClose.setOnClickListener(v -> {
-            if (mMode == GAMES) backFromGames();
-            else setMode(NORMAL);
-        });
+        mQueueClose.setOnClickListener(v -> setMode(NORMAL));
         mQueueSearch.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
 
@@ -352,18 +339,7 @@ public final class MeeTunePlayerSkin {
                 mControls.more();
             }
         });
-        mLineRow.setOnClickListener(v -> {
-            if (!mGamesHint) {
-                setMode(LYRICS);
-                return;
-            }
-            endGamesHint();
-            Context host = v.getContext();
-            while (host instanceof android.content.ContextWrapper && !(host instanceof ComponentActivity)) {
-                host = ((android.content.ContextWrapper) host).getBaseContext();
-            }
-            if (host instanceof ComponentActivity) openGames((ComponentActivity) host);
-        });
+        mLineRow.setOnClickListener(v -> setMode(LYRICS));
         mRoot.findViewById(R.id.meetune_player_focus).setOnClickListener(v -> setFocus(!mFocus));
         mLyricLines.setOnClickListener(v -> setMode(mMode == FULL ? LYRICS : FULL)); // a tap: the whole page, and back
         mLyricsScroll.setOnTouchListener((v, event) -> {
@@ -1578,7 +1554,6 @@ public final class MeeTunePlayerSkin {
         ((EqBars) mRoot.findViewById(R.id.meetune_player_eq)).setColor(accent);
         mAccent = accent;
         if (mQueueBars != null) mQueueBars.setColor(accent);
-        if (mGamesPage != null) mGamesPage.setAccent(accent);
         tintInfoPill(accent);
         Float at = SWUNG.get(mArt);
         if (at != null && Math.abs(at) >= 0.99f) { // it left: come in from the other side
@@ -1703,7 +1678,6 @@ public final class MeeTunePlayerSkin {
         mLine.setText(null);
         mLine.setAlpha(0f);
         ((ViewGroup) mLineRow).getChildAt(1).setAlpha(0f);
-        mGamesHint = false;
         mLyricsHeld = true;
         mLyricsHeldAt = android.os.SystemClock.uptimeMillis();
         mLyrics = null;
@@ -1823,29 +1797,6 @@ public final class MeeTunePlayerSkin {
         if (lyricsLoading()) showLine(context.getString(R.string.meetune_lyrics_coming));
         else showLine(""); // the sung line (if timed) comes in on the next follow
         followLyrics(mControls.position());
-        if (mLyricsAsked && (mLyrics == null || mLyrics.lines.isEmpty()) && mMode == NORMAL) offerGames();
-    }
-
-    private boolean mGamesHint;
-    @Nullable private String mGamesHintFor;
-
-    /** No lyrics to read: for 6 s the line over the bar offers the games instead (once a song). */
-    private void offerGames() {
-        String id = mVideoId;
-        if (id == null || id.equals(mGamesHintFor)) return;
-        mGamesHintFor = id;
-        mGamesHint = true;
-        mLineRow.setVisibility(View.VISIBLE);
-        showLine(mRoot.getContext().getString(R.string.meetune_games_offer));
-        mLineRow.postDelayed(() -> {
-            if (mGamesHint && id.equals(mVideoId)) endGamesHint();
-        }, 6000);
-    }
-
-    private void endGamesHint() {
-        if (!mGamesHint) return;
-        mGamesHint = false;
-        showLine(""); // fades out; the empty row stays, as INVISIBLE would, so nothing moves
     }
 
     private boolean lyricsLoading() {
@@ -1854,8 +1805,6 @@ public final class MeeTunePlayerSkin {
 
     /** The sung line's row keeps its room on the normal page, lyrics or not, so the title and bar never move. */
     private int lineRowVisibility(int mode) {
-        // Games: its room always (two lines, fixed), so the board is one size whatever the song is.
-        if (mode == GAMES) return timed() ? View.VISIBLE : View.INVISIBLE;
         if (mode == QUEUE) return timed() ? View.VISIBLE : View.GONE;
         return mode != NORMAL ? View.GONE : timed() || lyricsLoading() ? View.VISIBLE : View.INVISIBLE;
     }
@@ -2008,37 +1957,12 @@ public final class MeeTunePlayerSkin {
         }
     }
 
-    void openGames(ComponentActivity activity) {
-        if (!isShown()) return;
-        if (mGamesPage == null) {
-            android.view.ViewStub stub = mRoot.findViewById(R.id.meetune_player_games_stub);
-            mGamesPage = (GamesPage) stub.inflate();
-            mGamesPage.setAccent(mAccent);
-            mGamesPage.setOnSelectionChanged(this::updateCloseLabel);
-            mGamesPage.setOnBack(this::backFromGames);
-            activity.getOnBackPressedDispatcher().addCallback(activity, mGamesBack);
-            activity.getLifecycle().addObserver(new DefaultLifecycleObserver() {
-                @Override public void onPause(LifecycleOwner owner) {
-                    mGamesPage.pauseGame();
-                }
-            });
-        }
-        setMode(GAMES);
-    }
-
-    private void backFromGames() {
-        if (mGamesPage.hasGame()) mGamesPage.closeGame();
-        else setMode(NORMAL);
-    }
-
     private void updateCloseLabel() {
-        int label = mMode != GAMES ? R.string.meetune_queue_close : mGamesPage.hasGame()
-                ? R.string.meetune_games_return_picker : R.string.meetune_games_return_song;
-        mQueueClose.setContentDescription(mRoot.getResources().getString(label));
+        mQueueClose.setContentDescription(mRoot.getResources().getString(R.string.meetune_queue_close));
     }
 
     private void padPageTop() {
-        int height = mMode == QUEUE || mMode == GAMES ? 46 : 36;
+        int height = mMode == QUEUE ? 46 : 36;
         int top = Math.round(mQueueClose.getTranslationY() + height * mRoot.getResources().getDisplayMetrics().density);
         if (mPage.getPaddingTop() != top) mPage.setPadding(0, top, 0, mPage.getPaddingBottom());
     }
@@ -2052,15 +1976,12 @@ public final class MeeTunePlayerSkin {
         if (mode == mMode) return;
         int from = mMode;
         boolean queue = mode == QUEUE;
-        boolean games = mode == GAMES;
-        boolean subpage = queue || games;
-        boolean wasSubpage = from == QUEUE || from == GAMES;
+        boolean subpage = queue;
+        boolean wasSubpage = from == QUEUE;
         if ((mode != NORMAL) != (from != NORMAL) || subpage != wasSubpage) {
             setFocus(false); // each page's focus lays out differently: undo it in the old one
         }
         mMode = mode;
-        mGamesBack.setEnabled(games);
-        if (from == GAMES) mGamesPage.closeGame();
         boolean lyrics = mode != NORMAL;
         if (lyrics != (from != NORMAL)) {
             fade(mArt, !lyrics);
@@ -2076,12 +1997,9 @@ public final class MeeTunePlayerSkin {
         if (subpage || wasSubpage || from == NORMAL) {
             mLyricsScroll.setVisibility(subpage ? View.GONE : View.VISIBLE);
             mQueuePage.setVisibility(queue ? View.VISIBLE : View.GONE);
-            if (mGamesPage != null) mGamesPage.setVisibility(games ? View.VISIBLE : View.GONE);
             mRoot.findViewById(R.id.meetune_player_handle).setVisibility(subpage ? View.GONE : View.VISIBLE);
             mQueueClose.setVisibility(subpage ? View.VISIBLE : View.GONE);
             updateCloseLabel();
-            // Games keep the whole controls, volume and pill, and no toggle: the board is one size
-            // throughout, ending right at them (hidden volume left a gap, shown it shrank the board).
             setFocus(queue);
             if (queue) {
                 mQueueKey = null;
@@ -2094,7 +2012,7 @@ public final class MeeTunePlayerSkin {
                         mRoot.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (keyboard != null) keyboard.hideSoftInputFromWindow(mQueueSearch.getWindowToken(), 0);
             }
-            if (lyrics) com.newtube.mobile.ui.common.Motion.frostIn(games ? mGamesPage : queue ? mQueuePage : mLyricsScroll);
+            if (lyrics) com.newtube.mobile.ui.common.Motion.frostIn(queue ? mQueuePage : mLyricsScroll);
             padPageTop();
         }
         mLineRow.setVisibility(lineRowVisibility(mode));
@@ -2437,34 +2355,15 @@ public final class MeeTunePlayerSkin {
      * The lines run down to the page's foot, under the controls (faded out at their top, footLyrics),
      * and can scroll up clear of them.
      */
-    @Nullable private android.animation.ValueAnimator mGamesPad;
-    private int mGamesPadTo;
-
     private void padPage() {
         int bottom = mControlsColumn.getPaddingBottom();
         int under = mMode == FULL || mLand ? 0 : mControlsColumn.getHeight() - bottom; // landscape: the controls are beside the lines
         int lines = Math.round(28 * mRoot.getResources().getDisplayMetrics().density) + under;
-        // Read now, in the layout: by the post a focus transition has put the column back at its old
-        // bounds to animate them, and the board kept that stale height (the seek bar sat on it).
-        int column = mControlsColumn.getHeight();
         mPage.post(() -> {
-            // Games need the whole board in reach, above the controls; it grows into the room the
-            // folded volume leaves, sliding with the column (setFocus). The scrolling pages fade under them.
-            int pageBottom = mLand ? bars().bottom : mMode == GAMES ? column : bottom;
-            boolean sliding = mGamesPad != null && mGamesPad.isRunning();
-            if (sliding && mGamesPadTo == pageBottom) {
-                // its own frames lay out again; let it run
-            } else if (mPage.getPaddingBottom() != pageBottom) {
-                if (sliding) mGamesPad.cancel();
-                if (mMode == GAMES && mPage.isShown()) {
-                    mGamesPadTo = pageBottom;
-                    mGamesPad = android.animation.ValueAnimator.ofInt(mPage.getPaddingBottom(), pageBottom).setDuration(360);
-                    mGamesPad.setInterpolator(com.newtube.mobile.ui.common.Motion.STANDARD);
-                    mGamesPad.addUpdateListener(a -> mPage.setPadding(0, mPage.getPaddingTop(), 0, (int) a.getAnimatedValue()));
-                    mGamesPad.start();
-                } else {
-                    mPage.setPadding(0, mPage.getPaddingTop(), 0, pageBottom);
-                }
+            // The scrolling pages fade under the controls.
+            int pageBottom = mLand ? bars().bottom : bottom;
+            if (mPage.getPaddingBottom() != pageBottom) {
+                mPage.setPadding(0, mPage.getPaddingTop(), 0, pageBottom);
             }
             if (mQueueList.getPaddingBottom() != lines) { // the list runs under the controls too, faded at their top
                 mQueueList.setPadding(0, mQueueList.getPaddingTop(), 0, lines);
@@ -2802,16 +2701,32 @@ public final class MeeTunePlayerSkin {
         mRoot.postDelayed(mHideSeekLabel, 700);
     }
 
-    /** The queue scrolled down: a swipe down scrolls it back, it doesn't minimize the player. */
-    /** A swipe from (rawX, rawY) is the page's own: a game's board plays swipes, a scrolled queue scrolls back. */
-    boolean holdsSwipeDown(float rawX, float rawY) {
-        if (mMode == GAMES) {
-            if (mGamesPage == null || !mGamesPage.hasGame()) return false;
-            View field = mGamesPage.findViewById(R.id.game_field);
-            int[] at = new int[2];
-            field.getLocationOnScreen(at);
-            return rawX >= at[0] && rawX < at[0] + field.getWidth() && rawY >= at[1] && rawY < at[1] + field.getHeight();
+    /** MEETUNE(comments): the watch page's own comments panel laid over the music look. */
+    void mountComments(CommentsPanelLayout layout) {
+        if (layout.getParent() != mRoot) {
+            mRoot.addView(layout);
         }
+    }
+
+    /** The panel is back on the watch page: the music look is whole again. */
+    void unmountComments(CommentsPanelLayout layout) {
+        if (layout.getParent() == mRoot) {
+            mRoot.removeView(layout);
+        }
+    }
+
+    /** MEETUNE(comments): the look's root, so the activity can host the panel over it. */
+    ViewGroup commentsHost() {
+        return mRoot;
+    }
+
+    /** MEETUNE(comments): the song has a comments key, so the row is shown in the More menu. */
+    void setCommentsAvailable(boolean available) {
+        mCommentsAvailable = available;
+    }
+
+    /** The queue scrolled down: a swipe down scrolls it back, it doesn't minimize the player. */
+    boolean holdsSwipeDown(float rawX, float rawY) {
         return mMode == QUEUE && mQueueList.canScrollVertically(-1);
     }
 
@@ -2863,7 +2778,6 @@ public final class MeeTunePlayerSkin {
     }
 
     void hide() {
-        if (mMode == GAMES) setMode(NORMAL);
         mRoot.removeCallbacks(mTick);
         mPulse.setRunning(false);
         sweep(false); // unseen: no animation; the tick starts it again when shown

@@ -614,6 +614,11 @@ public final class CommentsPanel implements CommentsAdapter.Listener, CommentsPa
         return mLayout.isOpen();
     }
 
+    /** MEETUNE(comments): the panel's frame, so the music look can host it over its own page. */
+    CommentsPanelLayout getLayout() {
+        return mLayout;
+    }
+
     /**
      * Best effort: fetch the first page now so the panel opens full. Only the default order's first
      * page, only when nothing is loading or loaded; the avatars wait until the rows are shown.
