@@ -187,7 +187,7 @@ public final class MeeTunePlayerSkin {
     MeeTunePlayerSkin(ViewGroup parent, Controls controls) {
         mControls = controls;
         Context context = parent.getContext();
-        mRoot = LayoutInflater.from(context).inflate(R.layout.meetune_player, parent, false);
+        mRoot = (ViewGroup) LayoutInflater.from(context).inflate(R.layout.meetune_player, parent, false);
         parent.addView(mRoot);
         mRoot.setElevation(100f); // over the watch page and its controls
         mBg = mRoot.findViewById(R.id.meetune_player_bg);
