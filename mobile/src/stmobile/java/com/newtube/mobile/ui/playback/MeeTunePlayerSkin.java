@@ -100,7 +100,7 @@ public final class MeeTunePlayerSkin {
 
     private static final long TICK_MS = 250; // the sung line keeps up
 
-    private final View mRoot;
+    private final ViewGroup mRoot;
     private final Controls mControls;
     private final ImageView mBg;
     private final MeeTunePulse mPulse;
