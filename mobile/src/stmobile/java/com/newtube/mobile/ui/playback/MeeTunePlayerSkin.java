@@ -452,6 +452,8 @@ public final class MeeTunePlayerSkin {
     @Nullable private com.newtube.mobile.ui.meetune.MeeTuneCanvas.Clip mCanvasClip;
     /** 0: hidden, 1: shown (times the still cover's own alpha, which it follows). */
     private float mCanvasLevel;
+    /** Last requested play-when-ready state (null before first set): avoid redundant ExoPlayer calls. */
+    @Nullable private Boolean mCanvasWanted;
 
     private void initCanvas() {
         mCanvas = mRoot.findViewById(R.id.meetune_player_canvas);
@@ -503,6 +505,17 @@ public final class MeeTunePlayerSkin {
         // Round a whole moving cover the blurred backdrop shows, not the cover (back as a tile on the pill).
         if (!mVideoSong) mArt.setImageAlpha(resting ? Math.round(255 * (1f - mCanvasLevel)) : 255);
         updateCanvasPlayback();
+    }
+
+    private void updateCanvasPlayback() {
+        if (mCanvasPlayer == null || mCanvasClip == null) return;
+        boolean coverShown = mMode == NORMAL && mRoot.getVisibility() == View.VISIBLE
+                && mArt.getVisibility() == View.VISIBLE && mArt.getAlpha() > 0.5f;
+        boolean wanted = coverShown && mControls.playing();
+        if (mCanvasWanted == null || mCanvasWanted != wanted) {
+            mCanvasWanted = wanted;
+            mCanvasPlayer.setPlayWhenReady(wanted);
+        }
     }
 
     /** Play {@code clip} muted and looping over the cover; it fades in with its first frame. */
