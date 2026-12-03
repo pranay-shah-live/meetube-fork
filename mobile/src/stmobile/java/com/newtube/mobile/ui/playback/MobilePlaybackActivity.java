@@ -278,7 +278,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     // Casting (Route B scaffolding): cast button + the "Playing on TV" remote panel. The panel is
     // self-contained (own seek bar driven by CastEvents) so the local transport stays untouched.
+    // MEETUBE(UI change #2): the cast icon moved out of the top-right trio into the gear menu;
+    // the speed selector now sits where cast used to be.
     private ImageButton mCastButton;
+    private ImageButton mSpeedButton;
     private View mCastOverlay;
     private TextView mCastOverlayTitle;
     private ImageButton mCastPlayPause;
@@ -1033,7 +1036,8 @@ public class MobilePlaybackActivity extends MobileActivity
             setPositionMs(0);
             setPlayWhenReady(true);
         }, () -> showControls(true));
-        mCastButton = findViewById(R.id.mobile_player_cast);
+        // MEETUBE(UI change #2): cast moved out of the top trio; the speed button lives where cast was.
+        mSpeedButton = findViewById(R.id.mobile_player_speed);
         mMoreVideos = new MoreVideosPanel(findViewById(R.id.mobile_more_videos), this::onRelatedClicked);
         mCastOverlay = findViewById(R.id.mobile_cast_overlay);
         mCastOverlayTitle = findViewById(R.id.mobile_cast_overlay_title);
@@ -1053,7 +1057,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // with Player buttons on Minimal, no discs at all (applyButton).
         com.newtube.mobile.ui.common.GlassSource videoGlass =
                 com.newtube.mobile.ui.common.Glass.isPlayerFrost(this) ? findViewById(R.id.mobile_player_glass) : null;
-        for (View control : new View[] {mBackButton, mAudioButton, mCastButton, mSubtitlesButton, mMoreButton,
+        for (View control : new View[] {mBackButton, mAudioButton, mSubtitlesButton, mMoreButton,
                 mPrevButton, mNextButton, mFullscreenButton, mActionsToggle}) {
             com.newtube.mobile.ui.common.GlassDrawable.applyButton(control, videoGlass, dp(4), true,
                     !com.newtube.mobile.ui.common.Glass.buttonBubble(this, getResources().getResourceEntryName(control.getId())));
@@ -1626,10 +1630,10 @@ public class MobilePlaybackActivity extends MobileActivity
             mMoreButton.setOnClickListener(v -> openPlayerMenu());
         }
 
-        // Cast picker (Route B). The button stays visible even while the sender implementation is
-        // pending in the submodule - the picker degrades to browse-only with a toast on connect.
-        if (mCastButton != null) {
-            mCastButton.setOnClickListener(v -> openCastPicker());
+        // MEETUBE(UI change #2): speed selector replaced cast in the top-right trio; cast moved
+        // to the gear menu below.
+        if (mSpeedButton != null) {
+            mSpeedButton.setOnClickListener(v -> showSpeedSheet());
         }
         setupCastOverlay();
         // CC tap toggles captions like the official app (last-used track <-> off; first use falls
@@ -6044,6 +6048,9 @@ public class MobilePlaybackActivity extends MobileActivity
         // Speed: the native preset sheet; the exhaustive TV dialog nests behind its "More speeds".
         addMenuRow(content, sheet, R.drawable.ic_player_speed, R.string.mobile_player_speed,
                 currentSpeedLabel(), true, this::showSpeedSheet);
+        // MEETUBE(UI change #2): cast moved from the top-right trio into the gear menu.
+        addMenuRow(content, sheet, R.drawable.ic_mobile_cast, R.string.mobile_cast_button,
+                null, true, this::openCastPicker);
         // MEETUBE(issue #236): Settings > Player's equalizer, here so a preset fits the video playing.
         addMenuRow(content, sheet, R.drawable.ic_player_equalizer, R.string.mobile_settings_equalizer,
                 com.newtube.mobile.ui.settings.EqualizerSheet.summary(this).toString(), true,

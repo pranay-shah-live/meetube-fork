@@ -352,12 +352,15 @@ public final class MeeTunePlayerSkin {
         showPlayMode(mode, com.newtube.mobile.ui.meetune.MeeTune.playMode(mRoot.getContext()));
         bounce(mode, () -> {
             int next = com.newtube.mobile.ui.meetune.MeeTune.nextPlayMode(mode.getContext());
-            // No message: the old icon spins away and the new one springs in, turning on the way.
             mode.animate().cancel();
             mode.animate().scaleX(0f).scaleY(0f).rotation(-120f).setDuration(140)
                     .setInterpolator(new android.view.animation.AccelerateInterpolator())
                     .withEndAction(() -> {
                         showPlayMode(mode, next);
+                        // Chat-bubble label above the mode button: Shuffle / Repeat / Autoplay off / ...
+                        android.widget.Toast.makeText(mode.getContext(),
+                                mode.getContentDescription() != null ? mode.getContentDescription().toString() : "",
+                                android.widget.Toast.LENGTH_SHORT).show();
                         mode.announceForAccessibility(mode.getContentDescription());
                         mode.setRotation(120f);
                         mode.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(420)

@@ -291,6 +291,35 @@
 
                     </FrameLayout>
 
+                    <!-- MEETUBE(UI change #3): comments button on the main screen, replacing the
+                         playlist section that lived here. -->
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="5dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mobile_you_tile_bg">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/mobile_you_comments"
+                            style="@style/Widget.MaterialComponents.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:drawableStart="@drawable/ic_watch_comment"
+                            android:drawablePadding="6dp"
+                            android:fontFamily="?attr/appFontMedium"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:letterSpacing="0"
+                            android:text="@string/mobile_comments_entry"
+                            android:textAllCaps="false"
+                            android:textColor="@color/mobile_color_on_surface"
+                            android:textSize="14sp"
+                            app:cornerRadius="20dp"
+                            app:rippleColor="@color/mobile_color_divider" />
+
+                    </FrameLayout>
+
                 </LinearLayout>
 
                 <!-- History, YouTube style: a heading that opens it, then its latest videos in a
