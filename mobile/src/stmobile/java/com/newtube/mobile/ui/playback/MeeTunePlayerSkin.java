@@ -36,6 +36,7 @@ import androidx.media3.common.MimeTypes;
 
 import com.bumptech.glide.Glide;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.Glass;
 import com.newtube.mobile.ui.common.GlassView;
@@ -97,6 +98,11 @@ public final class MeeTunePlayerSkin {
         /** MEETUNE(video song): the player, for its picture in the cover's place. */
         @Nullable
         androidx.media3.exoplayer.ExoPlayer player();
+
+        @Nullable
+        List<FormatItem> audioFormats();
+
+        void selectFormat(FormatItem item);
 
         /** MEETUNE(video song): the picture goes back to the video player's own view. */
         void videoBack();
