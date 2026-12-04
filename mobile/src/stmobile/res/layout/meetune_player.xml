@@ -956,12 +956,4 @@
         android:layout_height="match_parent"
         android:layout="@layout/meetune_comments_panel" />
 
-    <!-- MEETUNE(games): the games page, inflated when the user opens Games from the offer. -->
-    <ViewStub
-        android:id="@+id/meetune_player_games_stub"
-        android:inflatedId="@+id/meetune_player_games_page"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout="@layout/meetune_games_page" />
-
 </FrameLayout>
