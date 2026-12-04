@@ -732,6 +732,27 @@ public class SuggestionsController extends BasePlayerController {
     @androidx.annotation.Nullable
     public static java.util.function.BiFunction<Video, Video, Video> sMusicNext;
 
+    /** A downloaded video played from a list of downloads: the next finished one after it, or null. */
+    @androidx.annotation.Nullable
+    private static Video nextDownload(Video video) {
+        VideoGroup group = video.isLocal() ? video.getGroup() : null;
+        if (group == null || group.getVideos() == null) {
+            return null;
+        }
+        List<Video> videos = group.getVideos();
+        for (int i = 0; i < videos.size(); i++) {
+            if (Helpers.equals(videos.get(i).videoId, video.videoId)) {
+                for (int j = i + 1; j < videos.size(); j++) {
+                    if (videos.get(j).isLocal()) {
+                        return videos.get(j);
+                    }
+                }
+                return null;
+            }
+        }
+        return null;
+    }
+
     public Video getNext() {
         if (getPlayer() == null || getVideo() == null) {
             return null;
@@ -746,11 +767,19 @@ public class SuggestionsController extends BasePlayerController {
         Video result = null;
         Video next = Playlist.instance().getNext();
 
+        Video download;
         if (next != null) {
             next.fromQueue = true;
             result = next;
+        } else if ((download = nextDownload(getVideo())) != null) {
+            result = download; // MEETUBE(#353): from the downloads, the next download, offline too
+        } else if (com.liskovsoft.smartyoutubetv2.common.app.models.playback.QueuePlaybackMode.coversQueueOf(getVideo())
+                && getPlayer().shuffledNext() != null) {
+            result = getPlayer().shuffledNext(); // MEETUBE(#345): the card's shuffle, any playlist size
         } else if (mNextSectionVideo != null && !getVideo().isShuffled) {
             result = mNextSectionVideo;
+        } else if (!getVideo().hasPlaylist() && getPlayer().firstUpNext() != null) {
+            result = getPlayer().firstUpNext(); // MEETUBE: what Up next shows first, not YouTube's hidden pick
         } else if (getVideo().nextMediaItem != null) {
             result = Video.from(getVideo().nextMediaItem);
         }

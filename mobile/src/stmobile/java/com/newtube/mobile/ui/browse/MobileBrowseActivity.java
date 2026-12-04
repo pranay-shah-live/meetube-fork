@@ -211,6 +211,9 @@ public class MobileBrowseActivity extends MobileActivity
     private float mNavY; // how far NavHider has the bar slid down
     @Nullable
     private android.animation.ValueAnimator mSearchMorphAnim;
+    /** Where the morphing bubble is this frame: a layout pass mid-morph puts it back here, not in its corner. */
+    private final android.graphics.Rect mSearchMorphRect = new android.graphics.Rect();
+    private boolean mSearchMorphPinned;
 
     // MEETUBE(home-rows): Home drawn as SmartTube's shelves (HomeLayout), mirroring mAdapter's list.
     private HomeRowsAdapter mRows;
@@ -1675,9 +1678,9 @@ public class MobileBrowseActivity extends MobileActivity
                     // MEETUBE(shorts, issue #107): like Search, Shorts opens from the tap - no lens or
                     // wiggle to wait out (it held the switch 700 ms); the bar slides away instead.
                     onNavItemChosen(itemId);
-                } else if (playNavLens(itemId)) {
-                    // The page swaps a frame later: its heaviest frames land while the lens swells in place.
-                    mBottomNav.postOnAnimation(() -> onNavItemChosen(itemId));
+                } else if (playNavLens(itemId, () -> onNavItemChosen(itemId))) {
+                    // The page swaps as the lens lands (playNavLens): built under a gliding lens, a
+                    // heavy page (You) took the glide's frames and the lens jumped to its tab.
                 } else {
                     View glass = findViewById(R.id.mobile_nav_glass);
                     if (glass != null && glass.getScaleX() == 1f // not while a drag's pop settles (#90)
@@ -1733,7 +1736,8 @@ public class MobileBrowseActivity extends MobileActivity
      * liquid glass lens that glides there and settles back into the pill. False with the setting off
      * (or no switch to show): then the bar only nudges.
      */
-    private boolean playNavLens(int toItemId) {
+    private boolean playNavLens(int toItemId, Runnable swap) {
+        mNavSwap = null; // a newer switch's page replaces one still waiting
         com.newtube.mobile.ui.common.NavLens lens = findViewById(R.id.mobile_nav_lens);
         View from = mBottomNav.findViewById(mBottomNav.getSelectedItemId());
         View to = mBottomNav.findViewById(toItemId);
@@ -1749,6 +1753,7 @@ public class MobileBrowseActivity extends MobileActivity
         com.newtube.mobile.ui.common.NavLens.jiggle(bar,
                 com.newtube.mobile.ui.common.NavLens.centreInBar(to, bar) > fromX ? 1 : -1);
         if (lens == null || !com.newtube.mobile.ui.common.NavLens.supported(this)) {
+            mBottomNav.postOnAnimation(swap);
             return true;
         }
         if (mNavPill == null) {
@@ -1756,12 +1761,27 @@ public class MobileBrowseActivity extends MobileActivity
         }
         mBottomNav.setItemBackground(null);
         mNavLensGliding = true;
+        mNavSwap = swap;
+        NavBloom.headTo(mBottomNav, toItemId); // the glow leaves with the lens
         lens.play((com.newtube.mobile.ui.common.GlassView) bar, fromX, to, dragged, () -> {
+            runNavSwap();
             mBottomNav.setItemBackground(mNavPill);
             mNavLensGliding = false;
             mBottomNav.post(this::maybeLaunchShorts); // held while the lens glided
         });
         return true;
+    }
+
+    /** The page a tab switch opens once its lens lands; null when none waits. */
+    @Nullable
+    private Runnable mNavSwap;
+
+    private void runNavSwap() {
+        Runnable swap = mNavSwap;
+        mNavSwap = null;
+        if (swap != null) {
+            swap.run();
+        }
     }
 
     // MEETUBE(#90): a finger dragged along the bar - the lens follows it from wherever it started (a
@@ -1863,6 +1883,7 @@ public class MobileBrowseActivity extends MobileActivity
         if (!end) {
             View under = mBottomNav.findViewById(over);
             if (mNavDragLens && under != null) {
+                runNavSwap(); // a drag takes the lens over before it landed: its page opens now
                 lens.drag((com.newtube.mobile.ui.common.GlassView) bar, under, x);
             }
             return true;
@@ -2171,9 +2192,11 @@ public class MobileBrowseActivity extends MobileActivity
      */
     private void morphSearch(boolean toButton, float travel) {
         View fab = mSearchFab;
-        View bar = findViewById(R.id.mobile_nav_glass);
+        com.newtube.mobile.ui.common.GlassView bar = findViewById(R.id.mobile_nav_glass);
         View icon = ((ViewGroup) fab).getChildAt(0);
         boolean shown = fab.getVisibility() == View.VISIBLE;
+        // How much of the tabs shows now (a morph cut short turns round from there).
+        float tabsFrom = bar.getAlpha() * mBottomNav.getAlpha();
         cancelSearchMorph();
         fab.animate().cancel();
         android.graphics.Rect button = searchButtonRect();
@@ -2181,9 +2204,14 @@ public class MobileBrowseActivity extends MobileActivity
         android.graphics.Rect from = shown ? new android.graphics.Rect(fab.getLeft(), fab.getTop(), fab.getRight(), fab.getBottom())
                 : toButton ? whole : button;
         android.graphics.Rect to = toButton ? button : whole;
-        float barFrom = bar.getAlpha();
         float iconFrom = shown ? icon.getAlpha() : 0f;
+        // MEETUBE(search fab): the bubble is the only glass while it morphs; the bar lends just its
+        // tabs (its own glass and shadow off), so no second outline ever shows. The bar's glass comes
+        // back only when the bubble has landed exactly on it.
         fab.setAlpha(1f);
+        bar.setGlassShown(false);
+        bar.setAlpha(1f);
+        mBottomNav.setAlpha(tabsFrom);
         icon.setAlpha(iconFrom);
         fab.setVisibility(View.VISIBLE);
         bar.setTranslationY(0f);
@@ -2196,16 +2224,28 @@ public class MobileBrowseActivity extends MobileActivity
         android.animation.ValueAnimator morph = android.animation.ValueAnimator.ofFloat(0f, 1f);
         morph.setDuration(Math.max(1, spring.durationMs));
         morph.setInterpolator(spring);
+        if (!mSearchMorphPinned) {
+            mSearchMorphPinned = true;
+            // A layout pass anywhere (a list row, the mini card) lays the bubble out in its corner
+            // again: for a frame a stray circle showed there mid-morph. Put it back where the morph has it.
+            fab.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
+                android.graphics.Rect at = mSearchMorphRect;
+                if (mSearchMorphAnim != null && (l != at.left || tp != at.top || r != at.right || b != at.bottom)) {
+                    v.layout(at.left, at.top, at.right, at.bottom);
+                }
+            });
+        }
         morph.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
-            fab.layout(lerp(from.left, to.left, t), lerp(from.top, to.top, t),
+            mSearchMorphRect.set(lerp(from.left, to.left, t), lerp(from.top, to.top, t),
                     lerp(from.right, to.right, t), lerp(from.bottom, to.bottom, t));
+            fab.layout(mSearchMorphRect.left, mSearchMorphRect.top, mSearchMorphRect.right, mSearchMorphRect.bottom);
             float f = a.getAnimatedFraction();
             if (toButton) {
-                bar.setAlpha(barFrom * (1f - clamp01(f / 0.3f)));
+                mBottomNav.setAlpha(tabsFrom * (1f - clamp01(f / 0.15f))); // gone before the glass shrinks off them
                 icon.setAlpha(iconFrom + (1f - iconFrom) * clamp01((f - 0.25f) / 0.4f));
             } else {
-                bar.setAlpha(barFrom + (1f - barFrom) * clamp01((f - 0.35f) / 0.35f));
+                mBottomNav.setAlpha(tabsFrom + (1f - tabsFrom) * clamp01((t - 0.75f) / 0.25f)); // once the glass is under them
                 icon.setAlpha(iconFrom * (1f - clamp01(f / 0.2f)));
             }
         });
@@ -2217,6 +2257,8 @@ public class MobileBrowseActivity extends MobileActivity
                 }
                 mSearchMorphAnim = null;
                 bar.setTranslationZ(0f);
+                bar.setGlassShown(true);
+                mBottomNav.setAlpha(1f);
                 if (toButton) {
                     bar.setAlpha(0f);
                     bar.setTranslationY(travel); // out of the way of taps, as NavHider's slide leaves it
@@ -2237,6 +2279,9 @@ public class MobileBrowseActivity extends MobileActivity
         mSearchMorphAnim = null;
         if (morph != null) {
             morph.cancel();
+            // Whoever cut it short owns the bar next: give it back whole (its glass and tabs).
+            ((com.newtube.mobile.ui.common.GlassView) findViewById(R.id.mobile_nav_glass)).setGlassShown(true);
+            mBottomNav.setAlpha(1f);
         }
     }
 
@@ -2370,9 +2415,9 @@ public class MobileBrowseActivity extends MobileActivity
         RecyclerView historyList = findViewById(R.id.mobile_you_history_list);
         historyList.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         historyList.setAdapter(mYouHistoryAdapter);
-        // MEETUBE(issue #215): no fades or slides when the fresh list replaces the cached one; they
-        // blanked the first card for a moment and crossfaded titles on every visit.
-        historyList.setItemAnimator(null);
+        // MEETUBE(issue #215): a video just watched pops in and the rest slide over; a card that only
+        // got fresh data is rebound in place (the crossfade blanked the first card on every visit).
+        historyList.setItemAnimator(new com.newtube.mobile.ui.common.PopInItemAnimator());
         historyList.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
@@ -2423,7 +2468,7 @@ public class MobileBrowseActivity extends MobileActivity
             showYouHistory(null);
             return;
         }
-        List<Video> cached = FeedCache.get(MediaGroup.TYPE_HISTORY);
+        List<Video> cached = FeedCache.getOrRestore(MediaGroup.TYPE_HISTORY); // last session's, at once
         if (cached != null || mYouHistoryAdapter.getItemCount() == 0) {
             showYouHistory(cached);
         }
@@ -2455,7 +2500,12 @@ public class MobileBrowseActivity extends MobileActivity
                     }
                     return videos;
                 }),
-                videos -> runOnUiThread(() -> showYouHistory(videos)),
+                videos -> runOnUiThread(() -> {
+                    if (!videos.isEmpty()) {
+                        FeedCache.put(MediaGroup.TYPE_HISTORY, videos); // the next visit and launch show these first
+                    }
+                    showYouHistory(videos);
+                }),
                 error -> android.util.Log.w("MobileBrowse", "You history: " + error));
     }
 
@@ -3013,6 +3063,9 @@ public class MobileBrowseActivity extends MobileActivity
         mLastNearEndTriggerCount = -1;
         mSegmentPagedAt = -1;
         markLiveChannels();
+        // MEETUBE(issue #401): before the cached list goes in; a section fresh within its TTL never
+        // reaches submitGrid, and Hyped's numbers stayed on Home's cards.
+        mAdapter.setRanked(sectionId == MediaGroup.TYPE_TRENDING);
         mContentGrid.animate().cancel();
         mContentGrid.setAlpha(1f);
         if (switched) {
@@ -4076,6 +4129,7 @@ public class MobileBrowseActivity extends MobileActivity
         // The synthetic You tab always sits last (account + extra sections + settings).
         menu.add(Menu.NONE, YOU_ITEM_ID, navSections.size() + 1, R.string.mobile_nav_you)
                 .setIcon(R.drawable.ic_nav_you);
+        updateNavAvatar();
 
         // Re-assert the highlight after clear()/add() wiped it, so the current tab stays lit.
         reassertNavHighlight(menu, true);
@@ -4243,6 +4297,10 @@ public class MobileBrowseActivity extends MobileActivity
         mTopBar.syncMark(this);
         syncMeeTuneHint(); // MEETUNE
         openShortcut(com.newtube.mobile.ui.common.AppShortcuts.take()); // MEETUBE(issue #378)
+        // MEETUBE(nav style): Settings > Customization's style, size and spacing.
+        mNavPill = null;
+        com.newtube.mobile.ui.common.NavStyle.apply(findViewById(R.id.mobile_nav_glass), mBottomNav);
+        com.newtube.mobile.ui.common.NavStyle.applyBubble((com.newtube.mobile.ui.common.GlassView) mSearchFab);
         mBottomNav.setLabelVisibilityMode(NavTabs.showLabels(this) // MEETUBE(nav labels)
                 ? BottomNavigationView.LABEL_VISIBILITY_LABELED : BottomNavigationView.LABEL_VISIBILITY_UNLABELED);
         // MEETUBE(search place): Search in the top bar or the bottom one, as Settings > Tabs says.
@@ -4256,6 +4314,9 @@ public class MobileBrowseActivity extends MobileActivity
         mBellButton.setVisibility(bellShown ? View.VISIBLE : View.GONE);
         ((View) mCastButton.getParent().getParent()).setVisibility(castShown || bellShown || searchOnTop ? View.VISIBLE : View.GONE);
         updateStrip();
+        if (mYouShowing && mYouHistoryAdapter != null) {
+            loadYouHistory(); // back from a video: it pops into the History row
+        }
         if (searchOnTop == (mBottomNav.getMenu().findItem(SEARCH_ITEM_ID) != null)) {
             rebuildNavigation();
         }
@@ -4377,7 +4438,54 @@ public class MobileBrowseActivity extends MobileActivity
         context.getSharedPreferences("meetube_app", MODE_PRIVATE).edit().putBoolean("you_hide_email", hidden).apply();
     }
 
+    public static boolean isYouAvatarShown(android.content.Context context) {
+        return context.getSharedPreferences("meetube_app", MODE_PRIVATE).getBoolean("you_nav_avatar", true);
+    }
+
+    public static void setYouAvatarShown(android.content.Context context, boolean shown) {
+        context.getSharedPreferences("meetube_app", MODE_PRIVATE).edit().putBoolean("you_nav_avatar", shown).apply();
+    }
+
+    @Nullable private String mNavAvatarUrl;
+    @Nullable private android.graphics.Bitmap mNavAvatar;
+
+    /** MEETUBE(you avatar): the You tab wears the account's picture, like YouTube's; the person icon otherwise. */
+    private void updateNavAvatar() {
+        if (mBottomNav == null) return;
+        android.view.MenuItem you = mBottomNav.getMenu().findItem(YOU_ITEM_ID);
+        if (you == null) return;
+        Account account = MediaServiceManager.instance().getSelectedAccount();
+        String url = account != null && isYouAvatarShown(this) ? account.getAvatarImageUrl() : null;
+        if (url == null || url.isEmpty()) {
+            mNavAvatarUrl = null;
+            you.setIcon(R.drawable.ic_nav_you);
+            return;
+        }
+        if (url.equals(mNavAvatarUrl) && mNavAvatar != null) {
+            you.setIcon(new com.newtube.mobile.ui.common.AvatarIcon(getResources(), mNavAvatar));
+            return;
+        }
+        mNavAvatarUrl = url;
+        int px = Math.round(48 * getResources().getDisplayMetrics().density);
+        com.bumptech.glide.Glide.with(this).asBitmap().load(url).circleCrop()
+                .into(new com.bumptech.glide.request.target.CustomTarget<android.graphics.Bitmap>(px, px) {
+                    @Override
+                    public void onResourceReady(@androidx.annotation.NonNull android.graphics.Bitmap bitmap,
+                                                @Nullable com.bumptech.glide.request.transition.Transition<? super android.graphics.Bitmap> t) {
+                        if (!url.equals(mNavAvatarUrl)) return;
+                        mNavAvatar = bitmap;
+                        android.view.MenuItem item = mBottomNav.getMenu().findItem(YOU_ITEM_ID);
+                        if (item != null) item.setIcon(new com.newtube.mobile.ui.common.AvatarIcon(getResources(), bitmap));
+                    }
+
+                    @Override
+                    public void onLoadCleared(@Nullable android.graphics.drawable.Drawable placeholder) {
+                    }
+                });
+    }
+
     private void updateAccountRow() {
+        updateNavAvatar();
         if (mYouAccountText == null) {
             return;
         }
@@ -4546,7 +4654,10 @@ public class MobileBrowseActivity extends MobileActivity
         for (int i = 0; i < source.size(); i++) {
             android.view.MenuItem item = source.getItem(i);
             android.graphics.drawable.Drawable icon = item.getIcon();
-            if (icon != null && icon.getConstantState() != null) {
+            if (icon instanceof com.newtube.mobile.ui.common.AvatarIcon) { // keeps its own colours
+                icon = new com.newtube.mobile.ui.common.AvatarIcon(screen.getResources(),
+                        ((com.newtube.mobile.ui.common.AvatarIcon) icon).getBitmap());
+            } else if (icon != null && icon.getConstantState() != null) {
                 icon = icon.getConstantState().newDrawable(screen.getResources()).mutate();
             }
             menu.add(Menu.NONE, item.getItemId(), item.getOrder(), item.getTitle()).setIcon(icon);
@@ -5131,7 +5242,6 @@ public class MobileBrowseActivity extends MobileActivity
 
     private void submitGrid() {
         markLiveChannels();
-        mAdapter.setRanked(mCurrentSectionId == MediaGroup.TYPE_TRENDING);
         List<Video> list = segmented(mCurrentVideos);
         // MEETUBE(issue #309): Shorts on Subscriptions hid every loaded card, and with nothing to
         // scroll nothing asked for the next page. Page on until the filter has a screen's worth.

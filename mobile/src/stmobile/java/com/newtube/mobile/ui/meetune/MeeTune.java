@@ -84,6 +84,10 @@ public final class MeeTune {
                 (context, video) -> context != null && isMusic(video) && automix(context) ? 60_000 : 0;
         com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SuggestionsController.sMusicNext = (playing, usual) -> {
             if (!isMusic(playing)) return usual; // a MeeTube video: nothing changes
+            Context app = MeeTune.sApp;
+            if (app != null && !com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure.hasValidatedNetwork(app)) {
+                return offlineNext(app, playing, usual); // #353: offline, only what the phone holds
+            }
             Video next = usual;
             if (usual == null || !usual.fromQueue) { // the listener's own queue first, then the radio
                 List<Video> radio = upNext(playing);
@@ -94,6 +98,48 @@ public final class MeeTune {
         };
     }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** The app, for the next song's pick (it has no context of its own); set by every song played. */
+    @Nullable
+    private static Context sApp;
+
+    /**
+     * Offline: the queue's next song if the phone holds it, else the radio's next it holds, else
+     * the next of Library's downloaded or cached songs. Null: nothing left to play offline.
+     */
+    @Nullable
+    private static Video offlineNext(Context app, Video playing, @Nullable Video usual) {
+        if (usual != null && usual.fromQueue) {
+            offline(app, usual);
+            if (usual.isLocal()) return usual;
+        }
+        for (Video v : upNext(playing)) {
+            offline(app, v);
+            if (v.isLocal()) {
+                RADIO_NEXT.add(v.videoId);
+                return v;
+            }
+        }
+        List<MusicApi.Item> held = new java.util.ArrayList<>();
+        List<MusicApi.Shelf> shelves = new java.util.ArrayList<>(downloads(app));
+        shelves.addAll(MeeTuneSongCache.songs(app));
+        for (MusicApi.Shelf shelf : shelves) {
+            for (MusicApi.Item item : shelf.items) if (!shelf.header && item.videoId != null) held.add(item);
+        }
+        int at = -1;
+        for (int i = 0; i < held.size(); i++) if (held.get(i).videoId.equals(playing.videoId)) at = i;
+        for (int i = 1; i <= held.size(); i++) {
+            MusicApi.Item item = held.get((at + i) % held.size());
+            if (item.videoId.equals(playing.videoId) || wasPlayed(item.videoId)) continue;
+            ITEMS.put(item.videoId, item);
+            Video v = video(item);
+            offline(app, v);
+            if (v.isLocal()) {
+                RADIO_NEXT.add(v.videoId);
+                return v;
+            }
+        }
+        return null;
+    }
     /** Square art of the songs MeeTune showed, by video id; the player's cover. */
     private static final Map<String, String> ART = new HashMap<>();
     /** The songs MeeTune started or queued, by video id: the music player's menu (album, artist). */
@@ -363,6 +409,7 @@ public final class MeeTune {
     private static List<MusicApi.Shelf> home(Context context, MusicApi.HomePage[] first) throws Exception {
         java.util.concurrent.Future<List<MusicApi.Shelf>> moods =
                 WORKER.submit(() -> MusicApi.browse(context, "FEmusic_moods_and_genres", null));
+        List<java.util.concurrent.Future<MusicApi.Shelf>> because = becauseYouPlayed(context);
         first[0] = MusicApi.home(context, null, null);
         List<MusicApi.Shelf> shelves = first[0].shelves;
         try {
@@ -380,7 +427,54 @@ public final class MeeTune {
         }
         MeeTuneTaste.injectTunedShelves(context, shelves);
         shuffle(shelves);
+        // Under YouTube Music's own rows, over Find Your Mood.
+        int at = !shelves.isEmpty() && shelves.get(shelves.size() - 1).allMoods() ? shelves.size() - 1 : shelves.size();
+        for (java.util.concurrent.Future<MusicApi.Shelf> row : because) {
+            try {
+                MusicApi.Shelf shelf = row.get(8, java.util.concurrent.TimeUnit.SECONDS);
+                if (shelf != null) shelves.add(at++, shelf);
+            } catch (Exception ignored) {
+                // Home stands without that row.
+            }
+        }
         return shelves;
+    }
+
+    /**
+     * Issue #372: rows from MeeTune's own History, no account needed: the radio of the last few songs
+     * played (one per artist), the songs already in History left out. Asked at once, read after Home.
+     */
+    private static List<java.util.concurrent.Future<MusicApi.Shelf>> becauseYouPlayed(Context context) {
+        List<java.util.concurrent.Future<MusicApi.Shelf>> rows = new ArrayList<>();
+        List<MusicApi.Shelf> history = history(context);
+        if (history.isEmpty()) return rows;
+        List<MusicApi.Item> played = history.get(0).items;
+        java.util.Set<String> heard = new java.util.HashSet<>();
+        for (MusicApi.Item item : played) heard.add(item.videoId);
+        java.util.Set<String> artists = new java.util.HashSet<>();
+        for (int i = 0; i < played.size() && i < 20 && rows.size() < 3; i++) {
+            MusicApi.Item seed = played.get(i);
+            if (seed.title == null || MeeTuneLocal.is(seed.videoId)) continue;
+            if (!artists.add(seed.artist != null ? seed.artist.toLowerCase(java.util.Locale.ROOT) : seed.videoId)) continue;
+            rows.add(WORKER.submit(() -> {
+                MusicApi.Shelf shelf = new MusicApi.Shelf();
+                shelf.strapline = context.getString(R.string.meetune_because_played);
+                shelf.title = songName(seed.title);
+                for (MusicApi.Item item : MusicApi.radio(context, seed.videoId, "RDAMVM" + seed.videoId)) {
+                    if (!heard.contains(item.videoId) && shelf.items.size() < 12) shelf.items.add(item);
+                }
+                return shelf.items.size() >= 4 ? shelf : null;
+            }));
+        }
+        return rows;
+    }
+
+    /** "The Weeknd - Blinding Lights (Official Video)" -> "Blinding Lights": a row title that fits. */
+    static String songName(String title) {
+        String name = title.replaceAll("\\s*[(\\[][^)\\]]*[)\\]]", "").trim();
+        int dash = name.indexOf(" - ");
+        if (dash > 0 && dash + 3 < name.length()) name = name.substring(dash + 3).trim();
+        return name.isEmpty() ? title : name;
     }
 
     /** Home filtered by one of its top chips: its first pages, all at once (a chip's Home is short). */
@@ -689,10 +783,63 @@ public final class MeeTune {
     }
 
     /**
+     * Issue #372: songs a radio should not bring back, kept across launches: the last songs in
+     * History and the songs skipped in their first 30 s. The radio's own picks lean on what the
+     * account played, so without this a fresh launch replays yesterday's songs first.
+     */
+    private static final java.util.Set<String> AVOID = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static boolean sAvoidLoaded;
+    private static final int AVOID_HISTORY = 30;
+    private static final int SKIPS_MAX = 100;
+    @Nullable private static String sPlayingId;
+    private static long sPlayingSince;
+
+    private static void loadAvoid(Context context) {
+        if (sAvoidLoaded) return;
+        sAvoidLoaded = true;
+        try {
+            org.json.JSONArray history = new org.json.JSONArray(prefs(context).getString("history", "[]"));
+            for (int i = 0; i < history.length() && i < AVOID_HISTORY; i++) {
+                org.json.JSONObject o = history.optJSONObject(i);
+                if (o != null) AVOID.add(o.optString("v"));
+            }
+            org.json.JSONArray skips = new org.json.JSONArray(prefs(context).getString("skips", "[]"));
+            for (int i = 0; i < skips.length(); i++) AVOID.add(skips.optString(i));
+        } catch (org.json.JSONException ignored) {
+        }
+    }
+
+    /** {@code id} starts playing: the song before it, left within 30 s, counts as skipped. */
+    private static void noteSkip(Context context, String id) {
+        if (id.equals(sPlayingId)) return;
+        String before = sPlayingId;
+        long heard = android.os.SystemClock.elapsedRealtime() - sPlayingSince;
+        sPlayingId = id;
+        sPlayingSince = android.os.SystemClock.elapsedRealtime();
+        if (before == null || heard >= 30_000 || MeeTuneLocal.is(before)) return;
+        AVOID.add(before);
+        try {
+            org.json.JSONArray old = new org.json.JSONArray(prefs(context).getString("skips", "[]"));
+            org.json.JSONArray now = new org.json.JSONArray().put(before);
+            for (int i = 0; i < old.length() && now.length() < SKIPS_MAX; i++) {
+                if (!before.equals(old.optString(i))) now.put(old.optString(i));
+            }
+            prefs(context).edit().putString("skips", now.toString()).apply();
+        } catch (org.json.JSONException ignored) {
+        }
+    }
+
+    /**
      * The YouTube Music radio's songs after {@code current} (its Up next, and what plays next), the
-     * video twin of a song left out; empty for a MeeTube video or before the radio is in.
+     * video twin of a song left out; empty for a MeeTube video or before the radio is in. Songs
+     * played lately or skipped are left out, unless that leaves nothing.
      */
     public static List<Video> upNext(@Nullable Video current) {
+        List<Video> out = upNext(current, true);
+        return out.isEmpty() ? upNext(current, false) : out;
+    }
+
+    private static List<Video> upNext(@Nullable Video current, boolean avoid) {
         List<Video> out = new java.util.ArrayList<>();
         if (!isMusic(current)) return out;
         int at = sBatch.indexOf(current.videoId);
@@ -702,7 +849,7 @@ public final class MeeTune {
         for (int i = at + 1; i < sBatch.size(); i++) {
             MusicApi.Item item = ITEMS.get(sBatch.get(i));
             if (item == null || item.videoId == null || (last != null && last.equals(item.title))
-                    || wasPlayed(item.videoId)) continue;
+                    || wasPlayed(item.videoId) || (avoid && AVOID.contains(item.videoId))) continue;
             last = item.title;
             out.add(video(item));
         }
@@ -745,7 +892,10 @@ public final class MeeTune {
      */
     public static void learn(Activity activity, Video video) {
         if (video == null || video.videoId == null) return;
+        sApp = activity.getApplicationContext();
         String id = video.videoId;
+        loadAvoid(activity);
+        noteSkip(activity, id);
         played(id);
         if (MeeTuneLocal.is(id)) return; // a song on the phone has no YouTube Music radio
         MusicApi.Item known = ITEMS.get(id);
@@ -754,7 +904,7 @@ public final class MeeTune {
         // that song's own radio, which leads back to the song before it.
         boolean fresh = id.equals(sFreshRadio); // Start radio: the song's own radio, wherever the queue was
         if (fresh) sFreshRadio = null;
-        boolean refill = fresh || lastOfBatch(id) || upNext(video).isEmpty(); // or all that is left has played
+        boolean refill = fresh || lastOfBatch(id) || upNext(video, true).isEmpty(); // or all that is left has played or was skipped
         if (!fresh && knowsSong && RADIO.contains(id) && !refill) return;
         String playlistId = video.playlistId;
         run(activity, () -> MusicApi.radio(activity, id, playlistId), (queue, error) -> {
@@ -872,6 +1022,27 @@ public final class MeeTune {
                 ? com.newtube.mobile.downloads.DownloadOptions.formatBytes(Math.round(download.bytesPerSec)) + "/s" : null;
     }
 
+    /**
+     * The downloaded songs to queue after {@code videoId} when it is one of them: those after it on the
+     * Downloads page, then those before it. Empty when it is not downloaded.
+     */
+    static List<MusicApi.Item> downloadsAfter(Context context, @Nullable String videoId) {
+        List<MusicApi.Item> done = new java.util.ArrayList<>();
+        com.newtube.mobile.downloads.DownloadsBridge bridge = com.newtube.mobile.downloads.DownloadsBridge.instance(context);
+        for (MusicApi.Shelf shelf : downloads(context)) {
+            if (shelf.header) continue;
+            for (MusicApi.Item item : shelf.items) {
+                if (item.videoId != null && bridge.localSongUri(item.videoId) != null) done.add(item);
+            }
+        }
+        int at = -1;
+        for (int i = 0; i < done.size(); i++) if (done.get(i).videoId.equals(videoId)) at = i;
+        List<MusicApi.Item> then = new java.util.ArrayList<>();
+        if (at < 0) return then;
+        for (int i = 1; i < done.size(); i++) then.add(done.get((at + i) % done.size()));
+        return then;
+    }
+
     /** The songs downloaded from MeeTune, newest first, one shelf; a song still coming says how far it is. */
     static List<MusicApi.Shelf> downloads(Context context) {
         MusicApi.Shelf shelf = new MusicApi.Shelf();
@@ -886,6 +1057,9 @@ public final class MeeTune {
             fillDownload(context, item, download);
             item.art = download.thumbPath != null && new java.io.File(download.thumbPath).exists()
                     ? download.thumbPath : download.thumbUrl;
+            if (com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure.hasValidatedNetwork(context)) {
+                com.newtube.mobile.downloads.DownloadJob.upgradeCover(context, download);
+            }
             if (download.durationMs > 0) {
                 long s = download.durationMs / 1000;
                 item.duration = s / 60 + ":" + String.format(java.util.Locale.US, "%02d", s % 60);
@@ -1171,6 +1345,16 @@ public final class MeeTune {
         prefs(context).edit().putInt("pulse_strength", level).apply();
     }
 
+    /** How often a song's video refreshes the ambient (issue #367): 0 Instant, 1 Fast, 2 Normal (default), 3 Slow. */
+    public static int ambientSpeed(Context context) {
+        int speed = prefs(context).getInt("ambient_speed", 2);
+        return speed >= 0 && speed < 4 ? speed : 2;
+    }
+
+    public static void setAmbientSpeed(Context context, int speed) {
+        prefs(context).edit().putInt("ambient_speed", speed).apply();
+    }
+
     public static void setAmbient(Context context, boolean on) {
         prefs(context).edit().putBoolean("ambient", on).apply();
     }
@@ -1391,6 +1575,35 @@ public final class MeeTune {
 
     static void setBestPart(Context context, boolean on) {
         prefs(context).edit().putBoolean("best_part", on).apply();
+    }
+
+    /** The player's bottom row buttons, each on unless Customize took it away: mode, lyrics, cast, queue, comments. */
+    public static final String[] PLAYER_BUTTONS = {"mode", "lyrics", "cast", "queue", "comments"};
+
+    public static boolean playerButton(Context context, String name) {
+        return prefs(context).getBoolean("player_button_" + name, true);
+    }
+
+    static void setPlayerButton(Context context, String name, boolean on) {
+        prefs(context).edit().putBoolean("player_button_" + name, on).apply();
+    }
+
+    /** The player's volume slider (issue #402). */
+    public static boolean playerVolume(Context context) {
+        return prefs(context).getBoolean("player_volume", true);
+    }
+
+    static void setPlayerVolume(Context context, boolean on) {
+        prefs(context).edit().putBoolean("player_volume", on).apply();
+    }
+
+    /** The player's audio quality pill under the volume (issue #402). */
+    public static boolean playerFormat(Context context) {
+        return prefs(context).getBoolean("player_format", true);
+    }
+
+    static void setPlayerFormat(Context context, boolean on) {
+        prefs(context).edit().putBoolean("player_format", on).apply();
     }
 
     /** The heart beside pause on the mini player; off leaves pause alone. */

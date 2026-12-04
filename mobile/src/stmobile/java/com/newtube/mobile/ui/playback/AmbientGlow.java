@@ -41,8 +41,11 @@ public final class AmbientGlow implements Runnable {
     private static final int FRAME_W = 48;
     private static final int FRAME_H = 27;
     private static final int BLUR_RADIUS = 3;
-    private static final long INTERVAL_MS = 2000;
-    private static final long FADE_MS = 1200;
+    /** Glow speed (issue #367): Instant, Fast, Normal (default, every 2 s), Slow. */
+    private static final long[] INTERVALS_MS = {250, 500, 2000, 4000};
+    private static final long[] FADES_MS = {150, 400, 1200, 2000};
+    private static long INTERVAL_MS = INTERVALS_MS[2];
+    private static long FADE_MS = FADES_MS[2];
     private static final int GLOW_ALPHA = 210; // ~0.8: YouTube's glow reads strong right under the video
 
     private static final String PREFS = "meetube_player";
@@ -70,6 +73,25 @@ public final class AmbientGlow implements Runnable {
     public static boolean isOn(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON,
                 !com.newtube.mobile.ui.common.ThemeMode.isLight(context));
+    }
+
+    /** Shorts: the top and bottom edges sharp and rounded like the sides, instead of fading. Off by default. */
+    public static boolean isShortsSharpEnds(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("shorts_sharp_ends", false);
+    }
+
+    public static void setShortsSharpEnds(Context context, boolean on) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("shorts_sharp_ends", on).apply();
+    }
+
+    /** 0 Instant, 1 Fast, 2 Normal (default), 3 Slow. */
+    public static int speed(Context context) {
+        int speed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("ambient_speed", 2);
+        return speed >= 0 && speed < INTERVALS_MS.length ? speed : 2;
+    }
+
+    public static void setSpeed(Context context, int speed) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("ambient_speed", speed).apply();
     }
 
     public static void setOn(Context context, boolean on) {
@@ -103,6 +125,9 @@ public final class AmbientGlow implements Runnable {
     }
 
     void start() {
+        int speed = speed(mHost.getContext()); // a speed picked mid-video applies from the next frame
+        INTERVAL_MS = INTERVALS_MS[speed];
+        FADE_MS = FADES_MS[speed];
         if (!mRunning) {
             mRunning = true;
             mHost.post(this);
@@ -198,8 +223,23 @@ public final class AmbientGlow implements Runnable {
             mSideGlow.push(frame);
             mFill.push(frame);
             mBar.push(frame);
+            // The short's side glow takes the colours down its left and right edges.
+            int[] left = new int[EDGE_ROWS], right = new int[EDGE_ROWS];
+            for (int i = 0; i < EDGE_ROWS; i++) {
+                int y = Math.round(i * (FRAME_H - 1) / (float) (EDGE_ROWS - 1));
+                left[i] = (GLOW_ALPHA << 24) | (frame.getPixel(1, y) & 0xFFFFFF);
+                right[i] = (GLOW_ALPHA << 24) | (frame.getPixel(FRAME_W - 2, y) & 0xFFFFFF);
+            }
+            sEdgeLeft = left;
+            sEdgeRight = right;
+            if (mFillHost != null) mFillHost.invalidate();
         }
     }
+
+    private static final int EDGE_ROWS = 6;
+    /** The video's colours down its left and right edges, top to bottom; null before a frame. */
+    @Nullable static volatile int[] sEdgeLeft;
+    @Nullable static volatile int[] sEdgeRight;
 
     /** MEETUBE(playlist page): shared tiny-bitmap box blur for ambient video frames and playlist covers. */
     public static void blur(Bitmap bitmap) {

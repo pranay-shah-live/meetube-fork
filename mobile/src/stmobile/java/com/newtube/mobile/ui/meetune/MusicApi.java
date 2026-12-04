@@ -98,6 +98,8 @@ final class MusicApi {
         boolean header;
         /** Search's top result: its first item big, with Play and Playlist. */
         boolean top;
+        /** A small line over the title (Because you played), or null. */
+        String strapline;
         /** Home's "Listen again" (its header carries the listener's name above the title). */
         boolean dial;
 
@@ -537,10 +539,15 @@ final class MusicApi {
         StringBuilder cpn = new StringBuilder();
         java.util.Random random = new java.util.Random();
         for (int i = 0; i < 16; i++) cpn.append(cpnChars.charAt(random.nextInt(64)));
-        Request.Builder request = new Request.Builder()
-                .url(url + "&ver=2&c=WEB_REMIX&cpn=" + cpn)
-                .header("Origin", ORIGIN).header("Referer", ORIGIN + "/").header("User-Agent", UA);
-        signed(context, request); // a 204: nothing to read
+        ping(context, url + "&ver=2&c=WEB_REMIX&cpn=" + cpn);
+        Object watchtime = path(player, "playbackTracking", "videostatsWatchtimeUrl", "baseUrl");
+        if (watchtime instanceof String) MeeTuneWatchtime.track(videoId, (String) watchtime, cpn.toString()); // issue #372
+    }
+
+    /** A stats link (playback, watchtime) called as the signed-in account. Blocking. */
+    static void ping(Context context, String url) throws IOException {
+        signed(context, new Request.Builder().url(url)
+                .header("Origin", ORIGIN).header("Referer", ORIGIN + "/").header("User-Agent", UA)); // a 204: nothing to read
     }
 
     /** {@code request} sent as the signed-in account (its cookies and SAPISIDHASH), or as no one. */
@@ -613,6 +620,13 @@ final class MusicApi {
         if (list != null) {
             Shelf shelf = new Shelf();
             shelf.title = text(list.opt("title"));
+            // an artist's Top songs: 5 of them, the rest behind its Show all (or its title's link)
+            JSONObject more = obj(list, "bottomEndpoint", "browseEndpoint");
+            if (more == null) more = obj(firstRunEndpoint(list.opt("title")), "browseEndpoint");
+            if (more != null) {
+                shelf.moreBrowseId = more.optString("browseId", null);
+                shelf.moreParams = more.optString("params", null);
+            }
             items(list.optJSONArray("contents"), shelf);
             add(out, shelf);
             return;

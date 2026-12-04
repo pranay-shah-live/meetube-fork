@@ -41,12 +41,6 @@ public class MobileSettingsActivity extends MobileActivity {
         return intent;
     }
 
-    /** Issue #144: Settings search lifts its results above the keyboard itself (SettingsSearchFragment). */
-    @Override
-    protected boolean drawsUnderKeyboard() {
-        return true;
-    }
-
     /**
      * MEETUBE(status bar): the pages draw under the status bar, so their frosted top bar blends up
      * through it instead of starting below a black strip; each page pads for the inset itself.
@@ -54,7 +48,7 @@ public class MobileSettingsActivity extends MobileActivity {
     @Override
     protected androidx.core.graphics.Insets contentInsets(androidx.core.view.WindowInsetsCompat windowInsets) {
         androidx.core.graphics.Insets bars = super.contentInsets(windowInsets);
-        return androidx.core.graphics.Insets.of(bars.left, 0, bars.right, bars.bottom);
+        return androidx.core.graphics.Insets.of(bars.left, 0, bars.right, 0); // under the gesture bar too
     }
 
     @Override

@@ -50,6 +50,8 @@
     <string name="mobile_settings_auto_none">None</string>
     <string name="mobile_settings_auto_watch_later">Watch later</string>
     <string name="mobile_settings_auto_quality">Auto download quality</string>
+    <string name="mobile_settings_download_gallery">Show downloads in Gallery and Files</string>
+    <string name="mobile_settings_download_gallery_summary">Off, new downloads stay inside MeeTube, hidden from your gallery and file managers</string>
     <string name="mobile_settings_download_wifi">Download on Wi-Fi only</string>
     <string name="mobile_settings_download_wifi_summary">On mobile data, downloads wait and start once you are back on Wi-Fi</string>
     <string name="mobile_download_wifi_wait">Queued. It downloads once you are on Wi-Fi</string>
@@ -347,8 +349,24 @@
     <string name="mobile_settings_high_refresh_summary">Keeps the app at %1$d Hz for the smoothest motion. Uses more battery; Android may lower it when the phone is hot or the battery saver is on</string>
     <!-- MEETUBE(nav lens, issue #46) -->
     <string name="mobile_settings_tab_motion">Tab switch animation</string>
+    <string name="mobile_settings_nav_style">Nav bar style</string>
+    <string name="mobile_settings_nav_style_summary">Also applies to MeeTune\'s nav bar. Tap a tab in the preview to see it switch.</string>
+    <string name="mobile_settings_nav_style_meetube">MeeTube</string>
+    <string name="mobile_settings_nav_style_glassy">Glassy glass</string>
+    <string name="mobile_settings_nav_style_jelly">Minimal jelly</string>
+    <string name="mobile_settings_nav_size">Size</string>
+    <string name="mobile_settings_nav_spacing">Spacing from the edges</string>
+    <string name="mobile_settings_nav_clear">Transparency</string>
+    <string name="mobile_settings_nav_blur">Blur</string>
+    <string name="mobile_settings_nav_lens">Selection lens</string>
+    <string name="mobile_settings_nav_lens_size">Lens size</string>
+    <string name="mobile_settings_nav_lens_zoom">Lens zoom</string>
+    <string name="mobile_settings_nav_lens_refraction">Lens refraction</string>
+    <string name="mobile_settings_nav_lens_frost">Lens frost</string>
     <string name="mobile_settings_tab_motion_summary">A glass lens glides to the tab and the bar wiggles. Off on slower phones until you turn it on</string>
     <!-- MEETUBE(bar reset) -->
+    <string name="mobile_settings_nav_reset">Reset nav bar to default</string>
+    <string name="mobile_settings_nav_reset_summary">The default MeeTube bar: style, size, spacing, glass, lens, glow, tab names and hiding</string>
     <string name="mobile_settings_tabs_reset">Reset bar to default</string>
     <string name="mobile_settings_tabs_reset_summary">Home, Shorts, Search, Subs, You</string>
     <!-- MEETUBE(list layout, issue #82) -->
@@ -411,6 +429,20 @@
     <string name="mobile_settings_resume_live_summary">Pick up a live stream where you left it, not at the live point</string>
     <string name="mobile_settings_watch_page">Under the video</string>
     <string name="mobile_settings_ambient">Ambient mode</string>
+    <string name="mobile_settings_ambient_speed">Glow speed</string>
+    <string name="mobile_settings_ambient_instant">Instant, every 0.25 s</string>
+    <string name="mobile_settings_ambient_fast">Fast, every 0.5 s</string>
+    <string name="mobile_settings_ambient_normal">Normal, every 2 s (default)</string>
+    <string name="mobile_settings_ambient_slow">Slow, every 4 s, saves the most battery</string>
+    <string name="mobile_settings_sheet_style">Sheet style</string>
+    <string name="mobile_settings_sheet_glass">Glass (default)</string>
+    <string name="mobile_settings_sheet_glass_desc">Frosted glass over the page</string>
+    <string name="mobile_settings_sheet_amoled">AMOLED</string>
+    <string name="mobile_settings_sheet_amoled_desc">Pure black in dark mode, plain white in light mode</string>
+    <string name="mobile_settings_sheet_mist">Mist</string>
+    <string name="mobile_settings_sheet_mist_desc">A soft misty veil, the page behind blurred</string>
+    <string name="mobile_settings_shorts_sharp_ends">Sharp top and bottom on Shorts</string>
+    <string name="mobile_settings_shorts_sharp_ends_summary">The top and bottom of a short get sharp rounded edges like its sides, instead of fading into the glow</string>
     <string name="mobile_settings_ambient_summary">The video\'s colours glow under the player and fill the black bands in vertical fullscreen</string>
     <string name="mobile_settings_hide_related">Hide Up next</string>
     <string name="mobile_settings_hide_related_summary">Leaves out the related videos under the player</string>
@@ -531,11 +563,14 @@
     <string name="mobile_settings_customize_theme">Theme and colours</string>
     <string name="mobile_settings_customize_theme_summary">OG Mode, theme, accent colour, app icon, size</string>
     <string name="mobile_settings_customize_lists">Home and video lists</string>
-    <string name="mobile_settings_customize_lists_summary">Home layout, cards or list on each page, thumbnails</string>
+    <string name="mobile_settings_customize_lists_summary">Home layout, cards or list on each page, thumbnails, video menu</string>
     <string name="mobile_settings_customize_player">Watch page and player</string>
     <string name="mobile_settings_customize_player_summary">Watch page style, player buttons, seek bar, mini player</string>
-    <string name="mobile_settings_customize_bars">Tabs and bars</string>
-    <string name="mobile_settings_customize_bars_summary">Bottom tabs, top bar, Search button, video menu</string>
+    <string name="mobile_settings_customize_bars">Top bar</string>
+    <string name="mobile_settings_customize_bars_summary">Chips, app name, keep it shown</string>
+    <string name="mobile_settings_customize_nav">Nav bar</string>
+    <string name="mobile_settings_customize_nav_summary">Style, size, glass, tabs, glow, labels, also for MeeTune</string>
+    <string name="mobile_settings_nav_og_note">OG Mode doesn\'t support nav bar customization: its bar is docked and flat. The greyed out settings come back when OG Mode is off.</string>
     <string name="mobile_settings_video_layout_all">Video layout on all pages</string>
     <string name="mobile_settings_video_layout_follow">Same as all pages</string>
     <string name="mobile_settings_video_layout_home">Home</string>
@@ -581,6 +616,8 @@
     <string name="mobile_settings_watched_bar_summary">How much of a video you have watched, under its thumbnail</string>
     <string name="mobile_settings_badge_icons">Icons on time pills</string>
     <string name="mobile_settings_badge_icons_summary">Radio waves before Mix, a music note before a music video time</string>
+    <string name="mobile_settings_seek_tap">Tap to seek and vibrate</string>
+    <string name="mobile_settings_seek_tap_summary">Tap the seekbar to jump to that spot, and it vibrates on touch and while you drag</string>
     <string name="mobile_settings_seek_pill">Seek pill</string>
     <string name="mobile_settings_seek_pill_summary">Double tap to skip shows a springy +10 pill and nudges the video; off for the classic ripple</string>
     <string name="mobile_settings_home_cast">Cast button</string>

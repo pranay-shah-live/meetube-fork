@@ -70,6 +70,10 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         /** Its list's order (SORT_*) and the find box's words; the head's own queue before either. */
         int sort = SORT_DEFAULT;
         String find = "";
+        /** An artist page's picked section chip: 0 is All, then its titled sections in order. */
+        int section;
+        @Nullable
+        View sections;
         List<MusicApi.Item> queue;
         android.os.Parcelable scroll;
         int generation;
@@ -120,6 +124,8 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         registerBackHandler(this::back);
 
         mList = findViewById(R.id.meetune_list);
+        // MEETUBE(edge haptics): its settings pages tick at their ends, as MeeTube's do.
+        com.newtube.mobile.ui.common.BounceOverscroll.edgeHaptics(mList, () -> current().settings != 0);
         mProgress = findViewById(R.id.meetune_progress);
         mMessage = findViewById(R.id.meetune_message);
         mMessageText = findViewById(R.id.meetune_message_text);
@@ -627,9 +633,11 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     private List<MusicApi.Shelf> library() throws Exception {
         List<MusicApi.Shelf> shelves = new ArrayList<>();
         boolean account = MusicApi.signedIn(this);
+        if (!account && !MeeTune.noAccount(this)) android.util.Log.w("MeeTune", "library: no YouTube web session, account playlists left out");
         try {
             if (account) shelves = MusicApi.browse(this, "FEmusic_library_landing", null);
         } catch (Exception e) { // a weak spot: the cards on this phone still show, Cached songs among them
+            android.util.Log.w("MeeTune", "library landing failed: " + e);
             shelves = new ArrayList<>();
         }
         MusicApi.Shelf phone = MeeTuneLibrary.shelf(this); // no account needed
@@ -929,7 +937,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             }
         }
         mProgress.setVisibility(View.GONE);
-        mAdapter.setRows(shown(page));
+        mAdapter.setRows(display(page));
         boolean list = trackRun(page.rows)[1] - trackRun(page.rows)[0] > 1 && head(page.rows) != null;
         mSort.setVisibility(list ? View.VISIBLE : View.GONE);
         if (list) mSettings.setVisibility(View.VISIBLE); // the avatar beside Sort, as on Home
@@ -1067,6 +1075,80 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         return out;
     }
 
+    /**
+     * {@link #shown}, and on an artist's page its sections too: a chip for each under the head, and
+     * the find box narrowing every section (albums, singles, videos), not only the top songs.
+     */
+    private List<MeeTuneAdapter.Row> display(Page page) {
+        List<MeeTuneAdapter.Row> rows = shown(page);
+        if (page.browseId == null || !page.browseId.startsWith("UC") || head(rows) == null) return rows;
+        List<String> titles = new ArrayList<>();
+        titles.add(getString(R.string.meetune_filter_all));
+        for (MeeTuneAdapter.Row row : rows) {
+            if (row.type == MeeTuneAdapter.TITLE && row.shelf != null) titles.add(row.shelf.title);
+        }
+        if (titles.size() < 3) return rows; // one section: nothing to pick between
+        if (page.section >= titles.size()) page.section = 0;
+        String find = page.find.trim().toLowerCase(java.util.Locale.ROOT);
+        List<MeeTuneAdapter.Row> out = new ArrayList<>();
+        out.add(rows.get(0));
+        out.add(MeeTuneAdapter.viewRow(sectionChips(page, titles)));
+        int section = 0;
+        MeeTuneAdapter.Row title = null; // shown once its section has something to show
+        for (int i = 1; i < rows.size(); i++) {
+            MeeTuneAdapter.Row row = rows.get(i);
+            if (row.type == MeeTuneAdapter.TITLE && row.shelf != null) {
+                section++;
+                title = row;
+                continue;
+            }
+            if (page.section != 0 && section != page.section) continue;
+            MeeTuneAdapter.Row keep = row;
+            if (row.type == MeeTuneAdapter.CAROUSEL && row.shelf != null && !find.isEmpty()) {
+                MusicApi.Shelf hits = new MusicApi.Shelf();
+                hits.title = row.shelf.title;
+                for (MusicApi.Item item : row.shelf.items) {
+                    if (has(item.title, find) || has(item.subtitle, find)) hits.items.add(item);
+                }
+                if (hits.items.isEmpty()) continue;
+                keep = new MeeTuneAdapter.Row(MeeTuneAdapter.CAROUSEL);
+                keep.shelf = hits;
+                keep.style = row.style;
+                keep.siblings = row.siblings;
+            }
+            if (title != null) {
+                out.add(title);
+                title = null;
+            }
+            out.add(keep);
+        }
+        return out;
+    }
+
+    /** The artist page's section chips, kept with the page so the pill stays where it was picked. */
+    private View sectionChips(Page page, List<String> titles) {
+        if (page.sections == null) {
+            android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+            frame.setPadding(MeeTuneAdapter.dp(this, 14), MeeTuneAdapter.dp(this, 4), MeeTuneAdapter.dp(this, 14),
+                    MeeTuneAdapter.dp(this, 8));
+            frame.setClipToPadding(false);
+            com.newtube.mobile.ui.common.GlassChipTrack chips = new com.newtube.mobile.ui.common.GlassChipTrack(this);
+            chips.setGlassSource(null); // over the blurred cover, as the watch page's Up next chips
+            chips.setChips(titles);
+            chips.setSelected(page.section);
+            chips.setOnPicked(index -> {
+                if (index == page.section || current() != page) return;
+                Haptics.click(chips);
+                page.section = index;
+                mAdapter.setTail(display(page));
+            });
+            frame.addView(chips, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, MeeTuneAdapter.dp(this, 44)));
+            page.sections = frame;
+        }
+        return page.sections;
+    }
+
     private static boolean has(@Nullable String text, String find) {
         return text != null && text.toLowerCase(java.util.Locale.ROOT).contains(find);
     }
@@ -1084,7 +1166,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                 popup.dismiss();
                 if (page.sort == chosen) return;
                 page.sort = chosen;
-                mAdapter.setTail(shown(page));
+                mAdapter.setTail(display(page));
             });
         }
         popup.showAsDropDown(mSort, 0, MeeTuneAdapter.dp(this, 8), android.view.Gravity.END);
@@ -1098,7 +1180,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         if (page == mTabs[LIBRARY]) {
             mAdapter.setRows(shown(page)); // its first row can go too: no head to keep
         } else {
-            mAdapter.setTail(shown(page));
+            mAdapter.setTail(display(page));
         }
     }
 
@@ -1521,6 +1603,8 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                     }
                 }
             }
+            // A downloaded song from anywhere else: the other downloads play on, and only they (#353).
+            if (then.isEmpty() && !MeeTune.DOWNLOADS.equals(id)) then = MeeTune.downloadsAfter(this, item.videoId);
             MeeTune.play(this, item, 0, then);
             return;
         }
@@ -1709,6 +1793,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     private com.newtube.mobile.ui.browse.ChipBar mChipBar;
     /** The frost runs 40dp past the row (or the chips) so its fade ends below them. */
     private static final int FADE_DP = 40;
+    private static final int SETTINGS_FADE_DP = 20;
     /** MEETUBE(youtube mode): MeeTube Home's top bar, one flat frost with the brand and avatar on it. */
     private boolean mYouTubeBar;
     private int mStatusTop;
@@ -1719,9 +1804,20 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         boolean chips = mStack.isEmpty() && mTab == HOME && !MeeTune.sHomeChips.isEmpty() && mHomeChipRow != null;
         mChipBar.setActive(chips);
         int chipsHeight = chips ? MeeTuneAdapter.dp(this, CHIPS_DP) : 0;
-        int frost = mStatusTop + MeeTuneAdapter.dp(this, 64) + chipsHeight + (mYouTubeBar ? 0 : MeeTuneAdapter.dp(this, FADE_DP));
-        // Progressive: full under the status bar, then thinning out over the row (and chips) to nothing.
-        if (!mYouTubeBar) mTopFrost.setFadeBottom(frost - mStatusTop); // progressive: full at the status bar, thinning out to nothing
+        // A settings page wears MeeTube Settings' bar: the light frost, solid, fading over its last 20dp.
+        boolean settings = !mYouTubeBar && current().settings != 0;
+        int frost = mStatusTop + MeeTuneAdapter.dp(this, 64) + chipsHeight
+                + (mYouTubeBar ? 0 : MeeTuneAdapter.dp(this, settings ? SETTINGS_FADE_DP : FADE_DP));
+        if (settings) {
+            mTopFrost.setBlur(8f);
+            mTopFrost.setTint(androidx.core.content.ContextCompat.getColor(this, R.color.meetube_glass_tint));
+            mTopFrost.setFadeBottom(MeeTuneAdapter.dp(this, SETTINGS_FADE_DP));
+        } else if (!mYouTubeBar) {
+            mTopFrost.setBlur(24f);
+            mTopFrost.setTint(Glass.barTint(this));
+            // Progressive: full under the status bar, then thinning out over the row (and chips) to nothing.
+            mTopFrost.setFadeBottom(frost - mStatusTop);
+        }
         if (mTopFrost.getLayoutParams().height != frost) {
             mTopFrost.getLayoutParams().height = frost;
             mTopFrost.requestLayout();
@@ -1737,7 +1833,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
      * mode a tab's bar is always frosted, as MeeTube Home's; a pushed page keeps its cover clear.
      */
     private void syncTopFrost() {
-        float alpha = mYouTubeBar && mStack.isEmpty() ? 1f
+        float alpha = mYouTubeBar && mStack.isEmpty() || !mYouTubeBar && current().settings != 0 ? 1f
                 : Math.min(1f, mList.computeVerticalScrollOffset() / (float) MeeTuneAdapter.dp(this, 48));
         if (mTopFrost.getAlpha() != alpha) mTopFrost.setAlpha(alpha);
     }
@@ -1783,6 +1879,10 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         placeMiniCard();
         syncMini();
         mNavBar.syncLabels(); // MeeTube's Settings > Tabs may have changed while away
+        // MEETUBE(nav style): the mini player and the circles the bar folds into wear the bar's style.
+        for (int id : new int[] {R.id.meetune_mini, R.id.meetune_mini_tab, R.id.meetune_mini_search}) {
+            com.newtube.mobile.ui.common.NavStyle.applyGlass(findViewById(id));
+        }
         showAvatar(); // signed in or switched on MeeTube's You page meanwhile
         String account = accountKey();
         if (!account.equals(mAccount)) { // switched in MeeTune's settings (or MeeTube's) meanwhile

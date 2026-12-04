@@ -33,6 +33,8 @@ public final class MeeTuneSongMenu {
         final int label;
         @Nullable final Supplier<String> detail;
         final Runnable run;
+        /** Optional: a long press runs this instead (Ambient blur's long press picks its speed). */
+        @Nullable Runnable longPress;
 
         public Row(int icon, int label, Runnable run) {
             this(icon, label, null, run);
@@ -43,6 +45,11 @@ public final class MeeTuneSongMenu {
             this.label = label;
             this.detail = detail;
             this.run = run;
+        }
+
+        public Row onLongPress(Runnable longPress) {
+            this.longPress = longPress;
+            return this;
         }
     }
 
@@ -72,19 +79,31 @@ public final class MeeTuneSongMenu {
         PopupWindow popup = build(activity, item, browseId -> {
             MeeTune.openOnReturn(browseId);
             minimize.run();
-        }, car, upgrade, withEqualizer(tail, minimize));
+            showMeeTune(activity);
+        }, car, upgrade, withEqualizer(activity, tail, minimize));
         place(activity, popup, null, false);
     }
 
     /** The player's menu alone: MeeTune's Equalizer, opened in MeeTune with the song minimized. */
-    private static Row[] withEqualizer(Row[] tail, Runnable minimize) {
+    private static Row[] withEqualizer(Activity activity, Row[] tail, Runnable minimize) {
         Row[] rows = new Row[tail.length + 1];
         rows[0] = new Row(R.drawable.ic_player_equalizer, R.string.meetune_eq, () -> {
             MeeTune.openOnReturn(MeeTune.EQUALIZER);
             minimize.run();
+            showMeeTune(activity);
         });
         System.arraycopy(tail, 0, rows, 1, tail.length);
         return rows;
+    }
+
+    /**
+     * The player minimized may land on MeeTube (a song started from MeeTube's search, a link, the
+     * notification), where the page waited until MeeTune was next opened: bring MeeTune up, its
+     * onResume opens it. Over MeeTune this only reorders the instance already there.
+     */
+    private static void showMeeTune(Activity activity) {
+        activity.startActivity(new android.content.Intent(activity, MeeTuneActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
     }
 
     static void show(Activity activity, View anchor, MusicApi.Item item, Consumer<String> openBrowse, Row... tail) {
@@ -204,6 +223,14 @@ public final class MeeTuneSongMenu {
                     extra.run.run();
                 });
                 if (extra.detail != null) refreshDetail(popup, view, label, extra.detail, detail);
+                if (extra.longPress != null) {
+                    view.setOnLongClickListener(x -> {
+                        Haptics.longPress(x);
+                        popup.dismiss();
+                        extra.longPress.run();
+                        return true;
+                    });
+                }
             }
         }
         return popup;
