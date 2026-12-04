@@ -1669,7 +1669,6 @@ public final class MeeTunePlayerSkin {
         mLine.setText(null);
         mLine.setAlpha(0f);
         ((ViewGroup) mLineRow).getChildAt(1).setAlpha(0f);
-        mGamesHint = false;
         endPlainHint();
         mLyricsHeld = true;
         mLyricsHeldAt = android.os.SystemClock.uptimeMillis();
@@ -1785,8 +1784,7 @@ public final class MeeTunePlayerSkin {
         if (lyricsLoading()) showLine(context.getString(R.string.meetune_lyrics_coming));
         else showLine(""); // the sung line (if timed) comes in on the next follow
         followLyrics(mControls.position());
-        if (mLyricsAsked && (mLyrics == null || mLyrics.lines.isEmpty()) && mMode == NORMAL) offerGames();
-        else if (mLyrics != null && mLyrics.times == null && !mLyrics.lines.isEmpty() && mMode == NORMAL) offerPlainLyrics();
+        if (mLyrics != null && mLyrics.times == null && !mLyrics.lines.isEmpty() && mMode == NORMAL) offerPlainLyrics();
     }
 
     private boolean mPlainHint;
@@ -2031,29 +2029,6 @@ public final class MeeTunePlayerSkin {
         } else {
             in.run();
         }
-    }
-
-    void openGames(ComponentActivity activity) {
-        if (!isShown()) return;
-        if (mGamesPage == null) {
-            android.view.ViewStub stub = mRoot.findViewById(R.id.meetune_player_games_stub);
-            mGamesPage = (GamesPage) stub.inflate();
-            mGamesPage.setAccent(mAccent);
-            mGamesPage.setOnSelectionChanged(this::updateCloseLabel);
-            mGamesPage.setOnBack(this::backFromGames);
-            activity.getOnBackPressedDispatcher().addCallback(activity, mGamesBack);
-            activity.getLifecycle().addObserver(new DefaultLifecycleObserver() {
-                @Override public void onPause(LifecycleOwner owner) {
-                    mGamesPage.pauseGame();
-                }
-            });
-        }
-        setMode(GAMES);
-    }
-
-    private void backFromGames() {
-        if (mGamesPage.hasGame()) mGamesPage.closeGame();
-        else setMode(NORMAL);
     }
 
     private void updateCloseLabel() {

@@ -8432,11 +8432,6 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         mSwipeDownRawX = downRawX;
         if (mMeeTune != null && mMeeTune.isShown()) { // MEETUNE: the music look only swipes down, to minimize
-            // Its comments panel is up: the drag is the panel's own (header, lists), never the player's.
-            if (mCommentsPanel != null && mCommentsPanel.isOpen()
-                    && mCommentsPanel.getLayout().getParent() == mMeeTune.commentsHost()) {
-                return PlayerContainerLayout.SWIPE_NONE;
-            }
             return direction == PlayerContainerLayout.DOWN && canStartDismissDrag() && !mMeeTune.holdsSwipeDown(downRawX, downRawY)
                     ? SWIPE_MINIMIZE : PlayerContainerLayout.SWIPE_NONE;
         }
@@ -11828,8 +11823,9 @@ public class MobilePlaybackActivity extends MobileActivity
             mPlayerComments.setVisibility(mCommentsKey != null ? View.VISIBLE : View.GONE);
         }
         // MEETUNE(comments): the music look's More carries its own Comments row.
+        // Fork removed comments from MeeTune; no-op.
         if (mMeeTune != null) {
-            mMeeTune.setCommentsAvailable(visibility == View.VISIBLE);
+            // mMeeTune.setCommentsAvailable(visibility == View.VISIBLE);
         }
     }
 
