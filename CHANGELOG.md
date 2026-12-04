@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.1** Nova](#371-nova) | 2026-12-04 | Own release tree, Meetune update check |
 | [**3.7.0** Fuego](#370-fuego) | 2026-12-03 | Sleek |
 | [**3.6.8** Siuu](#368-siuu) | 2026-12-01 | Your buttons |
 | [**3.6.5** Vega](#365-vega) | 2026-11-30 | Ask |
@@ -62,6 +63,17 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.7.1 Nova
+
+> **Own release tree**<br>
+> 📅 2026-12-04 · closes #403
+
+### ✨ Highlights
+
+- **Update checks now hit your own release tree:** the manifest URLs point to `github.com/pranay-shah-live/meetube-fork/releases/...` instead of upstream SmartTube TV.
+- **Check for updates in Meetune:** Settings > Other > Check for updates opens the same check → download → install sheet used in Settings > About.
+- **Download & install flow:** tap Update to fetch the APK with progress, then hand it to Android's system installer; a "What's new" sheet follows the install.
 
 ## 3.7.0 Fuego
 
