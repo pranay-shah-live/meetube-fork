@@ -39,6 +39,7 @@ import com.newtube.mobile.ui.common.GlassChipTrack;
 import com.newtube.mobile.ui.common.GlassSlider;
 import com.newtube.mobile.ui.common.Haptics;
 import com.newtube.mobile.ui.settings.Tiles;
+import com.newtube.mobile.ui.update.MobileUpdateActivity;
 import com.newtube.mobile.ui.common.MobileSnackbar;
 import com.newtube.mobile.ui.common.Motion;
 import com.newtube.mobile.ui.common.NavLens;
@@ -163,6 +164,9 @@ final class MeeTuneSettings {
         card = card();
         section(card, R.drawable.ic_mobile_car, CAR);
         section(card, R.drawable.ic_meetune_addon, ADD_ONS);
+        card.addView(divider());
+        row(card, R.drawable.ic_mobile_update, getString(R.string.meetune_check_for_updates), null, null, true,
+                v -> MobileUpdateActivity.startCheck(mActivity));
 
         // The way back to MeeTube, as MeeTube's settings end with "MeeTune →".
         mRoot.addView(MeeTune.switchLink(mActivity, getString(R.string.meetune_link_meetube),
