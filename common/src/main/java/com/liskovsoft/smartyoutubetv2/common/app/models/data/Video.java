@@ -186,7 +186,7 @@ public final class Video {
         video.isUpcoming = item.isUpcoming();
         video.isShorts = item.isShorts();
         video.isMovie = item.isMovie();
-        video.isMusic = item.isMusic();
+        video.isMusic = item.getType() == MediaItem.TYPE_MUSIC;
         video.clickTrackingParams = item.getClickTrackingParams();
         video.durationMs = item.getDurationMs();
         video.searchQuery = item.getSearchQuery();
