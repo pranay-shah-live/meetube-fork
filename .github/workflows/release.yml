@@ -49,7 +49,7 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew :mobile:assembleStmobileRelease
+          ./gradlew :mobile:assembleStmobileRelease -PbuildAbi=arm64-v8a
 
       - name: Collect APKs
         id: meta
