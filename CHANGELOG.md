@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.5** Harmony](#375-harmony) | 2026-12-05 | Meetune playback fixes: album completion, volume boost, dynamic recommendations |
 | [**3.7.4** Lyrics](#374-lyrics) | 2026-12-05 | Tap a lyric line to seek |
 | [**3.7.3** Pulse](#373-pulse) | 2026-12-05 | MeeTune Speed/Cast swap |
 | [**3.7.2** Orbit](#372-orbit) | 2026-12-05 | Player controls, background playback |
