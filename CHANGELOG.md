@@ -11,8 +11,8 @@ Every MeeTube release, newest first.<br>
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
 | [**3.7.8** Restore](#378-restore) | 2026-12-05 | Frosted audio quality picker on the format pill; MeeTune launch default + YT Music link handling |
+| [**3.7.9** Restore](#379-restore) | 2026-12-05 | **Personalized homepage** – recommendations lead the MeeTune Home feed; generic playlists demoted below. **Widget play/pause** – play/pause from the home screen widget now toggles correctly even when the app is in the background. **Friendly audio quality labels** – format pill shows High/Medium/Low tiers with codec and kbps instead of raw stream titles. |
 | [**3.7.7** Apex](#377-apex) | 2026-12-05 | Remove static taste builder; recommendations now build dynamically from played artists |
-| [**3.8.0** Combined](#380-combined) | 2026-12-05 | **Personalized homepage** – recommendations lead the MeeTune Home feed; generic playlists demoted below. **Widget play/pause** – play/pause from the home screen widget now toggles correctly even when the app is in the background. **Friendly audio quality labels** – format pill shows High/Medium/Low tiers with codec and kbps instead of raw stream titles. |
 | [**3.7.6** Zenith](#376-zenith) | 2026-12-05 | Meetune debug fixes: volume boost clamp, played-artist order, open() fallback guard |
 | [**3.7.5** Harmony](#375-harmony) | 2026-12-05 | Meetune playback fixes: album completion, volume boost, dynamic recommendations |
 | [**3.7.4** Lyrics](#374-lyrics) | 2026-12-05 | Tap a lyric line to seek |
@@ -86,19 +86,16 @@ Every MeeTube release, newest first.<br>
 
 - Removed a duplicate music.youtube.com intent host
 
-## 3.7.8 Restore
+## 3.7.9 Restore
 
-> **Fork features restored**<br>
+> **Personalized homepage**<br>
 > 📅 2026-12-05
-
-### Added
-
-- Frosted-glass real-time audio quality picker on the MeeTune player's format pill
-- YouTube/YT Music links now route into the app; MeeTube defaults on launch
 
 ### Changed
 
-- Removed a duplicate music.youtube.com intent host
+- Personal recommendations now lead the MeeTune Home feed; generic playlists demoted below
+- Widget play/pause now toggles correctly even when the app is in the background
+- Audio quality labels now show High/Medium/Low tiers with codec and kbps instead of raw stream titles
 
 ## 3.7.7 Apex
 
