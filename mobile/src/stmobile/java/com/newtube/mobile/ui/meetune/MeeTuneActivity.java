@@ -1625,7 +1625,10 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                     }
                 }
             }
-            // No songs after this one: play just this song (don't hijack into Downloads).
+            // No songs after this one on this page: continue with downloaded songs if not already
+            // on Downloads (avoid hijacking a Downloads-page tap into itself).
+            if (then.isEmpty() && !MeeTune.DOWNLOADS.equals(id)) then = MeeTune.downloadsAfter(this, item.videoId);
+            // No songs after this one: play just this song.
             MeeTune.play(this, item, 0, then);
             return;
         }

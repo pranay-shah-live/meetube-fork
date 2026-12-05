@@ -770,7 +770,7 @@ public final class MeeTune {
     /** Songs played lately (newest last): never picked as next again, so a radio can't bounce A, B, A, B. */
     private static final java.util.LinkedHashSet<String> PLAYED = new java.util.LinkedHashSet<>();
     /** Artists whose songs have been played this run, for recommendation shelves on Home. */
-    private static final java.util.Set<String> PLAYED_ARTISTS = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final java.util.Set<String> PLAYED_ARTISTS = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
 
     private static void played(String id) {
         synchronized (PLAYED) {
@@ -1122,6 +1122,11 @@ public final class MeeTune {
     static void remember(Context context, String videoId, @Nullable String title, @Nullable String artist,
                          @Nullable String art) {
         if (videoId.equals(sLastRemembered)) return;
+        Video v = new Video();
+        v.videoId = videoId;
+        v.title = title;
+        v.author = artist;
+        recordPlayedArtist(context, v);
         sLastRemembered = videoId;
         // Issue #340: YouTube Music's History is the account's YouTube History, so Settings' "Don't save" stops it too.
         if (syncingHistory(context) && com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData.instance(context).isHistorySaved()) { // as music.youtube.com does
