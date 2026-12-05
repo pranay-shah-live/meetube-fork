@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.4** Lyrics](#374-lyrics) | 2026-12-05 | Tap a lyric line to seek |
 | [**3.7.3** Pulse](#373-pulse) | 2026-12-05 | MeeTune Speed/Cast swap |
 | [**3.7.2** Orbit](#372-orbit) | 2026-12-05 | Player controls, background playback |
 | [**3.7.1** Nova](#371-nova) | 2026-12-04 | Own release tree, Meetune update check |
@@ -65,6 +66,15 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.7.4 Lyrics
+
+> **MeeTune lyrics**<br>
+> 📅 2026-12-05
+
+### Changed
+
+- Tap a lyric line to seek to its timestamp
 
 ## 3.7.3 Pulse
 
