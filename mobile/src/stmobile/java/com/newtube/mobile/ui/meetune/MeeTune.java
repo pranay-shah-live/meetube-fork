@@ -66,6 +66,8 @@ public final class MeeTune {
         sHome = null;
         context.startActivity(new Intent(context, MeeTuneActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         if (videoId != null) {
+            // A song link: never let a stale openOnReturn push a playlist page over it.
+            sOpenOnReturn = null;
             MusicApi.Item song = new MusicApi.Item();
             song.kind = MusicApi.SONG;
             song.videoId = videoId;
@@ -100,7 +102,7 @@ public final class MeeTune {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** The app, for the next song's pick (it has no context of its own); set by every song played. */
     @Nullable
-    private static Context sApp;
+    private static volatile Context sApp;
 
     /**
      * Offline: the queue's next song if the phone holds it, else the radio's next it holds, else

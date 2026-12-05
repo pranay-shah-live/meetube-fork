@@ -430,10 +430,12 @@ public final class MeeTuneSpotify {
 
     /** The session's token: the kept one while it lasts, else the one Spotify's own page asks for. */
     @Nullable
-    private static synchronized String token(Context context) throws InterruptedException {
+    private static String token(Context context) throws InterruptedException {
         long now = System.currentTimeMillis();
-        if (sToken != null && now < sTokenUntil - 60_000) return sToken;
-        if (now < sNoTokenBefore) return null;
+        synchronized (MeeTuneSpotify.class) {
+            if (sToken != null && now < sTokenUntil - 60_000) return sToken;
+            if (now < sNoTokenBefore) return null;
+        }
         String[] got = new String[2]; // token, expiry
         CountDownLatch answered = new CountDownLatch(1);
         WebView[] web = new WebView[1];
@@ -447,11 +449,15 @@ public final class MeeTuneSpotify {
             }
         });
         if (!ok || got[0] == null) {
-            sNoTokenBefore = now + 10 * 60_000;
+            synchronized (MeeTuneSpotify.class) {
+                sNoTokenBefore = now + 10 * 60_000;
+            }
             return null;
         }
-        sToken = got[0];
-        sTokenUntil = got[1] != null ? Long.parseLong(got[1]) : now + 30 * 60_000;
+        synchronized (MeeTuneSpotify.class) {
+            sToken = got[0];
+            sTokenUntil = got[1] != null ? Long.parseLong(got[1]) : now + 30 * 60_000;
+        }
         return sToken;
     }
 

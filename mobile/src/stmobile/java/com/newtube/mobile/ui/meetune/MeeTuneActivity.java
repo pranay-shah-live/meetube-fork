@@ -1586,8 +1586,11 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         if (mSuggestions.getVisibility() == View.VISIBLE) closeSuggestions(); // a suggested song or artist picked
         if (item.playable()) {
             // The player grows its cover out of the tapped card's (startOpenMorph).
-            View tapped = tappedAt(getWindow().getDecorView(), mTapX, mTapY);
-            if (tapped != null) com.newtube.mobile.ui.playback.PlayerTransitionBridge.prepare(tapped.findViewById(R.id.meetune_art));
+            if (mTapX >= 0 && mTapY >= 0) {
+                View tapped = tappedAt(getWindow().getDecorView(), mTapX, mTapY);
+                View art = tapped != null ? tapped.findViewById(R.id.meetune_art) : null;
+                if (art != null) com.newtube.mobile.ui.playback.PlayerTransitionBridge.prepare(art);
+            }
             Page here = current();
             List<MusicApi.Item> then = new java.util.ArrayList<>();
             String id = here.browseId;
@@ -1622,8 +1625,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                     }
                 }
             }
-            // A downloaded song from anywhere else: the other downloads play on, and only they (#353).
-            if (then.isEmpty() && !MeeTune.DOWNLOADS.equals(id)) then = MeeTune.downloadsAfter(this, item.videoId);
+            // No songs after this one: play just this song (don't hijack into Downloads).
             MeeTune.play(this, item, 0, then);
             return;
         }
@@ -1749,7 +1751,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     // ----------------------------------------------------------------------------- the bar
 
-    private float mTapX, mTapY;
+    private float mTapX = -1, mTapY = -1;
 
     /** The innermost clickable view under (x, y) that holds a cover: the song card or row just tapped. */
     @Nullable

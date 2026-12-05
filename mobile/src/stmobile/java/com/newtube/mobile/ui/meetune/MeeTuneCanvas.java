@@ -461,7 +461,10 @@ public final class MeeTuneCanvas {
             out.write(fragments);
         }
         File file = new File(dir, prefix + plan.startMs + "_" + end + ".mp4");
-        if (!part0.renameTo(file)) return null;
+        if (!part0.renameTo(file)) {
+            part0.delete(); // don't orphan an incomplete .part file
+            return null;
+        }
         trim(dir);
         return new Clip(android.net.Uri.fromFile(file).toString(), plan.startMs, end);
     }
