@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.3** Pulse](#373-pulse) | 2026-12-05 | MeeTune Speed/Cast swap |
 | [**3.7.2** Orbit](#372-orbit) | 2026-12-05 | Player controls, background playback |
 | [**3.7.1** Nova](#371-nova) | 2026-12-04 | Own release tree, Meetune update check |
 | [**3.7.0** Fuego](#370-fuego) | 2026-12-03 | Sleek |
@@ -64,6 +65,15 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.7.3 Pulse
+
+> **MeeTune player controls**<br>
+> 📅 2026-12-05
+
+### Changed
+
+- Swap Speed and Cast in MeeTune: Playback speed is now on the player control row, and Cast is in the three-dot menu.
 
 ## 3.7.2 Orbit
 

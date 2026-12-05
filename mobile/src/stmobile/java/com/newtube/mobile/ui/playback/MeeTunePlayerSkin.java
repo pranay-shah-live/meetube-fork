@@ -73,7 +73,7 @@ public final class MeeTunePlayerSkin {
 
         void minimize();
 
-        void cast();
+        void speed();
 
         /** The song's comments are there to open (its comments key came in). */
         boolean hasComments();
@@ -365,7 +365,7 @@ public final class MeeTunePlayerSkin {
             mTouchedAt = android.os.SystemClock.uptimeMillis(); // reading ahead: the sung line waits
             return false;
         });
-        bounce(mRoot.findViewById(R.id.meetune_player_cast), mControls::cast);
+        bounce(mRoot.findViewById(R.id.meetune_player_speed), mControls::speed);
         bounce(mRoot.findViewById(R.id.meetune_player_comments), mControls::comments);
         bounce(mRoot.findViewById(R.id.meetune_player_queue), () -> setMode(mMode == QUEUE ? NORMAL : QUEUE));
         android.widget.ImageView mode = mRoot.findViewById(R.id.meetune_player_mode);
@@ -2423,7 +2423,7 @@ public final class MeeTunePlayerSkin {
         commentsChanged();
     }
 
-    private static final int[] BUTTONS = {R.id.meetune_player_mode, R.id.meetune_player_lyrics, R.id.meetune_player_cast,
+    private static final int[] BUTTONS = {R.id.meetune_player_mode, R.id.meetune_player_lyrics, R.id.meetune_player_speed,
             R.id.meetune_player_queue, R.id.meetune_player_comments};
 
     /**

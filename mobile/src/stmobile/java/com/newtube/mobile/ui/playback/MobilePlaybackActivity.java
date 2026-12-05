@@ -4409,8 +4409,8 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override public void minimize() {
                 getOnBackPressedDispatcher().onBackPressed();
             }
-            @Override public void cast() {
-                openCastPicker();
+            @Override public void speed() {
+                showSpeedSheet();
             }
             @Override public boolean hasComments() {
                 return mCommentsKey != null;
@@ -4480,8 +4480,8 @@ public class MobilePlaybackActivity extends MobileActivity
                         R.string.mobile_comments_title, this::openMeeTuneComments) : null,
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_sleep_timer,
                         R.string.mobile_player_sleep_timer, this::showSleepTimerSheet),
-                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_speed,
-                        R.string.mobile_player_speed, this::showSpeedSheet),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_mobile_cast,
+                        R.string.meetune_cast, this::openCastPicker),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_volume_up,
                         R.string.meetune_volume, this::playerVolumeLabel, this::showVolumeSheet),
                 com.newtube.mobile.ui.meetune.MeeTuneSongMenu.karaoke(this),
