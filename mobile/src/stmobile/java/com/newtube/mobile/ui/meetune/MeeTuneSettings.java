@@ -146,13 +146,6 @@ final class MeeTuneSettings {
         section(card, R.drawable.ic_nav_downloads_outline, DOWNLOADS);
         section(card, R.drawable.ic_settings_customize, WIDGETS);
         card.addView(divider());
-        tip(card, R.drawable.ic_mobile_tune, getString(R.string.meetune_tune_feed_settings),
-                getString(R.string.meetune_tune_feed_settings_summary), null, true, v -> {
-                    MeeTuneTaste.showTuneDialog(mActivity, () -> {
-                        MobileSnackbar.show(mActivity, R.string.meetune_feed_reset_done);
-                        rebuild();
-                    });
-                });
 
         header(R.string.meetune_set_group_music);
         card = card();
