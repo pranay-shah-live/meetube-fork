@@ -86,6 +86,20 @@ Every MeeTube release, newest first.<br>
 
 - Removed a duplicate music.youtube.com intent host
 
+## 3.7.8 Restore
+
+> **Fork features restored**<br>
+> 📅 2026-12-05
+
+### Added
+
+- Frosted-glass real-time audio quality picker on the MeeTune player's format pill
+- YouTube/YT Music links now route into the app; MeeTube defaults on launch
+
+### Changed
+
+- Removed a duplicate music.youtube.com intent host
+
 ## 3.7.7 Apex
 
 > **Dynamic recommendations**<br>
