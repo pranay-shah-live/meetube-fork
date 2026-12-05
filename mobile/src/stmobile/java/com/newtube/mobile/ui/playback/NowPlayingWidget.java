@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.support.v4.media.session.PlaybackStateCompat;
 import android.support.v4.media.session.MediaControllerCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.widget.RemoteViews;
@@ -72,8 +73,14 @@ public class NowPlayingWidget extends AppWidgetProvider {
         MediaControllerCompat.TransportControls controls = session.getController().getTransportControls();
         if (ACTION_PREVIOUS.equals(action)) controls.skipToPrevious();
         else if (ACTION_NEXT.equals(action)) controls.skipToNext();
-        else if (sPlaying) controls.pause();
-        else controls.play();
+        else {
+            // Query the actual playback state from the session, not a stale static flag.
+            // This ensures play/pause toggles correctly even after prior widget actions
+            // while the app was in the background.
+            Boolean isPlaying = session.getController().getPlaybackState().getState() == PlaybackStateCompat.STATE_PLAYING;
+            if (isPlaying) controls.pause();
+            else controls.play();
+        }
     }
 
     /** Playing (or paused on) a video: its title, channel, art and the controls. */
