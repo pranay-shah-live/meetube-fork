@@ -436,8 +436,7 @@ public final class MeeTunePlayerSkin {
         }
         initCanvas();
         showOutput();
-        mRoot.findViewById(R.id.meetune_player_info).setOnClickListener(v ->
-                showDevice(mRoot.findViewById(R.id.meetune_player_device).getVisibility() != View.VISIBLE));
+        mRoot.findViewById(R.id.meetune_player_info).setOnClickListener(this::showAudioQualityPicker);
         if (mAudio != null) { // a speaker or headset connecting or leaving renames the line at once
             android.media.AudioDeviceCallback devices = new android.media.AudioDeviceCallback() {
                 @Override
@@ -924,6 +923,67 @@ public final class MeeTunePlayerSkin {
     }
 
     private final Runnable mShowFormat = () -> showDevice(false);
+
+    /** Frosted-glass audio quality picker anchored above the format pill; switches stream in real time. */
+    private void showAudioQualityPicker(View anchor) {
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem> formats =
+                mControls != null ? mControls.audioFormats() : null;
+        if (formats == null || formats.isEmpty()) {
+            showDevice(mRoot.findViewById(R.id.meetune_player_device).getVisibility() != View.VISIBLE);
+            return;
+        }
+        android.content.Context ctx = anchor.getContext();
+        float dp = ctx.getResources().getDisplayMetrics().density;
+
+        android.widget.LinearLayout card = new android.widget.LinearLayout(ctx);
+        card.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int padH = Math.round(14 * dp), padV = Math.round(8 * dp);
+        card.setPadding(padH, padV, padH, padV);
+
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xCC181818);
+        bg.setCornerRadius(18 * dp);
+        bg.setStroke(Math.max(1, Math.round(dp)), 0x33FFFFFF);
+        card.setBackground(bg);
+        if (mBg != null) {
+            try { com.newtube.mobile.ui.common.Glass.blur(card, mBg); } catch (Throwable ignored) { }
+        }
+
+        android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                card,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                true);
+        popup.setElevation(12 * dp);
+        popup.setOutsideTouchable(true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+
+        for (com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item : formats) {
+            if (item == null || item.getTitle() == null) continue;
+            boolean selected = item.isSelected();
+            String label = item.getTitle();
+            android.widget.TextView row = new android.widget.TextView(ctx);
+            row.setText((selected ? "\u2713  " : "     ") + label);
+            row.setTextColor(selected ? 0xFFFFFFFF : 0xCCFFFFFF);
+            row.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            row.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            row.setPadding(Math.round(8 * dp), Math.round(10 * dp), Math.round(12 * dp), Math.round(10 * dp));
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (!selected && mControls != null) {
+                    mControls.selectFormat(item);
+                }
+            });
+            card.addView(row);
+        }
+
+        card.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int xOff = (anchor.getWidth() - card.getMeasuredWidth()) / 2;
+        int yOff = -(anchor.getHeight() + card.getMeasuredHeight() + Math.round(8 * dp));
+        popup.showAsDropDown(anchor, xOff, yOff);
+    }
 
     /** The pill's tap: where the song plays, for 10 s; a second tap (or the 10 s) brings the format back. */
     private void showDevice(boolean device) {

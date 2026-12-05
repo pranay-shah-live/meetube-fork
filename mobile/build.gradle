@@ -340,7 +340,7 @@ android {
             versionCode 30707
             // Telegram betas (tools/telegram_beta.py) pass -PbetaVersion=3.6.5.N: same versionCode,
             // so a beta installs over the release and the next release updates it.
-            versionName project.findProperty('betaVersion') ? "${project.betaVersion} Beta" : "3.7.7 Apex"
+            versionName project.findProperty('betaVersion') ? "${project.betaVersion} Beta" : "3.7.8 Restore"
         }
     }
 }
