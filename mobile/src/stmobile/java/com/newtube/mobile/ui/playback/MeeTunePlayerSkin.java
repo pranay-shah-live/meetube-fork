@@ -961,9 +961,8 @@ public final class MeeTunePlayerSkin {
         for (com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item : formats) {
             if (item == null || item.getTitle() == null) continue;
             boolean selected = item.isSelected();
-            String label = item.getTitle();
             android.widget.TextView row = new android.widget.TextView(ctx);
-            row.setText((selected ? "\u2713  " : "     ") + label);
+            row.setText((selected ? "\u2713  " : "     ") + item.getTitle());
             row.setTextColor(selected ? 0xFFFFFFFF : 0xCCFFFFFF);
             row.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
             row.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
