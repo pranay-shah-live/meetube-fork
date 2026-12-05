@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.7** Apex](#377-apex) | 2026-12-05 | Remove static taste builder; recommendations now build dynamically from played artists |
 | [**3.7.6** Zenith](#376-zenith) | 2026-12-05 | Meetune debug fixes: volume boost clamp, played-artist order, open() fallback guard |
 | [**3.7.5** Harmony](#375-harmony) | 2026-12-05 | Meetune playback fixes: album completion, volume boost, dynamic recommendations |
 | [**3.7.4** Lyrics](#374-lyrics) | 2026-12-05 | Tap a lyric line to seek |
