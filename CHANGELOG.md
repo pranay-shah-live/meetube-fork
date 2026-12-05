@@ -70,6 +70,33 @@ Every MeeTube release, newest first.<br>
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
 
+## 3.7.7 Apex
+
+> **Dynamic recommendations**<br>
+> 📅 2026-12-05
+
+### Changed
+
+- Remove static taste builder; recommendations now build dynamically from played artists
+
+## 3.7.6 Zenith
+
+> **Meetune debug fixes**<br>
+> 📅 2026-12-05
+
+### Fixed
+
+- Volume boost clamp removal, played-artist order, open() fallback guard
+
+## 3.7.5 Harmony
+
+> **Meetune playback fixes**<br>
+> 📅 2026-12-05
+
+### Fixed
+
+- Album completion, volume boost cap, dynamic recommendations
+
 ## 3.7.4 Lyrics
 
 > **MeeTune lyrics**<br>
