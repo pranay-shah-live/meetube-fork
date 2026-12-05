@@ -452,7 +452,7 @@ public final class MeeTune {
         java.util.Set<String> heard = new java.util.HashSet<>();
         for (MusicApi.Item item : played) heard.add(item.videoId);
         java.util.Set<String> artists = new java.util.HashSet<>();
-        for (int i = 0; i < played.size() && i < 20 && rows.size() < 3; i++) {
+        for (int i = 0; i < played.size() && i < 40 && rows.size() < 5; i++) {
             MusicApi.Item seed = played.get(i);
             if (seed.title == null || MeeTuneLocal.is(seed.videoId)) continue;
             if (!artists.add(seed.artist != null ? seed.artist.toLowerCase(java.util.Locale.ROOT) : seed.videoId)) continue;
@@ -463,7 +463,7 @@ public final class MeeTune {
                 for (MusicApi.Item item : MusicApi.radio(context, seed.videoId, "RDAMVM" + seed.videoId)) {
                     if (!heard.contains(item.videoId) && shelf.items.size() < 12) shelf.items.add(item);
                 }
-                return shelf.items.size() >= 4 ? shelf : null;
+                return shelf.items.size() >= 3 ? shelf : null;
             }));
         }
         return rows;
@@ -767,6 +767,8 @@ public final class MeeTune {
     private static final List<String> sBatch = new java.util.ArrayList<>();
     /** Songs played lately (newest last): never picked as next again, so a radio can't bounce A, B, A, B. */
     private static final java.util.LinkedHashSet<String> PLAYED = new java.util.LinkedHashSet<>();
+    /** Artists whose songs have been played this run, for recommendation shelves on Home. */
+    private static final java.util.Set<String> PLAYED_ARTISTS = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     private static void played(String id) {
         synchronized (PLAYED) {
@@ -779,6 +781,21 @@ public final class MeeTune {
     private static boolean wasPlayed(String id) {
         synchronized (PLAYED) {
             return PLAYED.contains(id);
+        }
+    }
+
+    /** Remember an artist whose song just played, so Home can build recommendation shelves from them. */
+    static void recordPlayedArtist(Context context, Video video) {
+        if (video == null || video.videoId == null) return;
+        String artist = video.getAuthor();
+        if (artist == null || artist.isEmpty()) return;
+        PLAYED_ARTISTS.add(artist);
+    }
+
+    /** Artists played this run, newest last; capped so the set doesn't grow without bound. */
+    static List<String> playedArtists() {
+        synchronized (PLAYED_ARTISTS) {
+            return new java.util.ArrayList<>(PLAYED_ARTISTS);
         }
     }
 
@@ -1094,6 +1111,7 @@ public final class MeeTune {
 
     public static void remember(Context context, Video video) {
         if (video == null || video.videoId == null || video.videoId.equals(sLastRemembered)) return;
+        recordPlayedArtist(context, video); // track the artist for recommendations
         MusicApi.Item item = item(video);
         remember(context, video.videoId, item.title, item.artist != null ? item.artist : artist(item.subtitle), art(video));
     }

@@ -1591,15 +1591,34 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             Page here = current();
             List<MusicApi.Item> then = new java.util.ArrayList<>();
             String id = here.browseId;
-            if (id != null && (MeeTune.CACHED.equals(id) || MeeTune.DOWNLOADS.equals(id) || MeeTuneLocal.PAGE.equals(id)
-                    || MeeTuneLibrary.isPlaylist(id) || id.startsWith("VL") || id.startsWith("MPRE")) // albums, playlists (#394)
+            // Songs after this one on the same page (album, playlist, search): siblings already
+            // lists the page's songs in order, so the rest play after the tapped one.
+            if (siblings != null && !siblings.isEmpty()) {
+                int at = -1;
+                for (int i = 0; i < siblings.size(); i++) {
+                    if (siblings.get(i).videoId != null && siblings.get(i).videoId.equals(item.videoId)) {
+                        at = i;
+                        break;
+                    }
+                }
+                if (at >= 0) {
+                    for (int i = at + 1; i < siblings.size(); i++) {
+                        MusicApi.Item song = siblings.get(i);
+                        if (song.playable()) then.add(song);
+                    }
+                }
+            }
+            // Fallback for page types where siblings isn't populated: scan the page rows.
+            if (then.isEmpty() && id != null && (MeeTune.CACHED.equals(id) || MeeTune.DOWNLOADS.equals(id)
+                    || MeeTuneLocal.PAGE.equals(id) || MeeTuneLibrary.isPlaylist(id) || id.startsWith("VL")
+                    || id.startsWith("MPRE") || id.startsWith("OLA")) // albums, playlists (#394)
                     && here.rows != null) { // the songs after it on the page play on
                 boolean after = false;
                 for (MeeTuneAdapter.Row row : here.rows) {
                     if (row.shelf == null) continue;
                     for (MusicApi.Item song : row.shelf.items) {
                         if (after && song.playable()) then.add(song);
-                        if (song == item) after = true;
+                        if (song.videoId != null && song.videoId.equals(item.videoId)) after = true;
                     }
                 }
             }

@@ -140,8 +140,35 @@ public final class MeeTuneTaste {
 
     /**
      * Seeds personalized shelves based on selected favorite artists into Home.
+     * Also adds a shelf from artists the user has actually played (dynamic recommendations).
      */
     public static void injectTunedShelves(Context context, List<MusicApi.Shelf> shelves) {
+        // Dynamic: artists the user has actually played this run
+        List<String> played = MeeTune.playedArtists();
+        if (!played.isEmpty()) {
+            MusicApi.Shelf playedShelf = new MusicApi.Shelf();
+            playedShelf.title = context.getString(R.string.meetune_based_on_played);
+            int maxArtists = Math.min(played.size(), 5);
+            for (int i = 0; i < maxArtists && playedShelf.items.size() < 15; i++) {
+                String artistName = played.get(i);
+                try {
+                    for (MusicApi.Shelf shelf : MusicApi.search(context, artistName, MusicApi.FILTERS[1])) {
+                        for (MusicApi.Item item : shelf.items) {
+                            if (item.kind == MusicApi.SONG && item.videoId != null) {
+                                playedShelf.items.add(item);
+                                if (playedShelf.items.size() >= 15) break;
+                            }
+                        }
+                        if (playedShelf.items.size() >= 15) break;
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (!playedShelf.items.isEmpty()) {
+                shelves.add(0, playedShelf);
+            }
+        }
+
+        // Curated: favorite artists from taste setup
         List<Artist> favorites = getFavoriteArtists(context);
         if (favorites.isEmpty()) return;
 
@@ -167,7 +194,7 @@ public final class MeeTuneTaste {
         }
 
         if (!tunedShelf.items.isEmpty()) {
-            shelves.add(0, tunedShelf);
+            shelves.add(tunedShelf);
         }
     }
 }

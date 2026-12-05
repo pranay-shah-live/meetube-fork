@@ -1638,8 +1638,8 @@ public class Media3PlayerController implements Player.Listener {
     public void setVolume(float volume) {
         if (mPlayer != null && volume >= 0 && !Float.isInfinite(volume)) {
             mUserVolume = volume;
-            // MEETUBE(issue #177): media3 stays at <= 1; the session effect supplies the boost.
-            mPlayer.setVolume(Math.min(volume, 1f) * mLoudnessGain * mFadeGain);
+            // MEETUNE(issue #272): songs' own volume 10%..200%; the boost above 100% reaches the player.
+            mPlayer.setVolume(volume * mLoudnessGain * mFadeGain);
             if (mAudioEffects != null) {
                 mAudioEffects.setVolume(volume);
             }
@@ -1649,7 +1649,7 @@ public class Media3PlayerController implements Player.Listener {
     /** MEETUNE(crossfade): a fade over the user's volume, which stays as set ({@link #getVolume}). */
     /** MEETUNE(crossfade): the volume before any fade (the user's, times loudness), for the tail to match. */
     public float getBaseVolume() {
-        return Math.min(mUserVolume, 1f) * mLoudnessGain;
+        return mUserVolume * mLoudnessGain;
     }
 
     public void setFadeGain(float gain) {
@@ -1664,7 +1664,7 @@ public class Media3PlayerController implements Player.Listener {
     private void applyFadeGain(float gain) {
         mFadeGain = Math.max(0f, Math.min(1f, gain));
         if (mPlayer != null) {
-            mPlayer.setVolume(Math.min(mUserVolume, 1f) * mLoudnessGain * mFadeGain);
+            mPlayer.setVolume(mUserVolume * mLoudnessGain * mFadeGain);
         }
     }
 
