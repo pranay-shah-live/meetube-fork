@@ -413,7 +413,21 @@ public final class MeeTune {
                 WORKER.submit(() -> MusicApi.browse(context, "FEmusic_moods_and_genres", null));
         List<java.util.concurrent.Future<MusicApi.Shelf>> because = becauseYouPlayed(context);
         first[0] = MusicApi.home(context, null, null);
-        List<MusicApi.Shelf> shelves = first[0].shelves;
+        List<MusicApi.Shelf> shelves = new java.util.ArrayList<>();
+        // Inject personalized shelves FIRST (based on played artists).
+        MeeTuneTaste.injectTunedShelves(context, shelves);
+        // Add "Because you played" rows right after the personalized shelf.
+        int personalCount = shelves.size();
+        for (java.util.concurrent.Future<MusicApi.Shelf> row : because) {
+            try {
+                MusicApi.Shelf shelf = row.get(8, java.util.concurrent.TimeUnit.SECONDS);
+                if (shelf != null) shelves.add(personalCount++, shelf);
+            } catch (Exception ignored) {
+                // Home stands without that row.
+            }
+        }
+        // Add generic YouTube Music shelves last.
+        shelves.addAll(first[0].shelves);
         try {
             for (MusicApi.Shelf shelf : moods.get(8, java.util.concurrent.TimeUnit.SECONDS)) {
                 if (shelf.allMoods()) {
@@ -427,32 +441,7 @@ public final class MeeTune {
         } catch (Exception ignored) {
             // Home stands without its moods row.
         }
-        // Inject personalized shelves FIRST, then add generic YouTube Music rows after.
-        MeeTuneTaste.injectTunedShelves(context, shelves);
-        // Add "Because you played" rows after the personalized shelf, before generic YouTube rows.
-        int personalCount = shelves.size();
-        for (java.util.concurrent.Future<MusicApi.Shelf> row : because) {
-            try {
-                MusicApi.Shelf shelf = row.get(8, java.util.concurrent.TimeUnit.SECONDS);
-                if (shelf != null) shelves.add(personalCount++, shelf);
-            } catch (Exception ignored) {
-                // Home stands without that row.
-            }
-        }
         shuffle(shelves);
-        // After shuffling personal+history rows, push generic YouTube Music rows to the bottom.
-        // Move any shelf whose title equals "Find Your Mood" to the very end.
-        int moodIdx = -1;
-        for (int i = 0; i < shelves.size(); i++) {
-            if (shelves.get(i) != null && shelves.get(i).allMoods()) {
-                moodIdx = i;
-                break;
-            }
-        }
-        if (moodIdx >= 0) {
-            MusicApi.Shelf moodShelf = shelves.remove(moodIdx);
-            shelves.add(moodShelf);
-        }
         return shelves;
     }
 

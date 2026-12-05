@@ -10,7 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
-| [**3.7.9** Restore](#379-restore) | 2026-12-05 | **Personalized homepage** – recommendations lead the MeeTune Home feed; generic playlists demoted below. **Widget play/pause** – play/pause from the home screen widget now toggles correctly even when the app is in the background. **Friendly audio quality labels** – format pill shows High/Medium/Low tiers with codec and kbps instead of raw stream titles. |
+| [**3.7.10** Restore](#3710-restore) | 2026-12-05 | **Homepage reorder** – personal recommendations and "Because you played" now lead the MeeTune Home feed; generic playlists moved below. |
 | [**3.7.8** Restore](#378-restore) | 2026-12-05 | Frosted audio quality picker on the format pill; MeeTune launch default + YT Music link handling |
 | [**3.7.7** Apex](#377-apex) | 2026-12-05 | Remove static taste builder; recommendations now build dynamically from played artists |
 | [**3.7.6** Zenith](#376-zenith) | 2026-12-05 | Meetune debug fixes: volume boost clamp, played-artist order, open() fallback guard |
@@ -71,6 +71,16 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.7.10 Restore
+
+> **Homepage reorder**<br>
+> 📅 2026-12-05
+
+### Changed
+
+- Personal recommendations and "Because you played" now lead the MeeTune Home feed
+- Generic playlists moved below personalized recommendations
 
 ## 3.7.9 Restore
 
