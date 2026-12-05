@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.2** Orbit](#372-orbit) | 2026-12-05 | Player controls, background playback |
 | [**3.7.1** Nova](#371-nova) | 2026-12-04 | Own release tree, Meetune update check |
 | [**3.7.0** Fuego](#370-fuego) | 2026-12-03 | Sleek |
 | [**3.6.8** Siuu](#368-siuu) | 2026-12-01 | Your buttons |
@@ -63,6 +64,16 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.7.2 Orbit
+
+> **Player controls and background audio**<br>
+> 📅 2026-12-05
+
+### Fixed
+
+- Playback speed replaces Cast in the watch player's top controls; Cast is in the gear menu.
+- Keep the media playback foreground service active while audio is buffering, so screen-off playback can recover from network stalls.
 
 ## 3.7.1 Nova
 

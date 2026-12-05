@@ -200,8 +200,8 @@
 
                 </LinearLayout>
 
-                <!-- Top-right player options, YouTube-style trio: Cast, Subtitles/CC, and the
-                     gear. Everything else (quality, speed, PiP, the long tail) lives one level
+                <!-- Top-right player options, YouTube-style trio: Speed, Subtitles/CC, and the
+                     gear. Everything else (quality, cast, PiP, the long tail) lives one level
                      down in the gear's bottom sheet (openPlayerMenu). -->
                 <LinearLayout
                     android:id="@+id/mobile_player_options"
@@ -212,8 +212,7 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <!-- Speed selector: replaces the cast button in the top-right trio.
-                         Tap opens the speed sheet (0.25x - 4x). Cast moved to the gear menu. -->
+                    <!-- Speed selector replaces Cast in the top-right trio. Cast is in the gear menu. -->
                     <com.newtube.mobile.ui.playback.PlayerButton
                         android:id="@+id/mobile_player_speed"
                         android:layout_width="@dimen/mobile_player_icon_button"

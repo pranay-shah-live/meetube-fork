@@ -280,8 +280,6 @@ public class MobilePlaybackActivity extends MobileActivity
 
     // Casting (Route B scaffolding): cast button + the "Playing on TV" remote panel. The panel is
     // self-contained (own seek bar driven by CastEvents) so the local transport stays untouched.
-    // MEETUBE(UI change #2): the cast icon moved out of the top-right trio into the gear menu;
-    // the speed selector now sits where cast used to be.
     private ImageButton mCastButton;
     private ImageButton mSpeedButton;
     private View mCastOverlay;
@@ -1064,7 +1062,6 @@ public class MobilePlaybackActivity extends MobileActivity
             setPositionMs(0);
             setPlayWhenReady(true);
         }, () -> showControls(true));
-        // MEETUBE(UI change #2): cast moved out of the top trio; the speed button lives where cast was.
         mSpeedButton = findViewById(R.id.mobile_player_speed);
         mMoreVideos = new MoreVideosPanel(findViewById(R.id.mobile_more_videos), this::onRelatedClicked);
         mCastOverlay = findViewById(R.id.mobile_cast_overlay);
@@ -1653,14 +1650,12 @@ public class MobilePlaybackActivity extends MobileActivity
             });
         }
 
-        // Gear menu: quality/speed/PiP plus the long tail of SmartTube player actions
-        // (see openPlayerMenu). The top-right row stays a YouTube-style trio: cast, CC, gear.
+        // Gear menu: quality/cast/PiP plus the long tail of SmartTube player actions
+        // (see openPlayerMenu). The top-right row stays a YouTube-style trio: speed, CC, gear.
         if (mMoreButton != null) {
             mMoreButton.setOnClickListener(v -> openPlayerMenu());
         }
 
-        // MEETUBE(UI change #2): speed selector replaced cast in the top-right trio; cast moved
-        // to the gear menu below.
         if (mSpeedButton != null) {
             mSpeedButton.setOnClickListener(v -> showSpeedSheet());
         }
@@ -6065,10 +6060,10 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     // ---------------------------------------------------------------------------------
-    // Gear menu: every player option beyond the overlay's YouTube-style trio (cast/CC/gear)
+    // Gear menu: every player option beyond the overlay's YouTube-style trio (speed/CC/gear)
     // + transport + fullscreen.
     //
-    // The everyday actions (Quality / Speed / PiP) head the sheet; the long tail follows. Each
+    // The everyday actions (Quality / Cast / PiP) head the sheet; the long tail follows. Each
     // row dispatches an R.id.action_* through PlaybackPresenter (same vocabulary the TV
     // VideoPlayerGlue used) so the reused PlayerUIController does the real work: dialog-opening
     // actions (repeat/zoom/playlist/queue) show their AppDialog via the touch
@@ -6111,10 +6106,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         // MEETUBE(ask): Ask about this video, here for Shorts too (their ⋮ opens this sheet).
         addMenuRow(content, sheet, R.drawable.ic_watch_ask, R.string.mobile_ask_title, null, true, this::showAskSheet);
-        // Speed: the native preset sheet; the exhaustive TV dialog nests behind its "More speeds".
-        addMenuRow(content, sheet, R.drawable.ic_player_speed, R.string.mobile_player_speed,
-                currentSpeedLabel(), true, this::showSpeedSheet);
-        // MEETUBE(UI change #2): cast moved from the top-right trio into the gear menu.
+        // Cast moved out of the top-right trio; Speed lives there in its place.
         addMenuRow(content, sheet, R.drawable.ic_mobile_cast, R.string.mobile_cast_button,
                 null, true, this::openCastPicker);
         // MEETUBE(issue #236): Settings > Player's equalizer, here so a preset fits the video playing.
