@@ -74,6 +74,17 @@ Every MeeTube release, newest first.<br>
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
 
+## 3.7.12 Restore
+
+> **Speed tuning**<br>
+> 📅 2026-12-07
+
+### Fixed
+
+- Music and podcasts now get separate speed presets and slider ranges
+- Music clamped to 0.5–2x (extreme speeds distort music)
+- Podcasts benefit from faster speeds up to 3x
+
 ## 3.7.11 Restore
 
 > **Volume sync**<br>
