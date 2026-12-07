@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.11**](#3711) | 2026-12-07 | **Volume sync** – player and sheet volume bars now stay in sync; main bar supports up to 200% boost. |
 | [**3.7.10** Restore](#3710-restore) | 2026-12-05 | **Homepage reorder** – personal recommendations and "Because you played" now lead the MeeTune Home feed; generic playlists moved below. |
 | [**3.7.8** Restore](#378-restore) | 2026-12-05 | Frosted audio quality picker on the format pill; MeeTune launch default + YT Music link handling |
 | [**3.7.7** Apex](#377-apex) | 2026-12-05 | Remove static taste builder; recommendations now build dynamically from played artists |
@@ -71,6 +72,16 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.7.11
+
+> **Volume sync**<br>
+> 📅 2026-12-07
+
+### Fixed
+
+- Player and volume sheet bars now share the same volume store, so either one updates the other
+- Main player bar now supports up to 200% volume boost (was capped at 100%)
 
 ## 3.7.10 Restore
 
