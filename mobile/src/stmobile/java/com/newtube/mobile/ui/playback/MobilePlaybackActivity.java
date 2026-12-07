@@ -11472,7 +11472,6 @@ public class MobilePlaybackActivity extends MobileActivity
     // remember-speed options) stays reachable behind "More speeds".
     // ---------------------------------------------------------------------------------
 
-    private static final float[] SPEED_PRESETS = {0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
     /** Music sounds distorted below 0.5x and above 2x: a narrower, music-friendly set. */
     private static final float[] MUSIC_SPEED_PRESETS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f};
     /** Podcasts benefit from faster speeds; the full range stays for video. */
@@ -11770,7 +11769,7 @@ public class MobilePlaybackActivity extends MobileActivity
         slider.setValueFrom(min);
         slider.setValueTo(max);
         slider.setStepSize(1);
-        slider.setValue(Math.round(current * 100f));
+        slider.setValue(Math.max(min, Math.min(max, Math.round(current * 100f))));
         slider.setLabelBehavior(com.google.android.material.slider.LabelFormatter.LABEL_GONE);
         Runnable show = () -> value.setText(String.format(java.util.Locale.ROOT, "%.2fx", slider.getValue() / 100f));
         show.run();
