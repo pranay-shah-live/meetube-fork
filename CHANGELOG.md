@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.7.12** Restore](#3712-restore) | 2026-12-07 | **Speed tuning** – music and podcasts now get separate speed presets and slider ranges; music clamped to 0.5–2x, podcasts up to 3x. |
 | [**3.7.11** Restore](#3711-restore) | 2026-12-07 | **Volume sync** – player and sheet volume bars now stay in sync; main bar supports up to 200% boost. |
 | [**3.7.10** Restore](#3710-restore) | 2026-12-05 | **Homepage reorder** – personal recommendations and "Because you played" now lead the MeeTune Home feed; generic playlists moved below. |
 | [**3.7.8** Restore](#378-restore) | 2026-12-05 | Frosted audio quality picker on the format pill; MeeTune launch default + YT Music link handling |
