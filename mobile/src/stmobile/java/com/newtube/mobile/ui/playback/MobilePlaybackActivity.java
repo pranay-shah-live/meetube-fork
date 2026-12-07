@@ -11473,6 +11473,10 @@ public class MobilePlaybackActivity extends MobileActivity
     // ---------------------------------------------------------------------------------
 
     private static final float[] SPEED_PRESETS = {0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+    /** Music sounds distorted below 0.5x and above 2x: a narrower, music-friendly set. */
+    private static final float[] MUSIC_SPEED_PRESETS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f};
+    /** Podcasts benefit from faster speeds; the full range stays for video. */
+    private static final float[] PODCAST_SPEED_PRESETS = {0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f};
 
     /** "Normal" for 1x (official-app wording), "0.5x"/"1.5x"/"2x" otherwise. */
     private String speedLabel(float speed) {
@@ -11686,13 +11690,14 @@ public class MobilePlaybackActivity extends MobileActivity
         dialog.setContentView(content);
 
         LinearLayout list = content.findViewById(R.id.speed_sheet_list);
-        for (float speed : SPEED_PRESETS) {
+        float[] presets = meeTuneSong() ? MUSIC_SPEED_PRESETS : PODCAST_SPEED_PRESETS;
+        for (float speed : presets) {
             addQualityRow(list, speedLabel(speed), Helpers.floatEquals(speed, current), () -> {
                 applySpeed(speed);
                 dialog.dismiss();
             });
         }
-        addFineSpeed(list, current);
+        addFineSpeed(list, current, meeTuneSong());
         if (meeTuneSong()) { // the TV list sets the videos' speed memory; a song keeps its own
             content.findViewById(R.id.speed_sheet_more).setVisibility(View.GONE);
         }
@@ -11746,7 +11751,10 @@ public class MobilePlaybackActivity extends MobileActivity
      * MEETUBE(issue #265): any speed from 0.25x to 4x in 0.01 steps, over the presets: the speed in
      * large type, a slider, and - / + for one hundredth at a time. Each change applies at once.
      */
-    private void addFineSpeed(LinearLayout list, float current) {
+    private void addFineSpeed(LinearLayout list, float current, boolean music) {
+        // Music: 0.5x–2x; podcasts/video: 0.5x–4x.
+        float min = music ? 50f : 25f;
+        float max = music ? 200f : 400f;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(4), dp(16), dp(8));
@@ -11759,10 +11767,10 @@ public class MobilePlaybackActivity extends MobileActivity
         LinearLayout row = new LinearLayout(this);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         com.google.android.material.slider.Slider slider = new com.google.android.material.slider.Slider(this);
-        slider.setValueFrom(25);
-        slider.setValueTo(400);
+        slider.setValueFrom(min);
+        slider.setValueTo(max);
         slider.setStepSize(1);
-        slider.setValue(Math.max(25, Math.min(400, Math.round(current * 100))));
+        slider.setValue(Math.round(current * 100f));
         slider.setLabelBehavior(com.google.android.material.slider.LabelFormatter.LABEL_GONE);
         Runnable show = () -> value.setText(String.format(java.util.Locale.ROOT, "%.2fx", slider.getValue() / 100f));
         show.run();
@@ -11774,7 +11782,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
             @Override
             public void onStopTrackingTouch(@NonNull com.google.android.material.slider.Slider s) {
-                applySpeed(s.getValue() / 100f, false);
+                applySpeed(Math.max(min / 100f, Math.min(max / 100f, s.getValue() / 100f)), false);
             }
         });
         row.addView(fineStep(slider, -1), new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -11795,7 +11803,8 @@ public class MobilePlaybackActivity extends MobileActivity
         button.setBackgroundResource(ripple.resourceId);
         button.setContentDescription(step < 0 ? "-0.01x" : "+0.01x");
         button.setOnClickListener(v -> {
-            float next = Math.max(25, Math.min(400, slider.getValue() + step));
+            float next = Math.round(slider.getValue() + step);
+            next = Math.max(min, Math.min(max, next));
             if (next == slider.getValue()) return;
             Haptics.click(v);
             slider.setValue(next);
