@@ -11784,14 +11784,14 @@ public class MobilePlaybackActivity extends MobileActivity
                 applySpeed(Math.max(min / 100f, Math.min(max / 100f, s.getValue() / 100f)), false);
             }
         });
-        row.addView(fineStep(slider, -1), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        row.addView(fineStep(slider, -1, min, max), new LinearLayout.LayoutParams(dp(48), dp(48)));
         row.addView(slider, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(fineStep(slider, 1), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        row.addView(fineStep(slider, 1, min, max), new LinearLayout.LayoutParams(dp(48), dp(48)));
         box.addView(row);
         list.addView(box, 0);
     }
 
-    private TextView fineStep(com.google.android.material.slider.Slider slider, int step) {
+    private TextView fineStep(com.google.android.material.slider.Slider slider, int step, float min, float max) {
         TextView button = new TextView(this);
         button.setText(step < 0 ? "\u2212" : "+");
         button.setGravity(android.view.Gravity.CENTER);
