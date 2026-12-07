@@ -42,6 +42,7 @@ import com.newtube.mobile.ui.common.Glass;
 import com.newtube.mobile.ui.common.GlassView;
 import com.newtube.mobile.ui.common.GlowProgressBar;
 import com.newtube.mobile.ui.common.Haptics;
+import com.newtube.mobile.player.AudioEffects;
 import com.newtube.mobile.ui.meetune.MeeTune;
 
 import java.util.List;
@@ -416,22 +417,24 @@ public final class MeeTunePlayerSkin {
         });
         if (mAudio != null) {
             // Fine-grained under the finger; the phone's volume only moves when a whole step is crossed.
-            mVolume.setMax(mAudio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * VOLUME_FINE);
+            mVolume.setMax(38); // (p + 2) * 5 percent: 10..200
             mVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                    int step = Math.round((float) progress / VOLUME_FINE);
-                    if (fromUser && step != mAudio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
-                        mAudio.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0);
-                    }
+                    float volume = (progress + 2) * 0.05f;
+                    if (fromUser) AudioEffects.applyPlayerVolume(volume);
                     // A light tick at each of the phone's volume steps: the drag slides over detents.
-                    if (fromUser && step != mFeltVolume) Haptics.tick(bar);
-                    mFeltVolume = step;
+                    int felt = Math.round(volume * 20) - 2;
+                    if (fromUser && felt != mFeltVolume) Haptics.tick(bar);
+                    mFeltVolume = felt;
                 }
 
                 @Override public void onStartTrackingTouch(SeekBar bar) { }
 
-                @Override public void onStopTrackingTouch(SeekBar bar) { }
+                @Override public void onStopTrackingTouch(SeekBar bar) {
+                    float volume = (bar.getProgress() + 2) * 0.05f;
+                    MeeTune.setVolume(mRoot.getContext(), volume);
+                }
             });
         }
         initCanvas();
@@ -1262,9 +1265,6 @@ public final class MeeTunePlayerSkin {
         }
         return null;
     }
-
-    /** The volume bar's positions per volume step, so a drag glides instead of jumping step to step. */
-    private static final int VOLUME_FINE = 100;
 
     /** The volume step the drag last ticked at. */
     private int mFeltVolume = -1;
@@ -3145,9 +3145,10 @@ public final class MeeTunePlayerSkin {
         mLike.setImageResource(star);
         mHeadLike.setImageResource(star);
         followLyrics(position);
-        if (mAudio != null && !mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
-            int step = mAudio.getStreamVolume(AudioManager.STREAM_MUSIC);
-            if (Math.round((float) mVolume.getProgress() / VOLUME_FINE) != step) mVolume.setProgress(step * VOLUME_FINE);
+        if (!mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
+            float vol = MeeTune.volume(mRoot.getContext());
+            int progress = Math.round(vol * 20) - 2;
+            if (mVolume.getProgress() != progress) mVolume.setProgress(progress);
         }
         if ((mFormat.length() == 0 || mFormatPending) && !mFormatLeaving) {
             Format format = mControls.audioFormat();
