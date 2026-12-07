@@ -49,13 +49,13 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew :mobile:assembleStmobileRelease -PbuildAbi=arm64-v8a
+          ./gradlew :mobile:assembleStmobileRelease
 
       - name: Collect APKs
         id: meta
         run: |
           mkdir dist
-          cp mobile/build/outputs/renamed_apks/stmobileRelease/*.apk dist/
+          cp mobile/build/outputs/renamed_apks/stmobileRelease/*universal*.apk dist/
           ls -l dist
           # The stmobile flavor's versionName, e.g. "3.2.0 Rebirth" (defaultConfig's comes first). It's the
           # last quoted name on the line, after the betas' -PbetaVersion ternary.
