@@ -2025,6 +2025,7 @@ public final class MeeTunePlayerSkin {
         if (sung + 1 < times.length && mControls.playing() && times[sung + 1] - at <= TICK_MS) {
             mRoot.postDelayed(mFollowNow, Math.max(0, times[sung + 1] - at));
         }
+        boolean jump = mSung == -2;
         float rest = breakFill(sung, at);
         if (rest >= 0f) { // an instrumental break: dots fill in turn till the singing comes back
             if (mSung >= 0 && mSung < mLyricLines.getChildCount()) {
@@ -2035,6 +2036,9 @@ public final class MeeTunePlayerSkin {
             else showLine(dots);
             mInBreak = true;
             mSung = sung;
+            if (jump && sung >= 0 && sung < mLyricLines.getChildCount()) {
+                scrollToLyric(mLyricLines.getChildAt(sung), false);
+            }
             return;
         }
         if (sung == mSung && !mInBreak) return;
@@ -2047,9 +2051,16 @@ public final class MeeTunePlayerSkin {
         if (sung < 0 || sung >= mLyricLines.getChildCount()) return;
         View line = mLyricLines.getChildAt(sung);
         ((TextView) line).setTextColor(0xFFFFFFFF);
+        scrollToLyric(line, !jump);
+    }
+
+    private void scrollToLyric(View line, boolean smooth) {
         if ((mMode == LYRICS || mMode == FULL) && android.os.SystemClock.uptimeMillis() - mTouchedAt > HANDS_OFF_MS) {
-            mLyricsScroll.post(() -> mLyricsScroll.smoothScrollTo(0,
-                    Math.max(0, mLyricLines.getTop() + line.getTop() - ((LyricsScroll) mLyricsScroll).room() / 3)));
+            mLyricsScroll.post(() -> {
+                int y = Math.max(0, mLyricLines.getTop() + line.getTop() - ((LyricsScroll) mLyricsScroll).room() / 3);
+                if (smooth) mLyricsScroll.smoothScrollTo(0, y);
+                else mLyricsScroll.scrollTo(0, y);
+            });
         }
     }
 
