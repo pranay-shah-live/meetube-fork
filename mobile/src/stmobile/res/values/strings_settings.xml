@@ -117,6 +117,41 @@
     <string name="mobile_settings_battery_keep">Keep effects</string>
     <string name="mobile_settings_battery_keep_desc">Everything looks and moves as usual</string>
     <string name="mobile_settings_battery_note">Animations, the frosted glass and the liquid lens redraw the screen many times a second. With Battery Saver on in the phone settings, MeeTube can skip them to save power. They come back when Battery Saver goes off.</string>
+    <string name="mobile_battery_week_label">watched in the last 7 days</string>
+    <string name="mobile_battery_week_used">%1$d%% battery used</string>
+    <string name="mobile_battery_percent">%1$d%%</string>
+    <string name="mobile_battery_per_hour">per hour</string>
+    <string name="mobile_battery_measuring">measuring</string>
+    <string name="mobile_battery_rate_measuring">Watch unplugged for 15 min to see your rate</string>
+    <string name="mobile_battery_rate_light">Light on battery</string>
+    <string name="mobile_battery_rate_average">About average</string>
+    <string name="mobile_battery_rate_heavy">Heavy on battery</string>
+    <string name="mobile_battery_tile_today">Watched today</string>
+    <string name="mobile_battery_tile_battery">Battery today</string>
+    <string name="mobile_battery_day">%1$s: %2$s watched, %3$d%% battery</string>
+    <string name="mobile_battery_stats_note">Battery counts the whole phone while something plays unplugged, screen included. Kept only on this phone.</string>
+    <string name="mobile_battery_save_header">Save battery</string>
+    <string name="mobile_battery_save_why">Turn them off to make your battery last longer</string>
+    <plurals name="mobile_battery_save_count">
+        <item quantity="one">%d setting uses extra battery</item>
+        <item quantity="other">%d settings use extra battery</item>
+    </plurals>
+    <string name="mobile_battery_save_done_title">All set</string>
+    <string name="mobile_battery_save_done">Nothing extra is using your battery</string>
+    <string name="mobile_battery_suggest_all">Turn all off</string>
+    <string name="mobile_battery_turn_off">Turn off</string>
+    <string name="mobile_battery_turn_on">Turn on</string>
+    <string name="mobile_battery_saves_lot">Saves a lot</string>
+    <string name="mobile_battery_saves_some">Saves some</string>
+    <string name="mobile_battery_saving">Off · saving battery</string>
+    <string name="mobile_battery_suggest_refresh">Keeps the screen at %1$d Hz all the time</string>
+    <string name="mobile_battery_suggest_ambient">Lights up the space around the video</string>
+    <string name="mobile_battery_suggest_autoplay">Plays videos while you scroll</string>
+    <string name="mobile_battery_suggest_effect">Snow, petals or stars keep moving</string>
+    <string name="mobile_battery_suggest_glass">Lens and light effects on the bars</string>
+    <string name="mobile_battery_rgb">You page RGB glow</string>
+    <string name="mobile_battery_suggest_rgb">A colour glow that never stops moving</string>
+    <string name="mobile_battery_effects_header">Effects</string>
     <string name="mobile_battery_saver_ask">Battery Saver is on. Turn off animations and frosted glass while it is?</string>
     <string name="mobile_battery_saver_ask_action">Turn off</string>
     <string name="mobile_settings_storage_device">Device storage</string>
@@ -445,7 +480,9 @@
     <string name="mobile_settings_seek_thumb_picture_desc">Pick an image from your phone; a GIF moves</string>
     <string name="mobile_settings_seek_thumb_failed">Couldn’t use that picture (5 MB at most)</string>
     <string name="mobile_settings_mini_type">Mini player type</string>
-    <string name="mobile_settings_mini_type_default">Default</string>
+    <string name="mobile_settings_mini_type_pill">Pill</string>
+    <string name="mobile_settings_mini_type_pill_desc">Like MeeTune\u2019s: scroll down and it folds in between the Search and Home buttons</string>
+    <string name="mobile_settings_mini_type_default">Card</string>
     <string name="mobile_settings_mini_type_default_desc">A floating card. Pinch it in or out to change its size</string>
     <string name="mobile_settings_mini_type_minimal">Minimal</string>
     <string name="mobile_settings_mini_type_minimal2">Minimal 2</string>
@@ -651,6 +688,8 @@
     <string name="mobile_settings_legacy_feeds_summary">Loads Subscriptions, channels and playlists the way YouTube\'s TV app does. Try it if they come back empty</string>
     <string name="mobile_settings_channel_tabs">YouTube channel tabs</string>
     <string name="mobile_settings_channel_tabs_summary">Channel pages show YouTube\'s tabs: Videos, Shorts, Live, Playlists. Off, they show the TV app\'s shelves</string>
+    <string name="mobile_settings_web_home">YouTube web Home</string>
+    <string name="mobile_settings_web_home_summary">Signed in, Home shows the suggestions and chips of YouTube\'s website. Off, it shows the TV app\'s suggestions</string>
 
     <!-- About -->
     <string name="mobile_settings_version">Version</string>
@@ -966,4 +1005,8 @@
     <string name="mobile_offline_mode">Offline</string>
     <string name="mobile_history_search_hint">Search history</string>
     <string name="mobile_history_search_empty">Nothing in your history matches “%1$s”</string>
+    <string name="mobile_settings_shorts_side_place">Side buttons</string>
+    <string name="mobile_settings_shorts_side_right">Right</string>
+    <string name="mobile_settings_shorts_side_left">Left (left-handed)</string>
+    <string name="mobile_settings_shorts_side_gap">Space between buttons</string>
 </resources>
