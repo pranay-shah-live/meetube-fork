@@ -96,6 +96,11 @@ public final class MeeTunePlayerSkin {
         @Nullable
         Format audioFormat();
 
+        @Nullable
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem> audioFormats();
+
+        void selectFormat(com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item);
+
         /** MEETUNE(video song): the player, for its picture in the cover's place. */
         @Nullable
         androidx.media3.exoplayer.ExoPlayer player();

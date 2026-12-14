@@ -4762,6 +4762,15 @@ public class MobilePlaybackActivity extends MobileActivity
             @Nullable @Override public androidx.media3.common.Format audioFormat() {
                 return mExoPlayerController != null ? mExoPlayerController.getPlayingAudioFormat() : null;
             }
+            @Nullable @Override public List<FormatItem> audioFormats() {
+                return mExoPlayerController != null ? getAudioFormats() : null;
+            }
+            @Override public void selectFormat(FormatItem item) {
+                if (mExoPlayerController != null && item != null) {
+                    mExoPlayerController.selectFormat(item);
+                    mExoPlayerController.setPositionMs(mExoPlayerController.getPositionMs());
+                }
+            }
         };
     }
 
