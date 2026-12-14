@@ -1,0 +1,61 @@
+# AGENTS.md - working on the MeeTube fork
+
+Notes for agents keeping this fork in sync with upstream (`yashoncode/meetube`).
+Read `CLAUDE.md` first for the project layout and hard-won rules.
+
+## Golden rule: merge, never re-commit upstream
+
+Keep the fork's history connected to upstream:
+
+```
+git fetch upstream
+git switch -c merge-upstream-<date> main
+git merge upstream/main
+```
+
+Do NOT copy upstream commits into the fork as new commits. Re-committed upstream
+work gives every merge a fake 200+ commit divergence (git cannot match the
+duplicates) and hides the real fork delta.
+
+## What the fork actually changes
+
+As of the v3.7.8 merge, `main` differs from upstream v3.7.5 in only ~18 files.
+Keep it that way:
+
+- Mark fork edits with `MEETUBE(...)` / `NEWTUBE(...)` comments.
+- Never rewrite whole upstream files; make the smallest edit that does the job.
+- `CHANGELOG.md` and the version fields in `mobile/build.gradle` are fork-owned.
+
+## Merge routine (small steps, always verified)
+
+1. Merge one upstream release at a time (`v3.7.x` tag), not several.
+2. Resolve conflicts by keeping upstream's structure and re-applying the fork's
+   small change on top - not by taking "ours" wholesale (that drops new upstream
+   APIs the rest of the tree now calls).
+3. `versionCode` must never go down (it must install over the previous build);
+   `versionCode` of the last release stays or goes up. The version name is free.
+4. Submodules come last and one at a time:
+   - Submodule order: commit inside the submodule, push `origin master`
+     (or a branch), then bump the pointer in the main repo.
+   - Prefer upstream's pin when in doubt: the fork pin `dd9aae5` was an
+     ancestor of upstream's `a018c29`, so upstream already contained it.
+   - Only pin a submodule commit that has built in CI.
+5. Push the branch, trigger the build:
+   `gh workflow run build.yml --ref <branch> -R pranay-shah-live/meetube-fork`
+6. Only fast-forward `main` to the merge branch after a green build.
+
+## Never commit unresolved conflict markers
+
+CI fails the build if any `<<<<<<<` / `>>>>>>>` line exists in the main repo or
+in `MediaServiceCore` / `SharedModules`. If the guard fires, the merge (usually
+in a submodule) is not finished - resolve it instead of deleting the marker
+lines.
+
+## Submodule gotchas
+
+- A submodule commit is only fetchable by CI if it is reachable from a pushed
+  branch. Pin pushed commits only.
+- Submodule branches have carried half-finished merges before (duplicated file
+  bodies, missing constants). Before pinning, scan the whole submodule tree for
+  markers and build it.
+- `MediaServiceCore` and `SharedModules` have `core.autocrlf=false` - keep it.
