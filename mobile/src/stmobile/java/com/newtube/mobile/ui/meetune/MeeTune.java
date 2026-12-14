@@ -40,14 +40,6 @@ import java.util.concurrent.Executors;
  */
 public final class MeeTune {
     private static final ExecutorService WORKER = Executors.newFixedThreadPool(3);
-    /**
-     * Home's side rows (Find your mood, Because you played) on their own threads: queued on WORKER
-     * behind the Home load that waits for them, two of them only started once others gave up, and
-     * Home took up to half a minute to show.
-     */
-    private static final ExecutorService HOME_EXTRAS = Executors.newCachedThreadPool();
-    /** How long, from the start of a Home load, its side rows may hold it back; late ones are left out. */
-    private static final long HOME_EXTRAS_WAIT_MS = 1_500;
     /** Songs MeeTune handed the player as its radio's next: music, even with no playlist in common. */
     private static final java.util.Set<String> RADIO_NEXT = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
@@ -59,7 +51,7 @@ public final class MeeTune {
      * else opens MeeTune. False for any other link.
      */
     public static boolean openLink(Context context, @Nullable Intent intent) {
-        if (intent == null || off(context)) return false; // off: the link plays in MeeTube
+        if (intent == null) return false;
         android.net.Uri uri = intent.getData();
         if (uri == null && intent.getStringExtra(Intent.EXTRA_TEXT) != null) {
             java.util.regex.Matcher m = MUSIC_LINK.matcher(intent.getStringExtra(Intent.EXTRA_TEXT));
@@ -71,8 +63,11 @@ public final class MeeTune {
         String videoId = path.startsWith("/watch") ? uri.getQueryParameter("v") : null;
         if (path.startsWith("/playlist") && list != null) openOnReturn("VL" + list);
         else if (path.startsWith("/browse/") || path.startsWith("/channel/")) openOnReturn(uri.getLastPathSegment());
+        sHome = null;
         context.startActivity(new Intent(context, MeeTuneActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         if (videoId != null) {
+            // A song link: never let a stale openOnReturn push a playlist page over it.
+            sOpenOnReturn = null;
             MusicApi.Item song = new MusicApi.Item();
             song.kind = MusicApi.SONG;
             song.videoId = videoId;
@@ -84,8 +79,6 @@ public final class MeeTune {
 
     static { // a song never lands in MeeTube's (YouTube's) History, only in MeeTune's own
         com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.sOwnHistory = MeeTune::isMusic;
-        com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.sStartOver =
-                video -> MeeTune.sApp != null && isMusic(video) && startOver(MeeTune.sApp); // issue #497
         com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.sOwnVolume =
                 (context, video) -> isMusic(video) ? volume(context) : null; // issue #272
         // Automix analyzes the next song's opening before the blend: fetch it a minute ahead, not 20 s.
@@ -94,11 +87,8 @@ public final class MeeTune {
         com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SuggestionsController.sMusicNext = (playing, usual) -> {
             if (!isMusic(playing)) return usual; // a MeeTube video: nothing changes
             Context app = MeeTune.sApp;
-            if (app != null) {
-                boolean offline = !com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure.hasValidatedNetwork(app);
-                // #484: a downloaded song goes on with downloaded songs only; the listener's own queue still comes first
-                boolean downloads = !offline && (usual == null || !usual.fromQueue) && downloaded(app, playing.videoId);
-                if (offline || downloads) return offlineNext(app, playing, usual, downloads); // #353: offline, only what the phone holds
+            if (app != null && !com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure.hasValidatedNetwork(app)) {
+                return offlineNext(app, playing, usual); // #353: offline, only what the phone holds
             }
             Video next = usual;
             if (usual == null || !usual.fromQueue) { // the listener's own queue first, then the radio
@@ -112,53 +102,45 @@ public final class MeeTune {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** The app, for the next song's pick (it has no context of its own); set by every song played. */
     @Nullable
-    private static Context sApp;
+    private static volatile Context sApp;
 
     /**
      * Offline: the queue's next song if the phone holds it, else the radio's next it holds, else
      * the next of Library's downloaded or cached songs. Null: nothing left to play offline.
-     * {@code downloadsOnly} (#484): downloaded songs only, no cached ones.
      */
     @Nullable
-    private static Video offlineNext(Context app, Video playing, @Nullable Video usual, boolean downloadsOnly) {
+    private static Video offlineNext(Context app, Video playing, @Nullable Video usual) {
         if (usual != null && usual.fromQueue) {
             offline(app, usual);
             if (usual.isLocal()) return usual;
         }
         for (Video v : upNext(playing)) {
             offline(app, v);
-            if (v.isLocal() && (!downloadsOnly || downloaded(app, v.videoId))) {
+            if (v.isLocal()) {
                 RADIO_NEXT.add(v.videoId);
                 return v;
             }
         }
         List<MusicApi.Item> held = new java.util.ArrayList<>();
         List<MusicApi.Shelf> shelves = new java.util.ArrayList<>(downloads(app));
-        if (!downloadsOnly) shelves.addAll(MeeTuneSongCache.songs(app));
+        shelves.addAll(MeeTuneSongCache.songs(app));
         for (MusicApi.Shelf shelf : shelves) {
             for (MusicApi.Item item : shelf.items) if (!shelf.header && item.videoId != null) held.add(item);
         }
         int at = -1;
         for (int i = 0; i < held.size(); i++) if (held.get(i).videoId.equals(playing.videoId)) at = i;
-        Video again = null; // every song held was played already: round again in order, not silence (#526)
         for (int i = 1; i <= held.size(); i++) {
             MusicApi.Item item = held.get((at + i) % held.size());
-            if (item.videoId.equals(playing.videoId)) continue;
-            boolean played = wasPlayed(item.videoId);
-            if (played && again != null) continue;
+            if (item.videoId.equals(playing.videoId) || wasPlayed(item.videoId)) continue;
             ITEMS.put(item.videoId, item);
             Video v = video(item);
             offline(app, v);
-            if (!v.isLocal()) continue;
-            if (played) {
-                again = v;
-                continue;
+            if (v.isLocal()) {
+                RADIO_NEXT.add(v.videoId);
+                return v;
             }
-            RADIO_NEXT.add(v.videoId);
-            return v;
         }
-        if (again != null) RADIO_NEXT.add(again.videoId);
-        return again;
+        return null;
     }
     /** Square art of the songs MeeTune showed, by video id; the player's cover. */
     private static final Map<String, String> ART = new HashMap<>();
@@ -201,7 +183,7 @@ public final class MeeTune {
 
     /** MeeTune's home screen icon (issue #378): straight on top of Home, without the blur from MeeTube. */
     public static void openFromShortcut(Activity home) {
-        if (off(home)) return;
+        sHome = null;
         prefetch(home);
         pausePlaying(false);
         home.startActivity(new Intent(home, MeeTuneActivity.class));
@@ -210,7 +192,7 @@ public final class MeeTune {
 
     /** MeeTube to MeeTune: MeeTube blurs and dims away, MeeTune comes in out of the blur. */
     public static void open(Activity from) {
-        if (off(from)) return;
+        sHome = null; // a new Home each time MeeTune opens, never the last one again
         closeHomeHint(from); // switched once: the "tap the icon" hint has done its job
         prefetch(from); // Home loads while MeeTube blurs away
         pausePlaying(false); // a MeeTube video doesn't play on into MeeTune
@@ -286,12 +268,11 @@ public final class MeeTune {
 
     // ----------------------------------------------------------------------------- Home, ready before it opens
 
-    /**
-     * Home, kept while the app runs: switching between MeeTube and MeeTune finds it as it was. Only a pull
-     * to refresh or another account asks YouTube Music for a new one.
-     */
+    /** Home younger than this shows as it is; older shows at once too, a fresh one loading behind it. */
+    private static final long HOME_FRESH_MS = 10 * 60_000L;
     @Nullable
     private static List<MeeTuneAdapter.Row> sHome;
+    private static long sHomeAt;
     private static String sHomeAccount = "";
     private static boolean sHomeLoading;
     private static final List<Runnable> sHomeWaiting = new ArrayList<>();
@@ -316,14 +297,21 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("no_account", on).apply();
     }
 
+    public static void clearHome() {
+        sHome = null;
+        sHomeAt = 0;
+    }
+
     /**
-     * Starts loading Home unless this account's is here or already on its way: at the tap that opens
-     * MeeTune, so it loads while MeeTube blurs away. Main thread.
+     * Starts loading Home unless it's fresh or already on its way: at the tap that opens MeeTune, so it
+     * loads while MeeTube blurs away. Main thread.
      */
     public static void prefetch(Context context) {
         Context app = context.getApplicationContext();
         String account = account(app);
-        if (sHomeLoading || sHome != null && account.equals(sHomeAccount)) return;
+        boolean fresh = sHome != null && account.equals(sHomeAccount)
+                && System.currentTimeMillis() - sHomeAt < HOME_FRESH_MS;
+        if (sHomeLoading || fresh) return;
         sHomeLoading = true;
         WORKER.execute(() -> {
             List<MeeTuneAdapter.Row> rows = null;
@@ -338,6 +326,7 @@ public final class MeeTune {
                 sHomeLoading = false;
                 if (loaded != null) {
                     sHome = loaded;
+                    sHomeAt = System.currentTimeMillis();
                     sHomeAccount = account;
                     sHomeChips = first[0].chips;
                 }
@@ -394,8 +383,8 @@ public final class MeeTune {
     }
 
     /**
-     * Home's rows for {@code then}: at once when MeeTube already has them for this account, else when
-     * the load in flight lands (null: it failed).
+     * Home's rows for {@code then}: at once when MeeTube already has them for this account (an old
+     * copy refreshes behind it, for next time), else when the load in flight lands (null: it failed).
      * {@code force}: a retry or an account switch, never the copy.
      */
     static void home(Activity owner, boolean force, java.util.function.Consumer<List<MeeTuneAdapter.Row>> then) {
@@ -404,6 +393,7 @@ public final class MeeTune {
             sHome = null;
         } else if (sHome != null && account.equals(sHomeAccount)) {
             then.accept(sHome);
+            prefetch(owner); // nothing while it's fresh
             return;
         }
         prefetch(owner);
@@ -413,29 +403,33 @@ public final class MeeTune {
                 home(owner, true, then); // a load for the account before the switch landed
                 return;
             }
-            prefs(owner).edit().putBoolean("used", true).apply();
             then.accept(sHome);
         });
     }
 
-    /**
-     * MeeTube's Home has its feed: MeeTune's Home loads behind it, so MeeTune opens on it at once. Never
-     * before MeeTube's own feed, which it would slow, and only for someone who has opened MeeTune.
-     */
-    public static void warmUp(Context context) {
-        if (sHome == null && !off(context) && prefs(context).getBoolean("used", false)) prefetch(context);
-    }
-
     /** YouTube Music's Home, then a "Find Your Mood" row from its moods page, both asked at once. */
     private static List<MusicApi.Shelf> home(Context context, MusicApi.HomePage[] first) throws Exception {
-        long deadline = System.currentTimeMillis() + HOME_EXTRAS_WAIT_MS;
         java.util.concurrent.Future<List<MusicApi.Shelf>> moods =
-                HOME_EXTRAS.submit(() -> MusicApi.browse(context, "FEmusic_moods_and_genres", null));
+                WORKER.submit(() -> MusicApi.browse(context, "FEmusic_moods_and_genres", null));
         List<java.util.concurrent.Future<MusicApi.Shelf>> because = becauseYouPlayed(context);
         first[0] = MusicApi.home(context, null, null);
-        List<MusicApi.Shelf> shelves = first[0].shelves;
+        List<MusicApi.Shelf> shelves = new java.util.ArrayList<>();
+        // Inject personalized shelves FIRST (based on played artists).
+        MeeTuneTaste.injectTunedShelves(context, shelves);
+        // Add "Because you played" rows right after the personalized shelf.
+        int personalCount = shelves.size();
+        for (java.util.concurrent.Future<MusicApi.Shelf> row : because) {
+            try {
+                MusicApi.Shelf shelf = row.get(8, java.util.concurrent.TimeUnit.SECONDS);
+                if (shelf != null) shelves.add(personalCount++, shelf);
+            } catch (Exception ignored) {
+                // Home stands without that row.
+            }
+        }
+        // Add generic YouTube Music shelves last.
+        shelves.addAll(first[0].shelves);
         try {
-            for (MusicApi.Shelf shelf : moods.get(left(deadline), java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            for (MusicApi.Shelf shelf : moods.get(8, java.util.concurrent.TimeUnit.SECONDS)) {
                 if (shelf.allMoods()) {
                     shelf.title = context.getString(R.string.meetune_mood);
                     shelf.moreBrowseId = "FEmusic_moods_and_genres";
@@ -445,24 +439,10 @@ public final class MeeTune {
                 }
             }
         } catch (Exception ignored) {
-            moods.cancel(true); // Home stands without its moods row.
+            // Home stands without its moods row.
         }
         shuffle(shelves);
-        // Under YouTube Music's own rows, over Find Your Mood.
-        int at = !shelves.isEmpty() && shelves.get(shelves.size() - 1).allMoods() ? shelves.size() - 1 : shelves.size();
-        for (java.util.concurrent.Future<MusicApi.Shelf> row : because) {
-            try {
-                MusicApi.Shelf shelf = row.get(left(deadline), java.util.concurrent.TimeUnit.MILLISECONDS);
-                if (shelf != null) shelves.add(at++, shelf);
-            } catch (Exception ignored) {
-                row.cancel(true); // Home stands without that row.
-            }
-        }
         return shelves;
-    }
-
-    private static long left(long deadline) {
-        return Math.max(0, deadline - System.currentTimeMillis());
     }
 
     /**
@@ -477,18 +457,18 @@ public final class MeeTune {
         java.util.Set<String> heard = new java.util.HashSet<>();
         for (MusicApi.Item item : played) heard.add(item.videoId);
         java.util.Set<String> artists = new java.util.HashSet<>();
-        for (int i = 0; i < played.size() && i < 20 && rows.size() < 3; i++) {
+        for (int i = 0; i < played.size() && i < 40 && rows.size() < 5; i++) {
             MusicApi.Item seed = played.get(i);
             if (seed.title == null || MeeTuneLocal.is(seed.videoId)) continue;
             if (!artists.add(seed.artist != null ? seed.artist.toLowerCase(java.util.Locale.ROOT) : seed.videoId)) continue;
-            rows.add(HOME_EXTRAS.submit(() -> {
+            rows.add(WORKER.submit(() -> {
                 MusicApi.Shelf shelf = new MusicApi.Shelf();
                 shelf.strapline = context.getString(R.string.meetune_because_played);
                 shelf.title = songName(seed.title);
                 for (MusicApi.Item item : MusicApi.radio(context, seed.videoId, "RDAMVM" + seed.videoId)) {
                     if (!heard.contains(item.videoId) && shelf.items.size() < 12) shelf.items.add(item);
                 }
-                return shelf.items.size() >= 4 ? shelf : null;
+                return shelf.items.size() >= 3 ? shelf : null;
             }));
         }
         return rows;
@@ -535,33 +515,6 @@ public final class MeeTune {
         play(context, item, 0);
     }
 
-    /** MeeTube's Open in MeeTune (issue #417): its video, a song YouTube Music has, plays on as one from {@code positionMs}. */
-    public static void continueAsSong(Context context, Video video, long positionMs) {
-        Context app = context.getApplicationContext();
-        WORKER.execute(() -> {
-            MusicApi.Item song = new MusicApi.Item();
-            song.kind = MusicApi.SONG;
-            song.videoId = video.videoId;
-            song.title = video.getTitle();
-            song.subtitle = video.getAuthor();
-            long at = Math.max(0, positionMs);
-            try { // a music video plays on as its song, the audio YouTube Music pairs with it, not the video again
-                String[] twin = MusicApi.songOf(app, video.videoId);
-                if (twin != null) {
-                    song.videoId = twin[0];
-                    long ms = MeeTuneCanvas.durationMs(twin[1]);
-                    // the video's intro or outro moves the song: its spot only carries over when the two are as long
-                    long length = video.getDurationMs();
-                    if (ms <= 0 || length <= 0 || Math.abs(ms - length) > 5000) at = 0;
-                }
-            } catch (Exception e) {
-                android.util.Log.w("MeeTune", "continueAsSong: no song for " + video.videoId + ": " + e);
-            }
-            long from = at;
-            MAIN.post(() -> play(context, song, from));
-        });
-    }
-
     /** Plays {@code item} from {@code positionMs} (0: its start, or where MeeTube last left it). */
     static void play(Context context, MusicApi.Item item, long positionMs) {
         play(context, item, positionMs, null);
@@ -571,9 +524,6 @@ public final class MeeTune {
      * Plays {@code item} with {@code then} queued after it (a page's songs: Downloads, Cached, Phone music).
      * The queue is built before the open: songs queued after it went in ahead of the opened one, which then
      * joined at the end, so nothing came next (and offline the radio has nothing either).
-     * A non-null {@code then}, even empty, is a tap on a MeeTune page: the queue is that page's songs now and
-     * the radio starts from {@code item} (#518: a song already in the old queue went on with that queue).
-     * Shuffle on: {@code then} in a new order.
      */
     static void play(Context context, MusicApi.Item item, long positionMs, @Nullable List<MusicApi.Item> then) {
         if (item.videoId == null) return;
@@ -585,16 +535,13 @@ public final class MeeTune {
         sVideoId = item.videoId;
         SONGS.add(item.videoId);
         video.pendingPosMs = positionMs;
-        if (then != null) {
+        if (then != null && !then.isEmpty()) {
             com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist playlist =
                     com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance();
             playlist.clear();
             playlist.setCurrent(video);
-            List<MusicApi.Item> songs = new ArrayList<>(then);
-            if (shuffle(context)) java.util.Collections.shuffle(songs);
-            for (MusicApi.Item song : songs) queue(context, song, false);
+            for (MusicApi.Item song : then) queue(context, song, false);
             video.fromQueue = true; // already the queue's current: the open doesn't add it again
-            sFreshRadio = item.videoId;
         }
         PlaybackPresenter.instance(context).openVideo(video);
     }
@@ -796,10 +743,6 @@ public final class MeeTune {
         if (next) playlist.next(video); else playlist.add(video);
     }
 
-    private static boolean downloaded(Context context, @Nullable String videoId) {
-        return videoId != null && com.newtube.mobile.downloads.DownloadsBridge.instance(context).localSongUri(videoId) != null;
-    }
-
     /** A song downloaded on this phone plays from its file: offline too, and with no data used. */
     private static void offline(Context context, Video video) {
         if (VIDEO_SONGS.contains(video.videoId)) { // the file is its sound alone: a video song streams
@@ -829,6 +772,8 @@ public final class MeeTune {
     private static final List<String> sBatch = new java.util.ArrayList<>();
     /** Songs played lately (newest last): never picked as next again, so a radio can't bounce A, B, A, B. */
     private static final java.util.LinkedHashSet<String> PLAYED = new java.util.LinkedHashSet<>();
+    /** Artists whose songs have been played this run, for recommendation shelves on Home. */
+    private static final java.util.Set<String> PLAYED_ARTISTS = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
 
     private static void played(String id) {
         synchronized (PLAYED) {
@@ -841,6 +786,21 @@ public final class MeeTune {
     private static boolean wasPlayed(String id) {
         synchronized (PLAYED) {
             return PLAYED.contains(id);
+        }
+    }
+
+    /** Remember an artist whose song just played, so Home can build recommendation shelves from them. */
+    static void recordPlayedArtist(Context context, Video video) {
+        if (video == null || video.videoId == null) return;
+        String artist = video.getAuthor();
+        if (artist == null || artist.isEmpty()) return;
+        PLAYED_ARTISTS.add(artist);
+    }
+
+    /** Artists played this run, newest last; capped so the set doesn't grow without bound. */
+    static List<String> playedArtists() {
+        synchronized (PLAYED_ARTISTS) {
+            return new java.util.ArrayList<>(PLAYED_ARTISTS);
         }
     }
 
@@ -938,19 +898,6 @@ public final class MeeTune {
     private static void shuffleAfter(String id) {
         int at = sBatch.indexOf(id);
         if (at >= 0 && at + 2 < sBatch.size()) java.util.Collections.shuffle(sBatch.subList(at + 1, sBatch.size()));
-    }
-
-    /**
-     * Shuffle (#518): the listener's queue after the playing song (an album's or playlist's songs, Add
-     * to queue) in a new order too; the queue plays before the radio, so shuffling the radio alone
-     * left an album in order. ponytail: turning Shuffle off keeps the new order, as the radio's does.
-     */
-    private static void shuffleQueue() {
-        com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist playlist =
-                com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist.instance();
-        Video current = playlist.getCurrent();
-        List<Video> after = current != null && isMusic(current) ? playlist.getAllAfterCurrent() : null;
-        if (after != null && after.size() > 1) java.util.Collections.shuffle(after);
     }
 
     /** Not in the last queue, or among its last three: time to ask for the songs after it. */
@@ -1169,6 +1116,7 @@ public final class MeeTune {
 
     public static void remember(Context context, Video video) {
         if (video == null || video.videoId == null || video.videoId.equals(sLastRemembered)) return;
+        recordPlayedArtist(context, video); // track the artist for recommendations
         MusicApi.Item item = item(video);
         remember(context, video.videoId, item.title, item.artist != null ? item.artist : artist(item.subtitle), art(video));
     }
@@ -1177,6 +1125,11 @@ public final class MeeTune {
     static void remember(Context context, String videoId, @Nullable String title, @Nullable String artist,
                          @Nullable String art) {
         if (videoId.equals(sLastRemembered)) return;
+        Video v = new Video();
+        v.videoId = videoId;
+        v.title = title;
+        v.author = artist;
+        recordPlayedArtist(context, v);
         sLastRemembered = videoId;
         // Issue #340: YouTube Music's History is the account's YouTube History, so Settings' "Don't save" stops it too.
         if (syncingHistory(context) && com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData.instance(context).isHistorySaved()) { // as music.youtube.com does
@@ -1243,13 +1196,13 @@ public final class MeeTune {
     /** Not a browse id: the music player's Equalizer row, MeeTune's Equalizer page on return. */
     static final String EQUALIZER = "meetune:equalizer";
 
-    /** Songs liked from the music player this run (YouTube Music's like, or signed out the phone's Liked music). */
+    /** Songs liked from the music player this run (YouTube Music's like, not MeeTube's video like). */
     private static final java.util.Set<String> LIKED = new java.util.HashSet<>();
 
-    /** The song just opened: whether the account likes it on YouTube Music, signed out the phone's Liked music. */
+    /** The song just opened: whether this account already likes it on YouTube Music. */
     public static void checkLike(Activity a, @Nullable String videoId, Runnable changed) {
-        if (videoId == null) return;
-        run(a, () -> CarMusic.liked(a, videoId), (liked, error) -> {
+        if (videoId == null || !MusicApi.signedIn(a)) return;
+        run(a, () -> MusicApi.liked(a, videoId), (liked, error) -> {
             if (liked == null) return;
             if (liked) LIKED.add(videoId); else LIKED.remove(videoId);
             changed.run();
@@ -1260,24 +1213,17 @@ public final class MeeTune {
         return videoId != null && LIKED.contains(videoId);
     }
 
-    public static void toggleLike(Activity a, @Nullable Video video, Runnable changed) {
-        if (video != null) toggleLike(a, item(video), changed);
-    }
-
-    /**
-     * The music player's heart: likes the song, or takes the like back. Signed in on YouTube Music;
-     * signed out in the phone's Liked music playlist (the car's same one).
-     */
-    static void toggleLike(Activity a, @Nullable MusicApi.Item song, Runnable changed) {
-        if (song == null || song.videoId == null) return;
-        String videoId = song.videoId;
+    /** The music player's heart: likes the song on YouTube Music, or takes the like back. */
+    public static void toggleLike(Activity a, @Nullable String videoId, Runnable changed) {
+        if (videoId == null) return;
+        if (!MusicApi.signedIn(a)) {
+            com.newtube.mobile.ui.common.MobileSnackbar.show(a, R.string.meetune_rate_sign_in);
+            return;
+        }
         boolean like = !LIKED.contains(videoId);
         if (like) LIKED.add(videoId); else LIKED.remove(videoId);
         changed.run();
-        run(a, () -> {
-            CarMusic.like(a, videoId, song.title, song.artist != null ? song.artist : artist(song.subtitle), song.art, like);
-            return true;
-        }, (ok, error) -> {
+        run(a, () -> MusicApi.rate(a, videoId, like ? "like" : "removelike"), (ok, error) -> {
             if (ok == null) { // back as it was
                 if (like) LIKED.remove(videoId); else LIKED.add(videoId);
                 changed.run();
@@ -1390,7 +1336,6 @@ public final class MeeTune {
     public static void setShuffle(Context context, boolean on) {
         prefs(context).edit().putInt("play_mode", on ? PLAY_MODES[1] : PLAY_MODES[0]).apply();
         if (on && sVideoId != null) shuffleAfter(sVideoId);
-        if (on) shuffleQueue();
     }
 
     /** The next mode in {@link #PLAY_MODES}, saved; MeeTube's own Autoplay setting stays as it is. */
@@ -1402,7 +1347,6 @@ public final class MeeTune {
         }
         prefs(context).edit().putInt("play_mode", next).apply();
         if (next == PLAY_MODES[1] && sVideoId != null) shuffleAfter(sVideoId);
-        if (next == PLAY_MODES[1]) shuffleQueue();
         return next;
     }
 
@@ -1468,17 +1412,7 @@ public final class MeeTune {
      * shows until its X closes it or the user first switches that way ({@link #open} / {@link #leave}).
      */
     public static boolean homeHint(Context context) {
-        return !off(context) && !prefs(context).getBoolean("home_hint_closed", false);
-    }
-
-    /** MEETUBE(meetune off): Settings > Advanced - MeeTube shows no way into MeeTune at all. */
-    public static boolean off(Context context) {
-        return prefs(context).getBoolean("off", false);
-    }
-
-    public static void setOff(Context context, boolean off) {
-        prefs(context).edit().putBoolean("off", off).apply();
-        com.newtube.mobile.ui.common.AppShortcuts.publish(context); // the app icon's menu loses or gets it back
+        return !prefs(context).getBoolean("home_hint_closed", false);
     }
 
     public static void closeHomeHint(Context context) {
@@ -1629,15 +1563,6 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("automix", on).apply();
     }
 
-    /** Issue #497: a song played again starts from the beginning, not where it was left (off by default). */
-    public static boolean startOver(Context context) {
-        return prefs(context).getBoolean("start_over", false);
-    }
-
-    static void setStartOver(Context context, boolean on) {
-        prefs(context).edit().putBoolean("start_over", on).apply();
-    }
-
     /** Changing song by hand eases the old one out and the new one in (on by default). */
     public static boolean smoothSwitch(Context context) {
         return prefs(context).getBoolean("smooth_switch", true);
@@ -1645,43 +1570,6 @@ public final class MeeTune {
 
     static void setSmoothSwitch(Context context, boolean on) {
         prefs(context).edit().putBoolean("smooth_switch", on).apply();
-    }
-
-    /** Lyrics with word timing light word by word (MeeTune's page and MeeTube's sheet); off, line by line. */
-    public static boolean wordLyrics(Context context) {
-        return prefs(context).getBoolean("word_lyrics", true);
-    }
-
-    static void setWordLyrics(Context context, boolean on) {
-        prefs(context).edit().putBoolean("word_lyrics", on).apply();
-    }
-
-    /** How the sung line lights (Customize's Lyrics animation, issue #441). */
-    public static final int LYRICS_CLASSIC = 0, LYRICS_FADE = 1, LYRICS_GROW = 2, LYRICS_GLOW = 3, LYRICS_FOCUS = 4;
-
-    public static int lyricsMotion(Context context) {
-        return prefs(context).getInt("lyrics_motion", LYRICS_CLASSIC);
-    }
-
-    static void setLyricsMotion(Context context, int motion) {
-        prefs(context).edit().putInt("lyrics_motion", motion).apply();
-    }
-
-    /** The lyrics' font (issue #441): 0 the app's, then serif, condensed, monospace, handwritten. */
-    public static int lyricsFont(Context context) {
-        return prefs(context).getInt("lyrics_font", 0);
-    }
-
-    static void setLyricsFont(Context context, int font) {
-        prefs(context).edit().putInt("lyrics_font", font).apply();
-    }
-
-    private static final String[] LYRICS_FAMILIES = {null, "serif", "sans-serif-condensed", "monospace", "cursive"};
-
-    public static android.graphics.Typeface lyricsTypeface(Context context) {
-        int font = lyricsFont(context);
-        if (font <= 0 || font >= LYRICS_FAMILIES.length) return com.newtube.mobile.ui.common.AppFont.bold(context);
-        return android.graphics.Typeface.create(LYRICS_FAMILIES[font], android.graphics.Typeface.BOLD);
     }
 
     /** After the first eased skip, the player shows where to turn it off, until its X closes that. */
@@ -1717,15 +1605,6 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("best_part", on).apply();
     }
 
-    /** The player's "Lyrics available" hint on songs with only unsynced lyrics (5 s a song); on by default. */
-    public static boolean lyricsHint(Context context) {
-        return prefs(context).getBoolean("lyrics_hint", true);
-    }
-
-    static void setLyricsHint(Context context, boolean on) {
-        prefs(context).edit().putBoolean("lyrics_hint", on).apply();
-    }
-
     /** The player's bottom row buttons, each on unless Customize took it away: mode, lyrics, cast, queue, comments. */
     public static final String[] PLAYER_BUTTONS = {"mode", "lyrics", "cast", "queue", "comments"};
 
@@ -1755,23 +1634,6 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("player_format", on).apply();
     }
 
-    /** Player styles: MeeTune's glass (the default), Glacier (big tonal buttons, a wavy bar), Glastic Glacier (Glacier in glass). */
-    public static final int STYLE_MEETUNE = 0, STYLE_GLACIER = 1, STYLE_GLASTIC = 2;
-
-    public static int playerStyle(Context context) {
-        SharedPreferences prefs = prefs(context);
-        return prefs.getInt("player_style", prefs.getBoolean("player_glacier", false) ? STYLE_GLACIER : STYLE_MEETUNE);
-    }
-
-    static void setPlayerStyle(Context context, int style) {
-        prefs(context).edit().putInt("player_style", style).apply();
-    }
-
-    /** Glacier's layout, solid or in glass. */
-    public static boolean glacierPlayer(Context context) {
-        return playerStyle(context) != STYLE_MEETUNE;
-    }
-
     /** The heart beside pause on the mini player; off leaves pause alone. */
     static boolean miniLike(Context context) {
         return prefs(context).getBoolean("mini_like", true);
@@ -1781,30 +1643,8 @@ public final class MeeTune {
         prefs(context).edit().putBoolean("mini_like", on).apply();
     }
 
-    /** What a scroll down folds the bar into: the open tab's circle and Search's, or one of them. */
-    static final int FOLD_BOTH = 0;
-    static final int FOLD_TAB = 1;
-    static final int FOLD_SEARCH = 2;
-
-    static int foldCircles(Context context) {
-        return prefs(context).getInt("fold_circles", FOLD_BOTH);
-    }
-
-    static void setFoldCircles(Context context, int circles) {
-        prefs(context).edit().putInt("fold_circles", circles).apply();
-    }
-
-    public static boolean coverGlow(Context context) {
+    static boolean coverGlow(Context context) {
         return prefs(context).getBoolean("cover_glow", true);
-    }
-
-    /** The Glacier styles' cover as a rounded card with its glow, like Reels (on by default); off, edge to edge. */
-    public static boolean glacierCard(Context context) {
-        return prefs(context).getBoolean("glacier_card", true);
-    }
-
-    static void setGlacierCard(Context context, boolean on) {
-        prefs(context).edit().putBoolean("glacier_card", on).apply();
     }
 
     static void setCoverGlow(Context context, boolean on) {

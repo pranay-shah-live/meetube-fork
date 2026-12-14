@@ -521,4 +521,14 @@
         <item quantity="other">%1$d songs kept, %2$s</item>
     </plurals>
     <string name="meetune_offline_note">Syncs when you turn it on, change what to keep or tap Sync now, never by itself. Songs use the download quality above and their own storage limit. Nothing is deleted to make room.</string>
+
+    <!-- Recommendation Taste & Feed Reset -->
+    <string name="meetune_tune_feed_title">Tune your recommendations</string>
+    <string name="meetune_tune_feed_apply">Tune Feed</string>
+    <string name="meetune_tune_feed_settings">Reset &amp; tune recommendations</string>
+    <string name="meetune_tune_feed_settings_summary">Pick your favorite artists to build and seed your Home feed algorithm</string>
+    <string name="meetune_tuned_shelf_title">Tuned for you</string>
+    <string name="meetune_based_on_played">Based on what you\'ve played</string>
+    <string name="meetune_feed_reset_done">Feed recommendations tuned</string>
+    <string name="meetune_check_for_updates">Check for updates</string>
 </resources>

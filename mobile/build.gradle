@@ -186,14 +186,21 @@ android {
 
     // https://stackoverflow.com/questions/37382057/android-apk-how-to-exclude-a-so-file-from-a-3rd-party-dependency-using-gradle
     // armeabi-v7a backward compatible with arm64-v8a, x86 -> x86_64 etc
-    splits {
-        abi {
-            enable = true
-            reset()
-            // Note, Android could soon start warning users when they run 32-bit apps
-            //include 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a' //select ABIs to build APKs for
-            include 'armeabi-v7a', 'arm64-v8a', 'x86' // v7a main build, x86 for WSL, v8a for Pixel Tablet (no 32 bit support)
-            universalApk = true //generate an additional APK that contains all the ABIs
+    // -PbuildAbi=arm64-v8a builds a single installable APK for that ABI (no splits, no universal)
+    def buildAbi = project.hasProperty('buildAbi') ? project.property('buildAbi') : null
+    if (buildAbi) {
+        // Single ABI build: disable splits, produce one installable APK
+        splits {
+            abi {
+                enable = false
+            }
+        }
+    } else {
+        // Default: one universal APK (all ABIs included, no per-ABI splits)
+        splits {
+            abi {
+                enable = false
+            }
         }
     }
 
@@ -327,10 +334,10 @@ android {
             // 1.0.0 -> 10000, 1.0.1 -> 10001, 1.1.0 -> 10100, 2.0.0 -> 20000.
             // MEETUBE: every release has a code name after its number (Settings > About, App info);
             // APK files and the update manifest use the number alone.
-            versionCode 30708
+            versionCode 30712
             // Telegram betas (tools/telegram_beta.py) pass -PbetaVersion=3.6.5.N: same versionCode,
             // so a beta installs over the release and the next release updates it.
-            versionName project.findProperty('betaVersion') ? "${project.betaVersion} Beta" : "3.7.8 HotCake"
+            versionName project.findProperty('betaVersion') ? "${project.betaVersion} Beta" : "3.7.12 Restore"
         }
     }
 }

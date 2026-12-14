@@ -1722,7 +1722,7 @@ public class Media3PlayerController implements Player.Listener {
         }
         if (gain != mLoudnessGain) {
             mLoudnessGain = gain;
-            mPlayer.setVolume(playerVolume());
+            mPlayer.setVolume(mUserVolume * mLoudnessGain * mFadeGain);
             NetPath.log("loudness video=" + getVideoId() + " format=" + (audio != null ? audio.id : "track") + " db=" + db
                     + " gain=" + gain);
         }

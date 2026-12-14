@@ -41,6 +41,7 @@ import com.newtube.mobile.ui.common.Glass;
 import com.newtube.mobile.ui.common.GlassView;
 import com.newtube.mobile.ui.common.GlowProgressBar;
 import com.newtube.mobile.ui.common.Haptics;
+import com.newtube.mobile.player.AudioEffects;
 import com.newtube.mobile.ui.meetune.MeeTune;
 import com.newtube.mobile.ui.meetune.games.GamesPage;
 
@@ -471,28 +472,29 @@ public final class MeeTunePlayerSkin {
         });
         if (mAudio != null) {
             // Fine-grained under the finger; the phone's volume only moves when a whole step is crossed.
-            mVolume.setMax(mAudio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * VOLUME_FINE);
+            mVolume.setMax(38); // (p + 2) * 5 percent: 10..200
             mVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                    int step = Math.round((float) progress / VOLUME_FINE);
-                    if (fromUser && step != mAudio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
-                        mAudio.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0);
-                    }
+                    float volume = (progress + 2) * 0.05f;
+                    if (fromUser) AudioEffects.applyPlayerVolume(volume);
                     // A light tick at each of the phone's volume steps: the drag slides over detents.
-                    if (fromUser && step != mFeltVolume) Haptics.tick(bar);
-                    mFeltVolume = step;
+                    int felt = Math.round(volume * 20) - 2;
+                    if (fromUser && felt != mFeltVolume) Haptics.tick(bar);
+                    mFeltVolume = felt;
                 }
 
                 @Override public void onStartTrackingTouch(SeekBar bar) { }
 
-                @Override public void onStopTrackingTouch(SeekBar bar) { }
+                @Override public void onStopTrackingTouch(SeekBar bar) {
+                    float volume = (bar.getProgress() + 2) * 0.05f;
+                    MeeTune.setVolume(mRoot.getContext(), volume);
+                }
             });
         }
         initCanvas();
         showOutput();
-        mRoot.findViewById(R.id.meetune_player_info).setOnClickListener(v ->
-                showDevice(mRoot.findViewById(R.id.meetune_player_device).getVisibility() != View.VISIBLE));
+        mRoot.findViewById(R.id.meetune_player_info).setOnClickListener(this::showAudioQualityPicker);
         if (mAudio != null) { // a speaker or headset connecting or leaving renames the line at once
             android.media.AudioDeviceCallback devices = new android.media.AudioDeviceCallback() {
                 @Override
@@ -994,6 +996,67 @@ public final class MeeTunePlayerSkin {
 
     private final Runnable mShowFormat = () -> showDevice(false);
 
+    /** Frosted-glass audio quality picker anchored above the format pill; switches stream in real time. */
+    private void showAudioQualityPicker(View anchor) {
+        java.util.List<com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem> formats =
+                mControls != null ? mControls.audioFormats() : null;
+        if (formats == null || formats.isEmpty()) {
+            showDevice(mRoot.findViewById(R.id.meetune_player_device).getVisibility() != View.VISIBLE);
+            return;
+        }
+        android.content.Context ctx = anchor.getContext();
+        float dp = ctx.getResources().getDisplayMetrics().density;
+
+        android.widget.LinearLayout card = new android.widget.LinearLayout(ctx);
+        card.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int padH = Math.round(14 * dp), padV = Math.round(8 * dp);
+        card.setPadding(padH, padV, padH, padV);
+
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xCC181818);
+        bg.setCornerRadius(18 * dp);
+        bg.setStroke(Math.max(1, Math.round(dp)), 0x33FFFFFF);
+        card.setBackground(bg);
+        if (mBg != null) {
+            try { com.newtube.mobile.ui.common.Glass.blur(card, mBg); } catch (Throwable ignored) { }
+        }
+
+        android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                card,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                true);
+        popup.setElevation(12 * dp);
+        popup.setOutsideTouchable(true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+
+        for (com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item : formats) {
+            if (item == null || item.getTitle() == null) continue;
+            boolean selected = item.isSelected();
+            android.widget.TextView row = new android.widget.TextView(ctx);
+            row.setText((selected ? "\u2713  " : "     ") + formatAudioLabel(item));
+            row.setTextColor(selected ? 0xFFFFFFFF : 0xCCFFFFFF);
+            row.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            row.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            row.setPadding(Math.round(8 * dp), Math.round(10 * dp), Math.round(12 * dp), Math.round(10 * dp));
+            row.setOnClickListener(v -> {
+                popup.dismiss();
+                if (!selected && mControls != null) {
+                    swapFormat();
+                    mControls.selectFormat(item);
+                }
+            });
+            card.addView(row);
+        }
+
+        card.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int xOff = (anchor.getWidth() - card.getMeasuredWidth()) / 2;
+        int yOff = -(anchor.getHeight() + card.getMeasuredHeight() + Math.round(8 * dp));
+        popup.showAsDropDown(anchor, xOff, yOff);
+    }
+
     /** The pill's tap: where the song plays, for 10 s; a second tap (or the 10 s) brings the format back. */
     private void showDevice(boolean device) {
         View format = mRoot.findViewById(R.id.meetune_player_format_block);
@@ -1009,6 +1072,37 @@ public final class MeeTunePlayerSkin {
         in.setTranslationY(6 * in.getResources().getDisplayMetrics().density);
         in.animate().alpha(1f).translationY(0f).setDuration(220).setStartDelay(80).start();
         if (device) mRoot.postDelayed(mShowFormat, 10_000);
+    }
+
+    private static String formatAudioLabel(com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem item) {
+        String title = item.getTitle() == null ? null : String.valueOf(item.getTitle());
+        int kbps = -1;
+        String codec = "";
+        if (item.getTrack() != null && item.getTrack().format != null) {
+            int br = item.getTrack().format.bitrate;
+            if (br > 0) kbps = Math.round(br / 1000f);
+            String mime = item.getTrack().format.sampleMimeType;
+            String c = item.getTrack().format.codecs;
+            if ((mime != null && mime.contains("opus")) || (c != null && c.contains("opus"))) codec = "Opus";
+            else if ((mime != null && mime.contains("mp4a")) || (c != null && c.contains("mp4a"))) codec = "AAC";
+            else if (mime != null && mime.contains("ac3")) codec = "Dolby";
+        }
+        if (kbps <= 0 && title != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+(?:\\.[0-9]+)?)\\s*Mbps", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(title);
+            if (m.find()) {
+                try { kbps = Math.round(Float.parseFloat(m.group(1)) * 1000f); } catch (NumberFormatException ignored) {}
+            }
+            if (codec.isEmpty()) {
+                String low = title.toLowerCase(java.util.Locale.US);
+                if (low.contains("opus")) codec = "Opus";
+                else if (low.contains("mp4a") || low.contains("aac")) codec = "AAC";
+            }
+        }
+        if (kbps <= 0) return title == null ? "" : title;
+        String tier = kbps >= 120 ? "High" : (kbps >= 70 ? "Medium" : "Low");
+        return codec.isEmpty()
+                ? tier + " (" + kbps + " kbps)"
+                : tier + " · " + codec + " (" + kbps + " kbps)";
     }
 
     private boolean mFormatPending;
@@ -1240,9 +1334,6 @@ public final class MeeTunePlayerSkin {
         }
         return null;
     }
-
-    /** The volume bar's positions per volume step, so a drag glides instead of jumping step to step. */
-    private static final int VOLUME_FINE = 100;
 
     /** The volume step the drag last ticked at. */
     private int mFeltVolume = -1;
@@ -2252,6 +2343,7 @@ public final class MeeTunePlayerSkin {
         if (next >= 0 && mControls.playing() && next <= TICK_MS) {
             mRoot.postDelayed(mFollowNow, Math.max(0, next));
         }
+        boolean jump = mSung == -2;
         float rest = breakFill(sung, at);
         if (rest >= 0f) { // an instrumental break: dots fill in turn till the singing comes back
             dimLine(mSung);
@@ -2260,6 +2352,9 @@ public final class MeeTunePlayerSkin {
             else showLine(dots);
             mInBreak = true;
             mSung = sung;
+            if (jump && sung >= 0 && sung < mLyricLines.getChildCount()) {
+                scrollToLyric(mLyricLines.getChildAt(sung), false);
+            }
             return;
         }
         CharSequence karaoke = mWordLyrics && sung < mLyricLines.getChildCount() ? mLyrics.sung(sung, now, 0xFFFFFFFF) : null;
@@ -2273,9 +2368,16 @@ public final class MeeTunePlayerSkin {
         if (sung < 0 || sung >= mLyricLines.getChildCount()) return;
         View line = mLyricLines.getChildAt(sung);
         lightLine(sung, karaoke == null); // without word timing the whole line lights, else its words one by one
+        scrollToLyric(line, !jump);
+    }
+
+    private void scrollToLyric(View line, boolean smooth) {
         if ((mMode == LYRICS || mMode == FULL) && android.os.SystemClock.uptimeMillis() - mTouchedAt > HANDS_OFF_MS) {
-            mLyricsScroll.post(() -> mLyricsScroll.smoothScrollTo(0,
-                    Math.max(0, mLyricLines.getTop() + line.getTop() - ((LyricsScroll) mLyricsScroll).room() / 3)));
+            mLyricsScroll.post(() -> {
+                int y = Math.max(0, mLyricLines.getTop() + line.getTop() - ((LyricsScroll) mLyricsScroll).room() / 3);
+                if (smooth) mLyricsScroll.smoothScrollTo(0, y);
+                else mLyricsScroll.scrollTo(0, y);
+            });
         }
     }
 
@@ -3799,9 +3901,10 @@ public final class MeeTunePlayerSkin {
         mLike.setImageResource(star);
         mHeadLike.setImageResource(star);
         followLyrics(position);
-        if (mAudio != null && !mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
-            int step = mAudio.getStreamVolume(AudioManager.STREAM_MUSIC);
-            if (Math.round((float) mVolume.getProgress() / VOLUME_FINE) != step) mVolume.setProgress(step * VOLUME_FINE);
+        if (!mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
+            float vol = MeeTune.volume(mRoot.getContext());
+            int progress = Math.round(vol * 20) - 2;
+            if (mVolume.getProgress() != progress) mVolume.setProgress(progress);
         }
         if ((mFormat.length() == 0 || mFormatPending) && !mFormatLeaving) {
             Format format = mControls.audioFormat();
