@@ -59,3 +59,15 @@ lines.
   bodies, missing constants). Before pinning, scan the whole submodule tree for
   markers and build it.
 - `MediaServiceCore` and `SharedModules` have `core.autocrlf=false` - keep it.
+
+## Current state (2026-12-15)
+
+- `main` is connected to upstream's history: it was reset to the upstream v3.7.8
+  merge on 2026-12-15. The pre-sync history is kept as the tag `pre-sync-main`;
+  never delete that tag unless the history is truly unwanted.
+- CI (`build.yml`) builds the **signed release APK, arm64-v8a only** - release
+  only, 64-bit ARM only, no universal APK. `-PbuildAbi=<abi>` builds one ABI;
+  without it the build is a single universal APK.
+- `MediaServiceCore` pins `fork-clean` on the fork (upstream pin + ported phone
+  changes); `SharedModules` pins the fork's merged `master`.
+
