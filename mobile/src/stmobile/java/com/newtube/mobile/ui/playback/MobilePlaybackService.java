@@ -89,9 +89,15 @@ public class MobilePlaybackService extends Service {
     private Player mNotificationPlayer;
     private Player.Listener mSessionSyncListener;
     private boolean mIsForeground;
+    @Nullable private android.os.PowerManager.WakeLock mWakeLock; // MEETUBE(fork): held while playing so screen-off audio can buffer/resume
     private static final long DEMOTE_GRACE_MS = 10_000;
     private final android.os.Handler mDemoteHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable mDemote = () -> {
+        // MEETUBE(fork): still playing or transitioning between tracks - keep foreground status so
+        // the next track does not hit ForegroundServiceStartNotAllowedException in the background.
+        if (mPlayer != null && mPlayer.getPlayWhenReady()) {
+            return;
+        }
         // MEETUBE(issue #398): 0, not DETACH: the paused notification stays tied to the service, so
         // Android removes it when the app is closed. A detached one outlived the killed process.
         ServiceCompat.stopForeground(this, 0);
@@ -460,7 +466,15 @@ public class MobilePlaybackService extends Service {
                     @Override
                     public void onNotificationPosted(int notificationId, Notification notification, boolean ongoing) {
                         mDemoteHandler.removeCallbacks(mDemote);
-                        if (ongoing) {
+                        // MEETUBE(fork): keep the media-playback FGS promoted through network
+                        // rebuffering. The notification manager reports ongoing=false while Media3
+                        // is BUFFERING, even when playWhenReady is still true; demoting here lets
+                        // Android freeze screen-off playback before the next audio chunk arrives,
+                        // in particular when resuming from a pause in the background.
+                        boolean playbackRequested = mPlayer != null && mPlayer.getPlayWhenReady()
+                                && (mPlayer.getPlaybackState() == Player.STATE_READY
+                                || mPlayer.getPlaybackState() == Player.STATE_BUFFERING);
+                        if (ongoing || playbackRequested) {
                             // Promote to foreground so audio keeps playing when backgrounded / screen off.
                             try {
                                 startForeground(notificationId, notification);
@@ -581,6 +595,7 @@ public class MobilePlaybackService extends Service {
         mPresenter = null;
         mPlayer = null;
         mNotificationPlayer = null;
+        releaseWakeLock(); // MEETUBE(fork): background-resume WakeLock
     }
 
     /**
@@ -612,6 +627,37 @@ public class MobilePlaybackService extends Service {
         super.onDestroy();
     }
 
+    // MEETUBE(fork): background-resume WakeLock - held only while playback is requested, so a
+    // paused song resumed from the notification/widget/headset with the screen off is not frozen
+    // by the CPU sleeping mid-buffer.
+    private void acquireWakeLock() {
+        try {
+            if (mWakeLock == null) {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null) {
+                    mWakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MeeTube:playback");
+                    mWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (mWakeLock != null && !mWakeLock.isHeld()) {
+                mWakeLock.acquire();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "WakeLock acquire failed: " + e);
+        }
+    }
+
+    private void releaseWakeLock() {
+        try {
+            if (mWakeLock != null && mWakeLock.isHeld()) {
+                mWakeLock.release();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "WakeLock release failed: " + e);
+        }
+        mWakeLock = null;
+    }
+
     private void postSyncSession() {
         if (!mSyncPosted) {
             mSyncPosted = true;
@@ -621,6 +667,12 @@ public class MobilePlaybackService extends Service {
 
     /** Push the current player state + metadata into the (lock-screen) media session. */
     private void syncSession() {
+        // MEETUBE(fork): keep the WakeLock in step with playWhenReady (see acquireWakeLock).
+        if (mPlayer != null && mPlayer.getPlayWhenReady()) {
+            acquireWakeLock();
+        } else {
+            releaseWakeLock();
+        }
         if (mMediaSession == null || mPlayer == null) {
             return;
         }
