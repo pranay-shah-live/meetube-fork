@@ -70,4 +70,10 @@ lines.
   without it the build is a single universal APK.
 - `MediaServiceCore` pins `fork-clean` on the fork (upstream pin + ported phone
   changes); `SharedModules` pins the fork's merged `master`.
+- Fork features restored 2026-12-16 (`b057d599`) after the v3.7.8 rebase dropped
+  them - keep these in every future merge: Speed-in-trio / Cast-in-gear-menu,
+  MeeTune below-volume Speed button / Cast-in-song-menu, You-panel Comments
+  button, shuffle-mode toast, Spotify Recently Played + Top Tracks import,
+  own-repo `update_urls`, no Games (games code deleted; `meetune_games_*`
+  strings remain unused).
 
