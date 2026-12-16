@@ -257,7 +257,10 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             for (int i = 0; i < shelf.items.size(); i++) {
                 Row row = new Row(shelf.top && i == 0 ? TOP : SONG);
                 row.item = shelf.items.get(i);
-                row.siblings = playable;
+                // MEETUBE(fork): search results should not queue other search results.
+                // Leaving siblings null lets MeeTuneActivity.open() fall back to downloadsAfter
+                // or play the song alone (user can start radio from the song menu).
+                // row.siblings = playable;
                 rows.add(row);
             }
         }

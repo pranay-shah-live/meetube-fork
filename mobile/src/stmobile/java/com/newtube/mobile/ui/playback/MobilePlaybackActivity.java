@@ -966,6 +966,9 @@ public class MobilePlaybackActivity extends MobileActivity
                     com.newtube.mobile.ui.meetune.MeeTune.keep(restored);
                 }
                 mPresenter.onNewVideo(restored); // loads now, or pends until the engine initializes
+                // MEETUBE(fork): process-death restore should stay paused - user must resume manually
+                mPresenter.getController(com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.class).setPlayEnabled(false);
+                setPlayWhenReady(false);
                 return;
             }
         }
