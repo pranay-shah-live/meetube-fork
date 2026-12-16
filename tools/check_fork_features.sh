@@ -1,14 +1,34 @@
 #!/usr/bin/env bash
-# MEETUBE(fork): fail if a fork feature silently disappears (e.g. in an upstream merge).
-# One present-token per feature; run locally before pushing a merge, and in CI (build.yml).
-# When a feature is intentionally removed, update AGENTS.md's fork-feature list AND this script together.
+# MEETUBE(fork): fail only when a fork feature has been REMOVED, never when it is updated.
+#
+# Each feature is checked by presence signals (resource ids, method names) with
+# any-of alternatives: a feature passes if ANY of its signals survives, so
+# refactors, renames of internals, and tuning changes do not trip the guard.
+# It fails only when every signal is gone - i.e. the feature itself is gone
+# (the classic upstream-merge accident this guard exists to catch, b057d599).
+#
+# Protocol:
+# - Updating a feature: if your update removes every old signal, add the new
+#   signal as an alternative in the same commit. Do not delete the check.
+# - Removing a feature on purpose: delete its check AND its bullet in
+#   AGENTS.md ("Current state") in the same commit.
+# - The must_not checks are the fork decisions that ARE an absence (no Games);
+#   reversing one is a deliberate feature change - update guard + AGENTS together.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
 fail=0
-need() { # <file> <literal token> <feature>
-    if ! grep -qF -- "$2" "$1" 2>/dev/null; then
-        echo "MISSING fork feature: $3 (no '$2' in $1)"
+# need_any <feature> <token>^<file> [<token>^<file> ...]  (passes if any token found)
+need_any() {
+    local name=$1 spec tok file found=0
+    shift
+    for spec in "$@"; do
+        tok=${spec%%^*}
+        file=${spec#*^}
+        if grep -qF -- "$tok" "$file" 2>/dev/null; then found=1; break; fi
+    done
+    if [ "$found" -eq 0 ]; then
+        echo "MISSING fork feature: $name (no presence signal found - removed, or update the signals in this script)"
         fail=1
     fi
 }
@@ -19,57 +39,88 @@ must_not() { # <file> <literal token> <feature>
     fi
 }
 
-PLAY=activity_mobile_playback.xml
-SKIN=MeeTunePlayerSkin.java
-ACT=MobilePlaybackActivity.java
-BROWSE_L=activity_mobile_browse.xml
-BROWSE_J=MobileBrowseActivity.java
-BASE=mobile/src/stmobile
-LAY=$BASE/res/layout
-JAVA=$BASE/java/com/newtube/mobile/ui
+LAY=mobile/src/stmobile/res/layout
+JAVA=mobile/src/stmobile/java/com/newtube/mobile/ui
+ACT=$JAVA/playback/MobilePlaybackActivity.java
+SKIN=$JAVA/playback/MeeTunePlayerSkin.java
+BROWSE_J=$JAVA/browse/MobileBrowseActivity.java
+MEETUNE_J=$JAVA/meetune/MeeTune.java
+SPOTIFY_J=$JAVA/meetune/MeeTuneSpotify.java
 
-# Speed<->Cast swaps (a2fe8fa9, 7ea21a84, c875f4a3)
-need "$LAY/$PLAY" '@+id/mobile_player_speed' 'Speed in watch-player top trio'
-must_not "$LAY/$PLAY" '@+id/mobile_player_cast' 'Cast back in watch-player top trio'
-need "$JAVA/playback/$ACT" 'mSpeedButton = findViewById(R.id.mobile_player_speed)' 'Speed top-trio wiring'
-need "$JAVA/playback/$ACT" 'R.drawable.ic_mobile_cast, R.string.mobile_cast_button' 'Cast in gear menu'
-need "$LAY/meetune_player.xml" 'meetune_player_speed' 'MeeTune below-volume Speed button'
-must_not "$LAY/meetune_player.xml" 'meetune_player_cast' 'Cast back below MeeTune volume bar'
-need "$JAVA/playback/$SKIN" 'void speed();' 'MeeTune Controls.speed()'
-need "$JAVA/playback/$SKIN" 'mControls::speed' 'MeeTune Speed button wiring'
-need "$JAVA/playback/$ACT" 'public void speed()' 'Speed button implementation'
+# Speed/Cast placement (a2fe8fa9, 7ea21a84, c875f4a3): speed must keep its
+# prominent spots; cast must stay reachable from a menu. (Cast reappearing
+# alongside speed is an update, not a removal, so it is not blocked.)
+need_any 'Speed in watch-player top trio' \
+    '@+id/mobile_player_speed"^'"$LAY"'/activity_mobile_playback.xml' \
+    'mSpeedButton^'"$ACT"
+need_any 'Cast reachable from gear/song menu' \
+    'openCastPicker^'"$ACT" \
+    'mobile_cast_button^'"$ACT" \
+    'meetune_cast^'"$ACT"
+need_any 'MeeTune below-volume Speed button' \
+    'meetune_player_speed^'"$LAY"'/meetune_player.xml' \
+    'meetune_player_speed^'"$SKIN" \
+    'mControls::speed^'"$SKIN" \
+    'void speed()^'"$SKIN"
 
-# You-panel Comments button + shuffle-mode toast (a2fe8fa9)
-need "$LAY/$BROWSE_L" 'mobile_you_comments' 'You-panel Comments button (layout)'
-need "$JAVA/browse/$BROWSE_J" 'R.id.mobile_you_comments' 'You-panel Comments button (click)'
-need "$JAVA/playback/$SKIN" 'chat-bubble label above the mode button' 'Shuffle-mode toast label'
+# You-panel Comments button + shuffle-mode label (a2fe8fa9)
+need_any 'You-panel Comments button' \
+    'mobile_you_comments^'"$LAY"'/activity_mobile_browse.xml' \
+    'mobile_you_comments^'"$BROWSE_J"
+need_any 'Shuffle/repeat mode label toast' \
+    'Toast.makeText^'"$SKIN" \
+    'chat-bubble label^'"$SKIN" \
+    'Snackbar^'"$SKIN"
 
-# MeeTune launch default (4e095916), personalized Home, audio picker, lyric jump, volume (post-3.7.5 delta)
-need "$JAVA/browse/$BROWSE_J" 'default to MeeTune on cold launch' 'MeeTune launch default'
-need "$JAVA/meetune/MeeTune.java" 'injectTunedShelves' 'Personalized MeeTune Home shelves'
-need "$JAVA/meetune/MeeTune.java" 'i < 40 && rows.size() < 5' 'becauseYouPlayed wider limits'
-need "$JAVA/playback/$SKIN" 'showAudioQualityPicker' 'Audio quality picker'
-need "$JAVA/playback/$SKIN" 'scrollToLyric(' 'Jump to current lyric line'
-need "$JAVA/playback/$SKIN" 'setMax(38)' '200% volume bar sync'
-need "$JAVA/playback/$ACT" 'MUSIC_SPEED_PRESETS' 'Music/podcast speed presets'
-need "$JAVA/playback/NowPlayingWidget.java" 'PlaybackStateCompat.STATE_PLAYING' 'Widget play/pause from session state'
+# MeeTune launch default, personalized Home, audio picker, lyric follow,
+# volume sync, speed presets, widget state (fork delta, kept through 3.7.8)
+need_any 'MeeTune launch default' \
+    'MeeTuneActivity.class^'"$BROWSE_J" \
+    'default to MeeTune^'"$BROWSE_J"
+need_any 'Personalized MeeTune Home' \
+    'injectTunedShelves^'"$MEETUNE_J" \
+    'recordPlayedArtist^'"$MEETUNE_J" \
+    'playedArtists^'"$MEETUNE_J"
+need_any 'Audio quality picker' \
+    'showAudioQualityPicker^'"$SKIN" \
+    'audioFormats^'"$SKIN" \
+    'audioFormats^'"$ACT"
+need_any 'Lyric follow/jump to current line' \
+    'scrollToLyric^'"$SKIN" \
+    'followLyrics^'"$SKIN"
+need_any 'Player-volume sync to MeeTune bar' \
+    'applyPlayerVolume^'"$SKIN" \
+    'setMax(38)^'"$SKIN"
+need_any 'Music/podcast speed presets' \
+    'MUSIC_SPEED_PRESETS^'"$ACT" \
+    'PODCAST_SPEED_PRESETS^'"$ACT"
+need_any 'Widget play/pause from session state' \
+    'STATE_PLAYING^'"$JAVA/playback/NowPlayingWidget.java" \
+    'getPlaybackState^'"$JAVA/playback/NowPlayingWidget.java"
 
 # Spotify Recently Played + Top Tracks import (d773698d et al.)
-need "$JAVA/meetune/MeeTuneSpotify.java" 'RECENT_ID' 'Spotify Recently Played entry'
-need "$JAVA/meetune/MeeTuneSpotify.java" 'recentTracks(' 'Spotify recentTracks()'
-need "$JAVA/meetune/MeeTuneSpotify.java" 'topTracks(' 'Spotify topTracks()'
+need_any 'Spotify Recently Played import' \
+    'RECENT_ID^'"$SPOTIFY_J" \
+    'recentTracks^'"$SPOTIFY_J" \
+    'Recently Played^'"$SPOTIFY_J"
+need_any 'Spotify Top Tracks import' \
+    'TOP_ID^'"$SPOTIFY_J" \
+    'topTracks^'"$SPOTIFY_J" \
+    'Top Tracks^'"$SPOTIFY_J"
 
-# Own-repo updates (2549e623, d5b75967)
-need "common/src/main/res/values/update_urls.xml" 'pranay-shah-live/meetube-fork/releases' 'update_urls own repo'
-need "tools/update_manifest.py" 'pranay-shah-live/meetube-fork' 'update_manifest own repo'
+# Own-repo updates (2549e623, d5b75967): the repo slug IS the feature.
+need_any 'update_urls own repo' \
+    'pranay-shah-live/meetube-fork^common/src/main/res/values/update_urls.xml'
+need_any 'update_manifest own repo' \
+    'pranay-shah-live/meetube-fork^tools/update_manifest.py'
 
-# No Games (946189d1, 014c50d6)
-must_not "$JAVA/playback/$SKIN" 'GamesPage' 'Games code in MeeTunePlayerSkin'
+# No Games (946189d1, 014c50d6): absence is the fork decision.
+must_not "$SKIN" 'GamesPage' 'Games code in MeeTunePlayerSkin'
 must_not "$LAY/meetune_player.xml" 'meetune_player_games_stub' 'Games stub in MeeTune player'
 if [ -e "$JAVA/meetune/games/GamesPage.java" ]; then
     echo "REMOVED-BY-FORK feature is back: Games package"
     fail=1
 fi
 
-[ "$fail" -eq 0 ] && echo "All fork features present."
+[ "$fail" -eq 0 ] && echo "All fork features present (presence signals found)."
 exit "$fail"

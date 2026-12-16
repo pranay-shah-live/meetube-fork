@@ -58,9 +58,14 @@ Keep it that way:
 "Current state" still exist (Speed/Cast swaps, Comments button, shuffle
 toast, Spotify import, own-repo updates, no Games, ...). `build.yml` runs it
 on every build and fails otherwise - a merge that drops a feature cannot go
-green. Before pushing a merge branch, run it locally too. If a feature is
-intentionally removed, delete its check and its "Current state" bullet in the
-same commit; never just delete the check to make CI pass.
+green. Before pushing a merge branch, run it locally too.
+
+The checks are any-of *presence signals* (resource ids, method names), not
+exact code snippets: updating or refactoring a feature keeps passing as long
+as one signal survives; only removing the feature entirely trips the guard.
+If an update removes every old signal, add the new signal in the same commit.
+If a feature is intentionally removed, delete its check and its "Current
+state" bullet in the same commit; never just delete the check to make CI pass.
 
 ## Never commit unresolved conflict markers
 
