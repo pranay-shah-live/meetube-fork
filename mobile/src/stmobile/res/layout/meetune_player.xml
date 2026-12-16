@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MEETUNE: the music look of the player (MeeTunePlayerSkin), over the whole watch page while a
      MeeTune song plays: the art full-bleed at the top fading out into its own blur, the song, a thick
-     bar, the transport, the volume, and Lyrics / Cast / Up next. Text is white on the art's dark
+     bar, the transport, the volume, and Lyrics / Speed / Up next. Text is white on the art's dark
      scrim in both themes, as the video player's is; the buttons are glowing glass over the art. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -221,16 +221,6 @@
                 android:paddingBottom="28dp" />
 
         </view>
-
-        <ViewStub
-            android:id="@+id/meetune_player_games_stub"
-            android:inflatedId="@+id/meetune_player_games_page"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginHorizontal="12dp"
-            android:layout_marginBottom="4dp"
-            android:layout="@layout/meetune_games_page" />
 
         <!-- Queue: the song small at the top as on Lyrics, then what plays now and next. -->
         <LinearLayout
@@ -885,13 +875,13 @@
                     app:glassTint="@color/meetune_player_glass">
 
                     <ImageView
-                        android:id="@+id/meetune_player_cast"
+                        android:id="@+id/meetune_player_speed"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/meetune_cast"
+                        android:contentDescription="@string/mobile_player_speed"
                         android:padding="12dp"
-                        android:src="@drawable/ic_mobile_cast"
+                        android:src="@drawable/ic_player_speed"
                         android:tint="#D9FFFFFF" />
 
                 </com.newtube.mobile.ui.common.GlassView>

@@ -2492,6 +2492,17 @@ public class MobileBrowseActivity extends MobileActivity
         findViewById(R.id.mobile_you_account_sub).setOnClickListener(this::popText);
         findViewById(R.id.mobile_you_accounts).setOnClickListener(v -> AccountsSheet.show(this, this::updateAccountRow));
         findViewById(R.id.mobile_you_settings).setOnClickListener(v -> openSettings());
+        // MEETUBE(fork): comments button replaces the playlist section on the main screen.
+        findViewById(R.id.mobile_you_comments).setOnClickListener(v -> {
+            // Comments need a video context; if the mini player has one, open its panel, else prompt.
+            if (MiniPlayerBridge.isActive()) {
+                MiniPlayerBridge.expand(this);
+            } else {
+                android.widget.Toast.makeText(this,
+                        getString(R.string.mobile_comments_entry),
+                        android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
         findViewById(R.id.mobile_you_recap).setOnClickListener(v -> // MEETUBE(recap, #487)
                 com.newtube.mobile.ui.signin.MobileRecapActivity.open(this, v));
         findViewById(R.id.mobile_you_actions).setBackground(new com.newtube.mobile.ui.common.AccentCard(this,

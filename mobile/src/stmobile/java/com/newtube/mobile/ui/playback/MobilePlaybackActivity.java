@@ -284,7 +284,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     // Casting (Route B scaffolding): cast button + the "Playing on TV" remote panel. The panel is
     // self-contained (own seek bar driven by CastEvents) so the local transport stays untouched.
+    // MEETUBE(fork): the cast icon moved out of the top-right trio into the gear menu;
+    // the speed selector now sits where cast used to be.
     private ImageButton mCastButton;
+    private ImageButton mSpeedButton;
     private View mCastOverlay;
     private TextView mCastOverlayTitle;
     private ImageButton mCastPlayPause;
@@ -1177,7 +1180,8 @@ public class MobilePlaybackActivity extends MobileActivity
             setPositionMs(0);
             setPlayWhenReady(true);
         }, () -> showControls(true));
-        mCastButton = findViewById(R.id.mobile_player_cast);
+        // MEETUBE(fork): cast moved out of the top trio; the speed button lives where cast was.
+        mSpeedButton = findViewById(R.id.mobile_player_speed);
         mMoreVideos = new MoreVideosPanel(findViewById(R.id.mobile_more_videos), this::onRelatedClicked);
         mCastOverlay = findViewById(R.id.mobile_cast_overlay);
         mCastOverlayTitle = findViewById(R.id.mobile_cast_overlay_title);
@@ -1197,7 +1201,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // with Player buttons on Minimal, no discs at all (applyButton).
         com.newtube.mobile.ui.common.GlassSource videoGlass =
                 com.newtube.mobile.ui.common.Glass.isPlayerFrost(this) ? findViewById(R.id.mobile_player_glass) : null;
-        for (View control : new View[] {mBackButton, mAudioButton, mMeeTuneButton, mCastButton, mSubtitlesButton, mMoreButton,
+        for (View control : new View[] {mBackButton, mAudioButton, mMeeTuneButton, mSpeedButton, mSubtitlesButton, mMoreButton,
                 mPrevButton, mNextButton, mFullscreenButton, mActionsToggle}) {
             com.newtube.mobile.ui.common.GlassDrawable.applyButton(control, videoGlass, dp(4), true,
                     !com.newtube.mobile.ui.common.Glass.buttonBubble(this, getResources().getResourceEntryName(control.getId())));
@@ -1228,7 +1232,7 @@ public class MobilePlaybackActivity extends MobileActivity
             com.newtube.mobile.ui.common.GlassDrawable.apply(pill, videoGlass, 0);
         }
         if (videoGlass != null) {
-            mGlassControls = new View[] {mBackButton, mAudioButton, mMeeTuneButton, mCastButton, mSubtitlesButton, mMoreButton,
+            mGlassControls = new View[] {mBackButton, mAudioButton, mMeeTuneButton, mSpeedButton, mSubtitlesButton, mMoreButton,
                     mPrevButton, mNextButton, mFullscreenButton, mActionsToggle, mPlayPauseButton, time, mActionsRow,
                     mPlayerLock, mPlayerUnlock, mSpeedPill, mQualityPill};
         }
@@ -1847,16 +1851,16 @@ public class MobilePlaybackActivity extends MobileActivity
             });
         }
 
-        // Gear menu: quality/speed/PiP plus the long tail of SmartTube player actions
-        // (see openPlayerMenu). The top-right row stays a YouTube-style trio: cast, CC, gear.
+        // Gear menu: quality/cast/PiP plus the long tail of SmartTube player actions
+        // (see openPlayerMenu). The top-right row stays a YouTube-style trio: speed, CC, gear.
         if (mMoreButton != null) {
             mMoreButton.setOnClickListener(v -> openPlayerMenu());
         }
 
-        // Cast picker (Route B). The button stays visible even while the sender implementation is
-        // pending in the submodule - the picker degrades to browse-only with a toast on connect.
-        if (mCastButton != null) {
-            mCastButton.setOnClickListener(v -> openCastPicker());
+        // MEETUBE(fork): speed selector replaced cast in the top-right trio; cast moved
+        // to the gear menu below.
+        if (mSpeedButton != null) {
+            mSpeedButton.setOnClickListener(v -> showSpeedSheet());
         }
         setupCastOverlay();
         // CC tap toggles captions like the official app (last-used track <-> off; first use falls
@@ -2127,7 +2131,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private void sizePlayerControls(boolean compact) {
         int icon = compact ? dp(40) : getResources().getDimensionPixelSize(R.dimen.mobile_player_icon_button);
         int pad = compact ? dp(10) : dp(12);
-        for (View button : new View[] {mBackButton, mAudioButton, mMeeTuneButton, mCastButton, mSubtitlesButton, mMoreButton,
+        for (View button : new View[] {mBackButton, mAudioButton, mMeeTuneButton, mSpeedButton, mSubtitlesButton, mMoreButton,
                 mPrevButton, mNextButton, mFullscreenButton}) {
             if (button != null) {
                 ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) button.getLayoutParams();
@@ -4731,8 +4735,8 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override public void minimize() {
                 getOnBackPressedDispatcher().onBackPressed();
             }
-            @Override public void cast() {
-                openCastPicker();
+            @Override public void speed() {
+                showSpeedSheet();
             }
             @Override public boolean hasComments() {
                 return mCommentsKey != null;
@@ -4801,12 +4805,10 @@ public class MobilePlaybackActivity extends MobileActivity
                 mCommentsKey != null && com.newtube.mobile.ui.meetune.MeeTune.playerComments(this)
                         ? new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_watch_comment,
                         R.string.mobile_comments_title, this::openMeeTuneComments) : null,
-                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_meetune_games,
-                        R.string.meetune_games, () -> mMeeTune.openGames(this)),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_sleep_timer,
                         R.string.mobile_player_sleep_timer, this::showSleepTimerSheet),
-                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_speed,
-                        R.string.mobile_player_speed, this::showSpeedSheet),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_mobile_cast,
+                        R.string.meetune_cast, this::openCastPicker),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_volume_up,
                         R.string.meetune_volume, this::playerVolumeLabel, this::showVolumeSheet),
                 com.newtube.mobile.ui.meetune.MeeTuneSongMenu.karaoke(this),
@@ -6401,7 +6403,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     // ---------------------------------------------------------------------------------
-    // Gear menu: every player option beyond the overlay's YouTube-style trio (cast/CC/gear)
+    // Gear menu: every player option beyond the overlay's YouTube-style trio (speed/CC/gear)
     // + transport + fullscreen.
     //
     // The everyday actions (Quality / Speed / PiP) head the sheet; the long tail follows. Each
@@ -6447,9 +6449,9 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         // MEETUBE(ask): Ask about this video, here for Shorts too (their ⋮ opens this sheet).
         addMenuRow(content, sheet, R.drawable.ic_watch_ask, R.string.mobile_ask_title, null, true, this::showAskSheet);
-        // Speed: the native preset sheet; the exhaustive TV dialog nests behind its "More speeds".
-        addMenuRow(content, sheet, R.drawable.ic_player_speed, R.string.mobile_player_speed,
-                currentSpeedLabel(), true, this::showSpeedSheet);
+        // MEETUBE(fork): Cast moved out of the top-right trio into the gear menu; Speed lives there in its place.
+        addMenuRow(content, sheet, R.drawable.ic_mobile_cast, R.string.mobile_cast_button,
+                null, true, this::openCastPicker);
         // MEETUBE(issue #236): Settings > Player's equalizer, here so a preset fits the video playing.
         addMenuRow(content, sheet, R.drawable.ic_player_equalizer, R.string.mobile_settings_equalizer,
                 com.newtube.mobile.ui.settings.EqualizerSheet.summary(this).toString(), true,

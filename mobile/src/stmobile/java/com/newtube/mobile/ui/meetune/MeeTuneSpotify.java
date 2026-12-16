@@ -63,9 +63,13 @@ public final class MeeTuneSpotify {
     private static final String LIBRARY = "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455";
     private static final String PLAYLIST = "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf";
     private static final String LIKED = "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240";
-    private static final String[] OPERATIONS = {"searchDesktop", "canvas", "libraryV3", "fetchPlaylist", "fetchLibraryTracks"};
+    // MEETUBE(fork): Recently Played via the Web Player's `recents` GraphQL query.
+    private static final String RECENTS = "94be830be40f0f3759ef83a4ea6e4dd1bef1f6108f7502c11ee1fa7fb1bb1658";
+    private static final String[] OPERATIONS = {"searchDesktop", "canvas", "libraryV3", "fetchPlaylist", "fetchLibraryTracks", "recents"};
     /** Liked Songs, listed with the playlists. */
     static final String LIKED_ID = "liked";
+    static final String RECENT_ID = "recent";
+    static final String TOP_ID = "top";
     private static final String[] HOSTS = {"https://open.spotify.com", "https://accounts.spotify.com",
             "https://www.spotify.com", "https://spotify.com", "https://api-partner.spotify.com"};
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build();
@@ -289,6 +293,9 @@ public final class MeeTuneSpotify {
                 new JSONObject().put("offset", 0).put("limit", 1));
         JSONObject tracks = obj(liked, "me", "library", "tracks");
         if (tracks != null && tracks.optInt("totalCount") > 0) out.add(new Playlist(LIKED_ID, "Liked Songs", tracks.optInt("totalCount")));
+        // MEETUBE(fork): Recently Played + Top Tracks entries for the import picker.
+        out.add(new Playlist(RECENT_ID, "Recently Played (History)", 50));
+        out.add(new Playlist(TOP_ID, "Top Tracks (Recommendations)", 50));
         for (int offset = 0; offset < 2000; offset += 50) {
             JSONObject page = obj(query(token, "libraryV3", code(context, "libraryV3", LIBRARY), new JSONObject()
                     .put("filters", new JSONArray().put("Playlists")).put("order", JSONObject.NULL).put("textFilter", "")
@@ -314,6 +321,13 @@ public final class MeeTuneSpotify {
     /** A playlist's songs, in order (episodes and local files left out). Blocking. */
     static List<Track> tracks(Context context, String playlistId) throws Exception {
         String token = needToken(context);
+        // MEETUBE(fork): Recently Played / Top Tracks are not real playlists.
+        if (RECENT_ID.equals(playlistId)) {
+            return recentTracks(context, token);
+        }
+        if (TOP_ID.equals(playlistId)) {
+            return topTracks(context, token);
+        }
         boolean liked = LIKED_ID.equals(playlistId);
         List<Track> out = new ArrayList<>();
         for (int offset = 0; offset < 10_000; offset += 100) {
@@ -418,11 +432,14 @@ public final class MeeTuneSpotify {
     }
 
     /** The session's token: the kept one while it lasts, else the one Spotify's own page asks for. */
+    // MEETUBE(fork): fine-grained sync only - no monitor held while blocking on the WebView token.
     @Nullable
-    private static synchronized String token(Context context) throws InterruptedException {
+    private static String token(Context context) throws InterruptedException {
         long now = System.currentTimeMillis();
-        if (sToken != null && now < sTokenUntil - 60_000) return sToken;
-        if (now < sNoTokenBefore) return null;
+        synchronized (MeeTuneSpotify.class) {
+            if (sToken != null && now < sTokenUntil - 60_000) return sToken;
+            if (now < sNoTokenBefore) return null;
+        }
         String[] got = new String[2]; // token, expiry
         CountDownLatch answered = new CountDownLatch(1);
         WebView[] web = new WebView[1];
@@ -436,11 +453,15 @@ public final class MeeTuneSpotify {
             }
         });
         if (!ok || got[0] == null) {
-            sNoTokenBefore = now + 10 * 60_000;
+            synchronized (MeeTuneSpotify.class) {
+                sNoTokenBefore = now + 10 * 60_000;
+            }
             return null;
         }
-        sToken = got[0];
-        sTokenUntil = got[1] != null ? Long.parseLong(got[1]) : now + 30 * 60_000;
+        synchronized (MeeTuneSpotify.class) {
+            sToken = got[0];
+            sTokenUntil = got[1] != null ? Long.parseLong(got[1]) : now + 30 * 60_000;
+        }
         return sToken;
     }
 
@@ -513,5 +534,92 @@ public final class MeeTuneSpotify {
     /** A WebView's agent without its "; wv" and "Version/x" (Spotify's sign-in refuses an embedded browser). */
     private static String agent(String webView) {
         return webView.replaceAll(";\\s*wv\\)", ")").replaceAll("\\s*Version/\\d+(\\.\\d+)*", "");
+    }
+
+    // MEETUBE(fork): fetch recently played tracks via Spotify Web Player's GraphQL query `recents`.
+    private static List<Track> recentTracks(Context context, String token) throws Exception {
+        JSONObject data = query(token, "recents", code(context, "recents", RECENTS), new JSONObject()
+                .put("uris", new JSONArray().put("spotify:list:recents:page"))
+                .put("offset", 0)
+                .put("limit", 50));
+        JSONArray lists = data.optJSONArray("lists");
+        List<Track> out = new ArrayList<>();
+        if (lists == null || lists.length() == 0) return out;
+        JSONObject firstList = lists.optJSONObject(0);
+        JSONObject itemsObj = firstList != null ? firstList.optJSONObject("items") : null;
+        JSONArray items = itemsObj != null ? itemsObj.optJSONArray("items") : null;
+        if (items == null) return out;
+
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            JSONObject entity = item != null ? item.optJSONObject("entity") : null;
+            if (entity == null) continue;
+            String uri = entity.optString("_uri", "");
+            if (!uri.isEmpty() && !uri.startsWith("spotify:track:")) continue;
+            JSONObject entityData = entity.optJSONObject("data");
+            if (entityData == null) continue;
+            JSONObject identity = entityData.optJSONObject("identityTrait");
+            String name = identity != null ? identity.optString("name") : "";
+            if (name.isEmpty()) name = entityData.optString("name");
+            if (name.isEmpty()) continue;
+
+            Track t = new Track(name);
+            JSONObject contributors = identity != null ? identity.optJSONObject("contributors") : null;
+            JSONArray arts = contributors != null ? contributors.optJSONArray("items") : null;
+            if (arts == null) {
+                JSONObject artistObj = entityData.optJSONObject("artists");
+                arts = artistObj != null ? artistObj.optJSONArray("items") : null;
+            }
+            if (arts != null) {
+                for (int j = 0; j < arts.length(); j++) {
+                    JSONObject a = arts.optJSONObject(j);
+                    if (a != null) {
+                        String an = a.optString("name");
+                        if (an.isEmpty()) {
+                            JSONObject prof = a.optJSONObject("profile");
+                            if (prof != null) an = prof.optString("name");
+                        }
+                        if (!an.isEmpty()) t.artists.add(an);
+                    }
+                }
+            }
+            JSONObject exp = entityData.optJSONObject("consumptionExperienceTrait");
+            JSONObject dur = exp != null ? exp.optJSONObject("duration") : null;
+            if (dur != null) {
+                long s = dur.optLong("seconds");
+                long ns = dur.optLong("nanoSeconds");
+                t.durationMs = s * 1000 + (ns / 1_000_000);
+            }
+            if (t.durationMs == 0) {
+                JSONObject length = obj(entityData, "duration") != null ? obj(entityData, "duration") : obj(entityData, "trackDuration");
+                t.durationMs = length != null ? length.optLong("totalMilliseconds") : 0;
+            }
+            out.add(t);
+        }
+        return out;
+    }
+
+    // MEETUBE(fork): top tracks - the user's On Repeat / Daily Mix / Discover Weekly style playlist.
+    private static List<Track> topTracks(Context context, String token) throws Exception {
+        List<Playlist> all = playlists(context);
+        Playlist best = null;
+        for (Playlist p : all) {
+            if (RECENT_ID.equals(p.id) || TOP_ID.equals(p.id) || LIKED_ID.equals(p.id)) continue;
+            String lower = p.name.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("on repeat") || lower.contains("repeat rewind")
+                    || lower.contains("daily mix") || lower.contains("discover weekly")
+                    || lower.contains("top tracks") || lower.contains("top songs")
+                    || lower.contains("your top")) {
+                best = p;
+                break;
+            }
+        }
+        if (best != null) {
+            List<Track> mixTracks = tracks(context, best.id);
+            if (!mixTracks.isEmpty()) {
+                return mixTracks.size() > 50 ? new ArrayList<>(mixTracks.subList(0, 50)) : mixTracks;
+            }
+        }
+        return new ArrayList<>();
     }
 }

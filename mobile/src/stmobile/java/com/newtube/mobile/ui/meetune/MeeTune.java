@@ -112,7 +112,7 @@ public final class MeeTune {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** The app, for the next song's pick (it has no context of its own); set by every song played. */
     @Nullable
-    private static Context sApp;
+    private static volatile Context sApp; // MEETUBE(fork): cross-thread visibility for the next-song pick
 
     /**
      * Offline: the queue's next song if the phone holds it, else the radio's next it holds, else
@@ -481,7 +481,7 @@ public final class MeeTune {
         java.util.Set<String> heard = new java.util.HashSet<>();
         for (MusicApi.Item item : played) heard.add(item.videoId);
         java.util.Set<String> artists = new java.util.HashSet<>();
-        for (int i = 0; i < played.size() && i < 20 && rows.size() < 3; i++) {
+        for (int i = 0; i < played.size() && i < 40 && rows.size() < 5; i++) { // MEETUBE(fork): wider, more rows
             MusicApi.Item seed = played.get(i);
             if (seed.title == null || MeeTuneLocal.is(seed.videoId)) continue;
             if (!artists.add(seed.artist != null ? seed.artist.toLowerCase(java.util.Locale.ROOT) : seed.videoId)) continue;
@@ -492,7 +492,7 @@ public final class MeeTune {
                 for (MusicApi.Item item : MusicApi.radio(context, seed.videoId, "RDAMVM" + seed.videoId)) {
                     if (!heard.contains(item.videoId) && shelf.items.size() < 12) shelf.items.add(item);
                 }
-                return shelf.items.size() >= 4 ? shelf : null;
+                return shelf.items.size() >= 3 ? shelf : null; // MEETUBE(fork): was >= 4
             }));
         }
         return rows;
