@@ -17,6 +17,10 @@ Do NOT copy upstream commits into the fork as new commits. Re-committed upstream
 work gives every merge a fake 200+ commit divergence (git cannot match the
 duplicates) and hides the real fork delta.
 
+Never reset, rebase, or force-push `main` onto an upstream tree to "sync" it.
+That is how the v3.7.8 rebase silently dropped fork features that predated the
+fork's own tags (restored in `b057d599`). Sync by merging only.
+
 ## What the fork actually changes
 
 As of the v3.7.8 merge, `main` differs from upstream v3.7.5 in only ~18 files.
@@ -32,6 +36,10 @@ Keep it that way:
 2. Resolve conflicts by keeping upstream's structure and re-applying the fork's
    small change on top - not by taking "ours" wholesale (that drops new upstream
    APIs the rest of the tree now calls).
+   After resolving, review the fork delta before pushing:
+   `git diff upstream/main...HEAD --stat` should stay small (~20 files plus
+   submodules). If it shrank unexpectedly, a feature was lost - run
+   `tools/check_fork_features.sh` and restore it.
 3. `versionCode` must never go down (it must install over the previous build);
    `versionCode` of the last release stays or goes up. The version name is free.
 4. Submodules come last and one at a time:
@@ -43,6 +51,16 @@ Keep it that way:
 5. Push the branch, trigger the build:
    `gh workflow run build.yml --ref <branch> -R pranay-shah-live/meetube-fork`
 6. Only fast-forward `main` to the merge branch after a green build.
+
+## Fork features are guarded by CI
+
+`tools/check_fork_features.sh` asserts the fork features listed under
+"Current state" still exist (Speed/Cast swaps, Comments button, shuffle
+toast, Spotify import, own-repo updates, no Games, ...). `build.yml` runs it
+on every build and fails otherwise - a merge that drops a feature cannot go
+green. Before pushing a merge branch, run it locally too. If a feature is
+intentionally removed, delete its check and its "Current state" bullet in the
+same commit; never just delete the check to make CI pass.
 
 ## Never commit unresolved conflict markers
 
