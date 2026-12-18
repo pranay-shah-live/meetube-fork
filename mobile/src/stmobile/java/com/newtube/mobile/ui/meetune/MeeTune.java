@@ -1341,6 +1341,11 @@ public final class MeeTune {
                 || (sPlaylistId != null && sPlaylistId.equals(video.playlistId));
     }
 
+    /** True when {@code video} is a podcast episode (YouTube Music podcast playlists use MPSP...). */
+    public static boolean isPodcast(@Nullable Video video) {
+        return video != null && video.playlistId != null && video.playlistId.startsWith("MPSP");
+    }
+
     /** The player's cover: MeeTune's square art when it has it, else the video's own still. */
     public static String art(Video video) {
         String art = ART.get(video.videoId);

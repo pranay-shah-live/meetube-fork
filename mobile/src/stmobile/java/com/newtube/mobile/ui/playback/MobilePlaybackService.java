@@ -490,11 +490,10 @@ public class MobilePlaybackService extends Service {
                                 mIsForeground = false;
                             }
                         } else if (mIsForeground) {
-                            // Paused: keep the notification but drop foreground state (dismissible), after a
-                            // grace. MEETUBE(issue #285): a song change stops the player for a moment, and a
-                            // service promoted again from the background has no while-in-use grant, so
-                            // Android 17 silenced the next song until the app was opened.
-                            mDemoteHandler.postDelayed(mDemote, DEMOTE_GRACE_MS);
+                            // Keep foreground status while paused so Android 12+/17 does not revoke
+                            // the FGS grant or freeze the process in the background, which would
+                            // prevent resuming from the notification or widget. User swipe-dismissal
+                            // and task removal still stopForeground + stopSelf.
                         }
                     }
 

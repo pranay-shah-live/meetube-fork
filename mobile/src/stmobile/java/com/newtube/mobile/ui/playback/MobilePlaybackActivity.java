@@ -12550,7 +12550,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void applySpeed(float speed, boolean confirm) {
-        if (meeTuneSong()) { // MEETUBE(issue #265): songs' own speed; the videos' stays as it was
+        if (meeTuneSong() && !com.newtube.mobile.ui.meetune.MeeTune.isPodcast(getVideo())) { // MEETUBE(issue #265): songs' own speed; videos/podcasts stay separate
             com.newtube.mobile.ui.meetune.MeeTune.setSpeed(this, speed);
             setSpeed(speed);
             if (confirm) {
@@ -15093,7 +15093,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void setSpeed(float speed) {
-        if (meeTuneSong()) { // MEETUBE(issue #265): a song keeps its own speed, and the video speed stays saved
+        if (meeTuneSong() && !com.newtube.mobile.ui.meetune.MeeTune.isPodcast(getVideo())) { // MEETUBE(issue #265): a song keeps its own speed; videos/podcasts use PlayerData speed
             mExoPlayerController.setSpeed(com.newtube.mobile.ui.meetune.MeeTune.speed(this), false);
             if (com.newtube.mobile.ui.meetune.MeeTuneSlowed.isOn(this)) setPitch(1f); // MEETUNE: Slowed's pitch follows the new speed
             return;

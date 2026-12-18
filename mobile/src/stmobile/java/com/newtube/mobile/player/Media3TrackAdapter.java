@@ -843,8 +843,12 @@ public class Media3TrackAdapter {
 
     /** The untranslated variant: Role=main in our generated MPDs, "(original)" in the label. */
     private static boolean isOriginalAudio(androidx.media3.common.Format format) {
+        String lang = Media3FormatConverter.pickLanguage(format);
+        if (containsIgnoreCase(lang, "dubbed")) {
+            return false;
+        }
         return (format.roleFlags & C.ROLE_FLAG_MAIN) != 0
-                || containsIgnoreCase(Media3FormatConverter.pickLanguage(format), ORIGINAL_AUDIO_MARK);
+                || containsIgnoreCase(lang, ORIGINAL_AUDIO_MARK);
     }
 
     private static boolean matchesLoosely(int rendererIndex, FormatItem item, androidx.media3.common.Format format) {
