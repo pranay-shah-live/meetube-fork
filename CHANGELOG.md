@@ -10,6 +10,7 @@ Every MeeTube release, newest first.<br>
 
 | Version | Released | Highlights |
 | :-- | :-- | :-- |
+| [**3.9.0** Fork](#390-fork) | 2026-12-27 | Upstream v3.9.0 merge |
 | [**3.9.0** Merry Christmax](#390-merry-christmax) | 2026-12-25 | Better together |
 | [**3.8.5** Bacardi](#385-bacardi) | 2026-12-24 | Off the record |
 | [**3.8.4** SweetFix](#384-sweetfix) | 2026-12-22 | Sweet and steady |
@@ -65,6 +66,17 @@ Every MeeTube release, newest first.<br>
 | [**1.5.0**](#150) | 2026-10-07 | Shorts |
 | [**1.0.0**](#100) | 2026-10-07 | Floating Glass |
 
+
+## 3.9.0 Fork
+
+> **Upstream v3.9.0 merge**<br>
+> 📅 2026-12-27
+
+### ✨ Highlights
+
+- **Merged upstream v3.9.0 Merry Christmax** (including v3.8.0–v3.9.0: Party & chat, first-run setup, Incognito, MeeTune lock screen, Hum to search, Opus/MP3 downloads, Lite mode, video renderer picker, and fixes).
+- **Kept fork features:** No Games, Speed/Cast button placement (Speed in top trio / below volume, Cast in gear & song menu), MeeTune launch default, audio quality pill picker, You-panel Comments, shuffle toast, Spotify Recently Played + Top Tracks, and own-repo updates.
+- **Volume bar:** Switched to upstream's `AudioManager` stream volume sync.
 
 ## 3.9.0 Merry Christmax
 
