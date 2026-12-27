@@ -539,24 +539,22 @@ public final class MeeTunePlayerSkin {
         });
         if (mAudio != null) {
             // Fine-grained under the finger; the phone's volume only moves when a whole step is crossed.
-            mVolume.setMax(38); // (p + 2) * 5 percent: 10..200
+            mVolume.setMax(mAudio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * VOLUME_FINE);
             mVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                    float volume = (progress + 2) * 0.05f;
-                    if (fromUser) AudioEffects.applyPlayerVolume(volume);
+                    int step = Math.round((float) progress / VOLUME_FINE);
+                    if (fromUser && step != mAudio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+                        mAudio.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0);
+                    }
                     // A light tick at each of the phone's volume steps: the drag slides over detents.
-                    int felt = Math.round(volume * 20) - 2;
-                    if (fromUser && felt != mFeltVolume) Haptics.tick(bar);
-                    mFeltVolume = felt;
+                    if (fromUser && step != mFeltVolume) Haptics.tick(bar);
+                    mFeltVolume = step;
                 }
 
                 @Override public void onStartTrackingTouch(SeekBar bar) { }
 
-                @Override public void onStopTrackingTouch(SeekBar bar) {
-                    float volume = (bar.getProgress() + 2) * 0.05f;
-                    MeeTune.setVolume(mRoot.getContext(), volume);
-                }
+                @Override public void onStopTrackingTouch(SeekBar bar) { }
             });
         }
         initCanvas();
@@ -4500,10 +4498,9 @@ public final class MeeTunePlayerSkin {
             showPlayMode(modeButton, playMode); // changed from the notification or the lock screen
         }
         followLyrics(position);
-        if (!mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
-            float vol = MeeTune.volume(mRoot.getContext());
-            int progress = Math.round(vol * 20) - 2;
-            if (mVolume.getProgress() != progress) mVolume.setProgress(progress);
+        if (mAudio != null && !mVolume.isPressed()) { // the keys moved it, or the drag ended between steps
+            int step = mAudio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            if (Math.round((float) mVolume.getProgress() / VOLUME_FINE) != step) mVolume.setProgress(step * VOLUME_FINE);
         }
         if ((mFormat.length() == 0 || mFormatPending) && !mFormatLeaving) {
             Format format = mControls.audioFormat();

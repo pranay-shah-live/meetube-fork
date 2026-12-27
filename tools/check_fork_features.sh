@@ -88,9 +88,10 @@ need_any 'Audio quality picker' \
 need_any 'Lyric follow/jump to current line' \
     'scrollToLyric^'"$SKIN" \
     'followLyrics^'"$SKIN"
-need_any 'Player-volume sync to MeeTune bar' \
+need_any 'MeeTune volume bar sync' \
     'applyPlayerVolume^'"$SKIN" \
-    'setMax(38)^'"$SKIN"
+    'setMax(38)^'"$SKIN" \
+    'getStreamVolume(AudioManager.STREAM_MUSIC)^'"$SKIN"
 need_any 'Music/podcast speed presets' \
     'MUSIC_SPEED_PRESETS^'"$ACT" \
     'PODCAST_SPEED_PRESETS^'"$ACT"
