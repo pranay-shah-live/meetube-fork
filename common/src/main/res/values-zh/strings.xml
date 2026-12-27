@@ -261,6 +261,8 @@
     <string name="app_backup_restore">备份/恢复</string>
     <string name="app_backup">备份应用数据</string>
     <string name="app_restore">恢复应用数据</string>
+    <string name="backup_import_confirm">导入此备份？</string>
+    <string name="backup_restore_failed">无法恢复备份</string>
     <string name="skip_each_segment_once">不再跳过任何片段</string>
     <string name="disable_ok_long_press">禁用确认键长按</string>
     <string name="disable_ok_long_press_desc">适用于确认键无法正常工作的故障控制器</string>
@@ -566,7 +568,6 @@
     <string name="old_channel_look">旧版频道</string>
     <string name="hide_shorts_everywhere">隐藏所有分区的短视频</string>
     <string name="update_found">更新</string>
-    <string name="volume_boost_warning">任何超出限制的设置都可能损坏扬声器</string>
     <string name="play_video_incognito">隐私模式播放</string>
     <string name="header_kids_home">儿童</string>
     <string name="player_section_playlist">将当前分区内容作为播放列表</string>

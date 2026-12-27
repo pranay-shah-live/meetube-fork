@@ -39,13 +39,15 @@ import com.newtube.mobile.ui.common.GlassChipTrack;
 import com.newtube.mobile.ui.common.GlassSlider;
 import com.newtube.mobile.ui.common.Haptics;
 import com.newtube.mobile.ui.settings.Tiles;
-import com.newtube.mobile.ui.update.MobileUpdateActivity;
 import com.newtube.mobile.ui.common.MobileSnackbar;
 import com.newtube.mobile.ui.common.Motion;
 import com.newtube.mobile.ui.common.NavLens;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * MEETUNE: MeeTune's settings and its Equalizer ({@link MeeTuneEq}), as pages of MeeTune's own screen,
@@ -66,6 +68,11 @@ final class MeeTuneSettings {
     static final int CAR = 11;
     static final int ADD_ONS = 12;
     static final int WIDGETS = 13;
+    // Customization's own pages, by topic like MeeTube's.
+    static final int CUSTOMIZE_PLAYER = 14;
+    static final int CUSTOMIZE_BRAND = 15;
+    static final int CUSTOMIZE_HOME = 16;
+    static final int CUSTOMIZE_EFFECTS = 17;
 
     interface Host {
         /** Pushes the page {@code which}. */
@@ -91,7 +98,23 @@ final class MeeTuneSettings {
     static View page(Activity activity, int which, Host host) {
         MeeTuneSettings page = new MeeTuneSettings(activity, which, host);
         page.build();
+        if (which == DOWNLOADS) page.watchOfflineStatus();
         return page.mRoot;
+    }
+
+    /** Smart Offline's sync runs in the background: show its result once it lands. */
+    private void watchOfflineStatus() {
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> {
+            if ("offline_status".equals(key)) mRoot.post(this::rebuild);
+        };
+        mRoot.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                MeeTune.prefs(mActivity).registerOnSharedPreferenceChangeListener(listener);
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                MeeTune.prefs(mActivity).unregisterOnSharedPreferenceChangeListener(listener);
+            }
+        });
     }
 
     static String title(Context context, int which) {
@@ -107,6 +130,10 @@ final class MeeTuneSettings {
             case CAR: return context.getString(R.string.meetune_set_car);
             case ADD_ONS: return context.getString(R.string.meetune_set_addons);
             case WIDGETS: return context.getString(R.string.meetune_set_widgets);
+            case CUSTOMIZE_PLAYER: return context.getString(R.string.meetune_cust_player);
+            case CUSTOMIZE_BRAND: return context.getString(R.string.meetune_cust_brand);
+            case CUSTOMIZE_HOME: return context.getString(R.string.meetune_cust_home);
+            case CUSTOMIZE_EFFECTS: return context.getString(R.string.meetune_cust_effects);
             default: return context.getString(R.string.meetune_settings);
         }
     }
@@ -129,6 +156,10 @@ final class MeeTuneSettings {
             case CAR: car(); break;
             case ADD_ONS: addOns(); break;
             case WIDGETS: widgets(); break;
+            case CUSTOMIZE_PLAYER: customizePlayer(); break;
+            case CUSTOMIZE_BRAND: customizeBrand(); break;
+            case CUSTOMIZE_HOME: customizeHome(); break;
+            case CUSTOMIZE_EFFECTS: customizeEffects(); break;
             default: settings(); break;
         }
     }
@@ -145,7 +176,6 @@ final class MeeTuneSettings {
         if (mActivity instanceof MeeTuneActivity) section(card, R.drawable.ic_settings_backup, LIBRARY);
         section(card, R.drawable.ic_nav_downloads_outline, DOWNLOADS);
         section(card, R.drawable.ic_settings_customize, WIDGETS);
-        card.addView(divider());
 
         header(R.string.meetune_set_group_music);
         card = card();
@@ -155,11 +185,10 @@ final class MeeTuneSettings {
 
         header(R.string.mobile_settings_group_other);
         card = card();
+        row(card, R.drawable.ic_about_groups, getString(R.string.party_title), null, null, true,
+                v -> com.newtube.mobile.ui.party.PartySheet.show(mActivity));
         section(card, R.drawable.ic_mobile_car, CAR);
         section(card, R.drawable.ic_meetune_addon, ADD_ONS);
-        card.addView(divider());
-        row(card, R.drawable.ic_mobile_update, getString(R.string.meetune_check_for_updates), null, null, true,
-                v -> MobileUpdateActivity.startCheck(mActivity));
 
         // The way back to MeeTube, as MeeTube's settings end with "MeeTune →".
         mRoot.addView(MeeTune.switchLink(mActivity, getString(R.string.meetune_link_meetube),
@@ -300,6 +329,36 @@ final class MeeTuneSettings {
         tip(playback, R.drawable.ic_player_volume_up, getString(R.string.meetune_smooth_switch),
                 getString(R.string.meetune_smooth_switch_summary), MeeTune.smoothSwitch(mActivity), false,
                 v -> MeeTune.setSmoothSwitch(mActivity, !MeeTune.smoothSwitch(mActivity)));
+        if (!com.newtube.mobile.ui.common.LastSession.isEnabled(mActivity)) {
+            playback.addView(divider());
+            tip(playback, R.drawable.ic_player_replay, getString(R.string.meetune_start_over),
+                    getString(R.string.meetune_start_over_summary), MeeTune.startOver(mActivity), false,
+                    v -> MeeTune.setStartOver(mActivity, !MeeTune.startOver(mActivity))); // issue #497
+        }
+        playback.addView(divider());
+        tip(playback, R.drawable.ic_meetune_lyrics, getString(R.string.meetune_word_lyrics),
+                getString(R.string.meetune_word_lyrics_summary), MeeTune.wordLyrics(mActivity), false,
+                v -> MeeTune.setWordLyrics(mActivity, !MeeTune.wordLyrics(mActivity)));
+        if (android.os.Build.VERSION.SDK_INT >= 29) { // MEETUBE(issue #587): Android's own converter, from 10 on
+            playback.addView(divider());
+            tip(playback, R.drawable.ic_settings_font, getString(R.string.mobile_settings_romanized_lyrics),
+                    getString(R.string.mobile_settings_romanized_lyrics_summary), MeeTune.romanizedLyrics(mActivity), false,
+                    v -> MeeTune.setRomanizedLyrics(mActivity, !MeeTune.romanizedLyrics(mActivity)));
+        }
+        // MEETUBE(issue #441): the lyrics' font and how the sung line lights.
+        String[] fonts = mActivity.getResources().getStringArray(R.array.meetune_lyrics_fonts);
+        int font = Math.min(MeeTune.lyricsFont(mActivity), fonts.length - 1);
+        playback.addView(divider());
+        row(playback, R.drawable.ic_settings_font, getString(R.string.meetune_lyrics_font), fonts[font], null, true,
+                v -> choose(getString(R.string.meetune_lyrics_font), fonts, null, font,
+                        picked -> MeeTune.setLyricsFont(mActivity, picked)));
+        String[] motions = mActivity.getResources().getStringArray(R.array.meetune_lyrics_motions);
+        String[] motionNotes = mActivity.getResources().getStringArray(R.array.meetune_lyrics_motion_notes);
+        int motion = Math.min(MeeTune.lyricsMotion(mActivity), motions.length - 1);
+        playback.addView(divider());
+        row(playback, R.drawable.ic_meetune_lyrics, getString(R.string.meetune_lyrics_motion), motions[motion], null, true,
+                v -> choose(getString(R.string.meetune_lyrics_motion), motions, motionNotes, motion,
+                        picked -> MeeTune.setLyricsMotion(mActivity, picked)));
         crossfade();
         karaoke();
     }
@@ -345,6 +404,9 @@ final class MeeTuneSettings {
         card.addView(divider());
         tip(card, R.drawable.ic_meetune_download, getString(R.string.meetune_import),
                 getString(R.string.meetune_import_summary), null, true, v -> screen.importLibrary());
+        card.addView(divider());
+        tip(card, R.drawable.ic_meetune_card_local, getString(R.string.meetune_local_folders),
+                getString(R.string.meetune_local_folders_summary), null, true, v -> MeeTuneLocal.pickFolders(mActivity, null));
         note(R.string.meetune_library_note);
     }
 
@@ -359,7 +421,7 @@ final class MeeTuneSettings {
                     });
             card.addView(divider());
         }
-        // Songs download as sound only: the two AAC qualities YouTube has for a song.
+        // Songs download as sound only: the track streaming plays, or YouTube's smallest.
         int[] values = {com.newtube.mobile.downloads.AutoDownload.AUDIO, com.newtube.mobile.downloads.DownloadPicker.AUDIO_LOW};
         String[] qualityLabels = {getString(R.string.meetune_stream_high), getString(R.string.meetune_stream_low)};
         String[] qualityNotes = {getString(R.string.meetune_download_high_summary), getString(R.string.meetune_download_low_summary)};
@@ -372,6 +434,101 @@ final class MeeTuneSettings {
                 getString(R.string.meetune_download_lyrics_summary), MeeTune.downloadLyrics(mActivity), false,
                 v -> MeeTune.setDownloadLyrics(mActivity, !MeeTune.downloadLyrics(mActivity)));
         note(R.string.meetune_downloads_note);
+        smartOffline();
+    }
+
+    /** MEETUNE(issue #301): Liked Music and picked playlists and albums, kept downloaded. */
+    private void smartOffline() {
+        header(R.string.mobile_settings_smart_offline);
+        LinearLayout card = card();
+        tip(card, R.drawable.ic_nav_downloads_outline, getString(R.string.mobile_settings_smart_offline),
+                getString(R.string.meetune_offline_summary), MeeTuneOffline.enabled(mActivity), false,
+                v -> MeeTuneOffline.setEnabled(mActivity, !MeeTuneOffline.enabled(mActivity)));
+        card.addView(divider());
+        row(card, R.drawable.ic_meetune_history, getString(R.string.meetune_liked), null,
+                MeeTuneOffline.liked(mActivity), false, v -> MeeTuneOffline.setLiked(mActivity, !MeeTuneOffline.liked(mActivity)));
+        card.addView(divider());
+        java.util.Map<String, String> sources = MeeTuneOffline.sources(mActivity);
+        row(card, R.drawable.ic_settings_backup, getString(R.string.meetune_offline_sources),
+                sources.isEmpty() ? getString(R.string.mobile_settings_auto_none) : android.text.TextUtils.join(", ", sources.values()),
+                null, true, v -> pickOfflineSources());
+        card.addView(divider());
+        int[] limits = MeeTuneOffline.LIMITS_GB;
+        String[] limitLabels = new String[limits.length];
+        int limit = 0;
+        for (int i = 0; i < limits.length; i++) {
+            limitLabels[i] = limits[i] == 0 ? getString(R.string.mobile_settings_smart_no_limit) : limits[i] + " GB";
+            if (limits[i] == MeeTuneOffline.limitGb(mActivity)) limit = i;
+        }
+        int current = limit;
+        row(card, R.drawable.ic_settings_quality, getString(R.string.mobile_settings_smart_limit), limitLabels[limit], null, true,
+                v -> choose(getString(R.string.mobile_settings_smart_limit), limitLabels, null, current, picked -> {
+                    MeeTuneOffline.setLimitGb(mActivity, limits[picked]);
+                    rebuild();
+                }));
+        card.addView(divider());
+        tip(card, R.drawable.ic_settings_quality, getString(R.string.mobile_settings_smart_mobile_data),
+                getString(R.string.mobile_settings_smart_mobile_data_summary), MeeTuneOffline.mobileData(mActivity), false,
+                v -> MeeTuneOffline.setMobileData(mActivity, !MeeTuneOffline.mobileData(mActivity)));
+        card.addView(divider());
+        long[] status = MeeTuneOffline.status(mActivity);
+        String kept = status == null ? getString(R.string.meetune_offline_none)
+                : mActivity.getResources().getQuantityString(R.plurals.meetune_offline_kept, (int) status[0], (int) status[0],
+                android.text.format.Formatter.formatShortFileSize(mActivity, status[1]))
+                + (status[2] == 1 ? "\n" + getString(R.string.mobile_settings_smart_limited) : "");
+        row(card, R.drawable.ic_watch_download, getString(R.string.meetune_offline_sync), kept, null, false, v -> {
+            MeeTuneOffline.sync(mActivity);
+            MobileSnackbar.show(mActivity, R.string.meetune_offline_syncing);
+        });
+        note(R.string.meetune_offline_note);
+    }
+
+    /** The account's library playlists and albums, and the phone's playlists, as a list to tick. */
+    private void pickOfflineSources() {
+        android.content.Context app = mActivity.getApplicationContext();
+        new Thread(() -> {
+            java.util.Map<String, String> offered = new java.util.LinkedHashMap<>();
+            java.util.List<MusicApi.Shelf> shelves = new java.util.ArrayList<>();
+            try {
+                if (MusicApi.signedIn(app)) shelves.addAll(MusicApi.browse(app, "FEmusic_library_landing", null));
+            } catch (Exception e) {
+                android.util.Log.w("MeeTune", "offline sources: " + e);
+            }
+            shelves.add(MeeTuneLibrary.shelf(app));
+            for (MusicApi.Shelf shelf : shelves) {
+                for (MusicApi.Item item : shelf.items) {
+                    String id = item.browseId;
+                    if (id != null && item.title != null && !"VLLM".equals(id)
+                            && (id.startsWith("VL") || id.startsWith("MPRE") || MeeTuneLibrary.isPlaylist(id))) {
+                        offered.put(id, item.title);
+                    }
+                }
+            }
+            mActivity.runOnUiThread(() -> {
+                if (mActivity.isFinishing()) return;
+                if (offered.isEmpty()) {
+                    MobileSnackbar.show(mActivity, R.string.mobile_settings_auto_sign_in);
+                    return;
+                }
+                java.util.Map<String, String> picked = new java.util.LinkedHashMap<>(MeeTuneOffline.sources(mActivity));
+                java.util.List<String> ids = new java.util.ArrayList<>(offered.keySet());
+                CharSequence[] titles = offered.values().toArray(new CharSequence[0]);
+                boolean[] checked = new boolean[ids.size()];
+                for (int i = 0; i < ids.size(); i++) checked[i] = picked.containsKey(ids.get(i));
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(mActivity, R.style.MobileAlertDialog_GlassCheck)
+                        .setTitle(R.string.meetune_offline_sources)
+                        .setMultiChoiceItems(titles, checked, (dialog, which, on) -> {
+                            if (on) picked.put(ids.get(which), titles[which].toString());
+                            else picked.remove(ids.get(which));
+                        })
+                        .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                            MeeTuneOffline.setSources(mActivity, picked);
+                            rebuild();
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        }, "MeeTuneOffline").start();
     }
 
     /** Android Auto's own settings; where it's only the system stub (not set up), its Play Store page. */
@@ -484,6 +641,138 @@ final class MeeTuneSettings {
                 null, true, v -> mActivity.startActivity(com.newtube.mobile.ui.settings.MobileSettingsActivity.intent(mActivity,
                         com.newtube.mobile.ui.settings.SettingsPages.DISCORD)));
         note(R.string.meetune_addons_note);
+        sources();
+    }
+
+    // MEETUNE(add-ons): the music sources the listener added by link (MeeTuneAddons), in the order they are asked.
+    private void sources() {
+        header(R.string.meetune_sources);
+        LinearLayout card = card();
+        for (MeeTuneAddons.Addon addon : MeeTuneAddons.list(mActivity)) {
+            row(card, R.drawable.ic_meetune_addon, addon.name, sourceSummary(addon), null, true, v -> sourceMenu(v, addon));
+            card.addView(divider());
+        }
+        row(card, R.drawable.ic_mobile_add, getString(R.string.meetune_source_add),
+                getString(R.string.meetune_source_add_summary), null, true, v -> MeeTuneLibrary.askText(mActivity,
+                        getString(R.string.meetune_source_add), getString(R.string.meetune_source_hint), null, R.string.meetune_source_add_button,
+                        link -> checkSource(link, null)));
+        note(R.string.meetune_sources_note);
+    }
+
+    /** "On", what it gives, and where it is. */
+    private String sourceSummary(MeeTuneAddons.Addon addon) {
+        List<String> gives = new ArrayList<>();
+        if (addon.plays()) gives.add(getString(R.string.meetune_source_songs));
+        if (addon.has("lyrics")) gives.add(getString(R.string.meetune_source_lyrics));
+        if (addon.has("metadata")) gives.add(getString(R.string.meetune_song_info));
+        return getString(addon.on ? R.string.meetune_source_on : R.string.meetune_source_off) + " \u2022 "
+                + android.text.TextUtils.join(", ", gives) + " \u2022 " + addon.host();
+    }
+
+    /** One of the add-on's own settings, as it declares it: a list, a switch, or a box to type in. */
+    private void sourceSetting(LinearLayout content, android.widget.PopupWindow popup, List<MeeTuneAddons.Addon> all,
+                               MeeTuneAddons.Addon addon, org.json.JSONObject setting) {
+        String label = setting.optString("label", setting.optString("key"));
+        String value = MeeTuneAddons.value(addon, setting);
+        int type = MeeTuneAddons.type(setting);
+        Map<String, String> options = MeeTuneAddons.options(setting, "label");
+        boolean on = value.matches("(?i)true|1|on|yes");
+        String shown = type == MeeTuneAddons.TOGGLE ? getString(on ? R.string.meetune_source_on : R.string.meetune_source_off)
+                : options.containsKey(value) ? options.get(value) : value;
+        java.util.function.Consumer<String> pick = picked -> {
+            MeeTuneAddons.pick(addon, setting, picked);
+            saveSources(all);
+        };
+        MeeTuneSongMenu.row(content, R.drawable.ic_mobile_tune, label, shown, () -> {
+            popup.dismiss();
+            if (type == MeeTuneAddons.TOGGLE) {
+                // said back in the words of its own default: 1/0 for an add-on that counts, else true/false
+                boolean digits = setting.optString("default").matches("[01]");
+                pick.accept(digits ? (on ? "0" : "1") : String.valueOf(!on));
+            } else if (type == MeeTuneAddons.SELECT) {
+                List<String> values = new ArrayList<>(options.keySet());
+                Map<String, String> about = MeeTuneAddons.options(setting, "description");
+                boolean described = !new ArrayList<>(about.values()).equals(values); // none given: the values themselves
+                choose(label, options.values().toArray(new String[0]), described ? about.values().toArray(new String[0]) : null,
+                        values.indexOf(value), picked -> pick.accept(values.get(picked)));
+            } else {
+                MeeTuneLibrary.askText(mActivity, label, setting.optString("hint", setting.optString("description")), value,
+                        R.string.meetune_source_save, pick);
+            }
+        });
+    }
+
+    private void sourceMenu(View anchor, MeeTuneAddons.Addon addon) {
+        List<MeeTuneAddons.Addon> all = new ArrayList<>(MeeTuneAddons.list(mActivity));
+        LinearLayout content = new LinearLayout(mActivity);
+        android.widget.PopupWindow popup = MeeTuneSongMenu.glassPopup(mActivity, content, 250, 28);
+        MeeTuneSongMenu.row(content, R.drawable.ic_meetune_addon, getString(addon.on ? R.string.meetune_source_turn_off
+                : R.string.meetune_source_turn_on), null, () -> {
+            popup.dismiss();
+            addon.on = !addon.on;
+            saveSources(all);
+        });
+        Map<String, String> qualities = MeeTuneAddons.qualities(addon);
+        if (qualities.size() > 1) {
+            List<String> values = new ArrayList<>(qualities.keySet());
+            MeeTuneSongMenu.row(content, R.drawable.ic_player_quality, getString(R.string.meetune_source_quality), null, () -> {
+                popup.dismiss();
+                choose(getString(R.string.meetune_source_quality), qualities.values().toArray(new String[0]), null,
+                        Math.max(0, values.indexOf(addon.quality)), picked -> {
+                            addon.quality = values.get(picked);
+                            MeeTuneAddons.save(mActivity, all);
+                        });
+            });
+        }
+        for (org.json.JSONObject setting : MeeTuneAddons.settings(addon)) sourceSetting(content, popup, all, addon, setting);
+        if (all.indexOf(addon) > 0) {
+            MeeTuneSongMenu.row(content, R.drawable.ic_menu_arrow_up, getString(R.string.meetune_source_first), null, () -> {
+                popup.dismiss();
+                all.remove(addon);
+                all.add(0, addon);
+                saveSources(all);
+            });
+        }
+        MeeTuneSongMenu.row(content, R.drawable.ic_menu_refresh, getString(R.string.meetune_source_check), null, () -> {
+            popup.dismiss();
+            checkSource(addon.url, addon);
+        });
+        MeeTuneSongMenu.row(content, R.drawable.ic_meetune_delete, getString(R.string.meetune_source_remove), null, () -> {
+            popup.dismiss();
+            all.remove(addon);
+            saveSources(all);
+        });
+        MeeTuneSongMenu.place(mActivity, popup, anchor, false);
+    }
+
+    private void saveSources(List<MeeTuneAddons.Addon> all) {
+        MeeTuneAddons.save(mActivity, all);
+        rebuild();
+    }
+
+    /** Adds the add-on behind {@code link}, or reads {@code known}'s name and qualities again. */
+    private void checkSource(String link, @Nullable MeeTuneAddons.Addon known) {
+        MobileSnackbar.show(mActivity, R.string.meetune_source_checking);
+        MeeTune.run(mActivity, () -> MeeTuneAddons.identify(link), (found, error) -> {
+            if (found == null) {
+                MobileSnackbar.show(mActivity, error instanceof MeeTuneAddons.Refused
+                        ? ((MeeTuneAddons.Refused) error).message : R.string.meetune_source_unreachable);
+                return;
+            }
+            List<MeeTuneAddons.Addon> all = new ArrayList<>(MeeTuneAddons.list(mActivity));
+            MeeTuneAddons.Addon same = known;
+            for (MeeTuneAddons.Addon addon : all) if (addon.key.equals(found.key)) same = addon;
+            if (same != null) {
+                same.name = found.name;
+                same.settings = found.settings;
+                same.resources = found.resources;
+                same.downloads = found.downloads;
+            } else {
+                all.add(found);
+            }
+            saveSources(all);
+            MobileSnackbar.show(mActivity, same != null ? R.string.meetune_source_works : R.string.meetune_source_added);
+        });
     }
 
     private void karaoke() {
@@ -732,7 +1021,108 @@ final class MeeTuneSettings {
         sheet.show();
     }
 
+    /**
+     * Customization as MeeTube has it: a page per topic (it was one page of 25 rows), each a row
+     * with what it holds under its name.
+     */
     private void customize() {
+        LinearLayout card = card();
+        topic(card, R.drawable.ic_meetune_play, CUSTOMIZE_PLAYER, R.string.meetune_cust_player_summary);
+        topic(card, R.drawable.ic_settings_font, CUSTOMIZE_BRAND, R.string.meetune_cust_brand_summary);
+        topic(card, R.drawable.ic_nav_home_outline, CUSTOMIZE_HOME, R.string.meetune_cust_home_summary);
+        topic(card, R.drawable.ic_settings_customize, CUSTOMIZE_EFFECTS, R.string.meetune_cust_effects_summary);
+        card.addView(divider());
+        row(card, R.drawable.ic_bar_lock, getString(R.string.meetune_lock_title), getString(R.string.meetune_lock_summary),
+                null, true, v -> MeeTuneLockSettings.open(mActivity));
+    }
+
+    private void topic(LinearLayout card, int icon, int which, int summary) {
+        if (card.getChildCount() > 0) card.addView(divider());
+        row(card, icon, title(mActivity, which), getString(summary), null, true, v -> mHost.open(which));
+    }
+
+    /** The player: its style (a picture of each), then what it shows. */
+    private void customizePlayer() {
+        header(R.string.meetune_player_style);
+        playerStyle();
+        header(R.string.meetune_seek_glow);
+        android.graphics.drawable.Drawable[] glows = new android.graphics.drawable.Drawable[MeeTuneSongMenu.SEEK_GLOWS.length];
+        for (int i = 0; i < glows.length; i++) {
+            glows[i] = com.newtube.mobile.ui.playback.MeeTuneSeekTail.picture(mActivity.getResources().getDisplayMetrics().density, i);
+        }
+        tiles(MeeTuneSongMenu.SEEK_GLOWS, glows, 124, 64, MeeTune.seekGlow(mActivity), kind -> MeeTune.setSeekGlow(mActivity, kind));
+        header(R.string.meetune_cust_player_shows);
+        LinearLayout card = card();
+        pictured(Tiles.MT_BEST_PART, row(card, 0, getString(R.string.meetune_best_part_pill), getString(R.string.meetune_best_part_pill_summary),
+                MeeTune.bestPart(mActivity), false, v -> MeeTune.setBestPart(mActivity, !MeeTune.bestPart(mActivity))),
+                () -> MeeTune.bestPart(mActivity));
+        pictured(Tiles.MT_LYRICS_LINE, row(card, 0, getString(R.string.meetune_lyrics_line), getString(R.string.meetune_lyrics_line_summary),
+                MeeTune.lyricsLine(mActivity), false, v -> MeeTune.setLyricsLine(mActivity, !MeeTune.lyricsLine(mActivity))),
+                () -> MeeTune.lyricsLine(mActivity)); // issue #590
+        pictured(Tiles.MT_LYRICS_HINT, row(card, 0, getString(R.string.meetune_lyrics_hint), getString(R.string.meetune_lyrics_hint_summary),
+                MeeTune.lyricsHint(mActivity), false, v -> MeeTune.setLyricsHint(mActivity, !MeeTune.lyricsHint(mActivity))),
+                () -> MeeTune.lyricsHint(mActivity));
+        // MEETUNE(issue #402): the player's volume and audio quality pill, off for good.
+        pictured(Tiles.MT_VOLUME, row(card, 0, getString(R.string.meetune_player_volume), getString(R.string.meetune_player_volume_summary),
+                MeeTune.playerVolume(mActivity), false, v -> MeeTune.setPlayerVolume(mActivity, !MeeTune.playerVolume(mActivity))),
+                () -> MeeTune.playerVolume(mActivity));
+        pictured(Tiles.MT_FORMAT, row(card, 0, getString(R.string.meetune_player_format), getString(R.string.meetune_player_format_summary),
+                MeeTune.playerFormat(mActivity), false, v -> MeeTune.setPlayerFormat(mActivity, !MeeTune.playerFormat(mActivity))),
+                () -> MeeTune.playerFormat(mActivity));
+        pictured(Tiles.MT_COMMENTS, row(card, 0, getString(R.string.meetune_player_comments), getString(R.string.meetune_player_comments_summary),
+                MeeTune.playerComments(mActivity), false,
+                v -> MeeTune.setPlayerComments(mActivity, !MeeTune.playerComments(mActivity))),
+                () -> MeeTune.playerComments(mActivity));
+        seekThumb(card);
+        card = card();
+        pictured(Tiles.MT_SWIPE_DOWN, row(card, 0, getString(R.string.meetune_swipe_anywhere), getString(R.string.meetune_swipe_anywhere_summary),
+                MeeTune.swipeAnywhere(mActivity), false, v -> MeeTune.setSwipeAnywhere(mActivity, !MeeTune.swipeAnywhere(mActivity))),
+                () -> MeeTune.swipeAnywhere(mActivity));
+        // The bottom row's buttons, a switch each; the picture lights the one it is.
+        header(R.string.meetune_cust_player_buttons);
+        card = card();
+        int[] buttonTitles = {R.string.meetune_button_mode, R.string.meetune_button_lyrics, R.string.meetune_button_cast,
+                R.string.meetune_button_queue, R.string.meetune_button_comments};
+        for (int i = 0; i < MeeTune.PLAYER_BUTTONS.length; i++) {
+            String name = MeeTune.PLAYER_BUTTONS[i];
+            pictured(Tiles.MT_BUTTON_MODE + i, row(card, 0, getString(buttonTitles[i]),
+                    i == 4 ? getString(R.string.meetune_player_comments_button_summary) : getString(R.string.meetune_button_summary),
+                    MeeTune.playerButton(mActivity, name), false,
+                    v -> MeeTune.setPlayerButton(mActivity, name, !MeeTune.playerButton(mActivity, name))),
+                    () -> MeeTune.playerButton(mActivity, name));
+        }
+    }
+
+    /** MEETUNE(seek thumb): the song bar's dot, or a picture picked for MeeTune alone (MeeTube's keeps its own). */
+    private void seekThumb(LinearLayout card) {
+        java.util.function.BooleanSupplier on = () -> com.newtube.mobile.ui.playback.SeekThumb.type(mActivity, true)
+                == com.newtube.mobile.ui.playback.SeekThumb.PICTURE;
+        View row = row(card, 0, getString(R.string.mobile_settings_seek_thumb),
+                getString(R.string.mobile_settings_seek_thumb_picture_desc), on.getAsBoolean(), false,
+                v -> com.newtube.mobile.ui.playback.SeekThumb.setType(mActivity, on.getAsBoolean()
+                        ? com.newtube.mobile.ui.playback.SeekThumb.DOT : com.newtube.mobile.ui.playback.SeekThumb.PICTURE, true));
+        pictured(Tiles.SEEK_PICTURE, row, on);
+        // The picker is a screen of its own: back from it, picked or cancelled, the switch says what the bar has.
+        android.view.ViewTreeObserver.OnWindowFocusChangeListener back = focus -> {
+            if (!focus) return;
+            ((CompoundButton) row.findViewById(R.id.settings_row_switch)).setChecked(on.getAsBoolean());
+            ((Runnable) row.getTag(R.id.settings_row_icon)).run();
+        };
+        row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnWindowFocusChangeListener(back);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnWindowFocusChangeListener(back);
+            }
+        });
+    }
+
+    /** MeeTune's name on Home: shown or not, its label, font and opacity; then the app's font. */
+    private void customizeBrand() {
         LinearLayout card = card();
         pictured(Tiles.BRAND_NAME, row(card, 0, getString(R.string.meetune_set_brand_name), getString(R.string.meetune_set_brand_name_summary),
                 MeeTune.brandName(mActivity), false, v -> MeeTune.setBrandName(mActivity, !MeeTune.brandName(mActivity))),
@@ -752,55 +1142,65 @@ final class MeeTuneSettings {
         row(card, R.drawable.ic_settings_font, getString(R.string.mobile_settings_brand_opacity),
                 com.newtube.mobile.ui.common.BrandLabel.opacityName(mActivity, "meetune"), null, true,
                 v -> com.newtube.mobile.ui.common.BrandLabel.askOpacity(mActivity, "meetune", this::rebuild));
-        // MeeTube's own Search glow and Typing glow (Settings > Effects there): the same switches.
+        if (com.newtube.mobile.ui.common.AppFont.isSupported()) {
+            header(R.string.mobile_settings_font);
+            fonts();
+        }
+    }
+
+    /** Home's Speed dial, MeeTune's own home screen icon, and the song bar's heart. */
+    private void customizeHome() {
+        LinearLayout card = card();
+        // MEETUNE(issue #264): Home's "Listen again" as Speed dial; off keeps Home as it was.
+        pictured(Tiles.MT_SPEED_DIAL, row(card, 0, getString(R.string.meetune_speed_dial), getString(R.string.meetune_speed_dial_summary),
+                MeeTune.speedDial(mActivity), false, v -> MeeTune.setSpeedDial(mActivity, !MeeTune.speedDial(mActivity))),
+                () -> MeeTune.speedDial(mActivity));
+        pictured(Tiles.MT_MINI_LIKE, row(card, 0, getString(R.string.meetune_mini_like), getString(R.string.meetune_mini_like_summary),
+                MeeTune.miniLike(mActivity), false, v -> MeeTune.setMiniLike(mActivity, !MeeTune.miniLike(mActivity))),
+                () -> MeeTune.miniLike(mActivity));
+        // What a scroll down folds the bar into: both circles (as before), or the tab's or Search's alone.
+        String[] folds = {getString(R.string.meetune_fold_both), getString(R.string.meetune_fold_tab),
+                getString(R.string.meetune_fold_search)};
+        int fold = MeeTune.foldCircles(mActivity);
+        row(card, 0, getString(R.string.meetune_fold), folds[fold], null, true,
+                v -> choose(getString(R.string.meetune_fold), folds, null, fold,
+                        picked -> MeeTune.setFoldCircles(mActivity, picked)));
+        // MEETUNE(issue #378): MeeTune's own icon on the home screen.
+        tip(card, 0, getString(R.string.meetune_home_shortcut),
+                getString(R.string.meetune_home_shortcut_summary), null, true, v -> MeeTune.pinShortcut(mActivity));
+        // MEETUBE(issue #471): MeeTube's Home effect, the same row and setting as in its Customization.
+        card.addView(Tiles.homeEffectPicker(card));
+        row(card, 0, getString(R.string.mobile_settings_home_effect_home_only),
+                getString(R.string.mobile_settings_home_effect_home_only_summary),
+                com.newtube.mobile.ui.common.HomeEffect.homeOnly(mActivity), false,
+                v -> com.newtube.mobile.ui.common.HomeEffect.setHomeOnly(mActivity,
+                        !com.newtube.mobile.ui.common.HomeEffect.homeOnly(mActivity)));
+    }
+
+    /** The glows (MeeTube's same switches for search and typing) and High performance mode. */
+    private void customizeEffects() {
+        LinearLayout card = card();
+        // MEETUBE(issue #471): it rests while a Home effect runs (CoverGlow), and says so.
+        pictured(Tiles.MT_COVER_GLOW, row(card, 0, getString(R.string.meetune_cover_glow),
+                getString(com.newtube.mobile.ui.common.HomeEffect.running(mActivity)
+                        ? R.string.mobile_settings_home_effect_glow_rest : R.string.meetune_cover_glow_summary),
+                MeeTune.coverGlow(mActivity), false, v -> MeeTune.setCoverGlow(mActivity, !MeeTune.coverGlow(mActivity))),
+                () -> MeeTune.coverGlow(mActivity));
         pictured(Tiles.SEARCH_GLOW, row(card, 0, getString(R.string.mobile_settings_search_glow), getString(R.string.mobile_settings_search_glow_summary),
                 com.newtube.mobile.ui.search.SiriGlow.enabled(mActivity), false,
                 v -> com.newtube.mobile.ui.search.SiriGlow.setEnabled(mActivity,
                         !com.newtube.mobile.ui.search.SiriGlow.enabled(mActivity))),
                 () -> com.newtube.mobile.ui.search.SiriGlow.enabled(mActivity));
+        pictured(Tiles.SEARCH_GLOW, row(card, 0, getString(R.string.mobile_settings_search_glow_keep), getString(R.string.mobile_settings_search_glow_keep_summary),
+                com.newtube.mobile.ui.search.SiriGlow.keeps(mActivity), false,
+                v -> com.newtube.mobile.ui.search.SiriGlow.setKeeps(mActivity,
+                        !com.newtube.mobile.ui.search.SiriGlow.keeps(mActivity))),
+                () -> com.newtube.mobile.ui.search.SiriGlow.keeps(mActivity));
         pictured(Tiles.TYPING_GLOW, row(card, 0, getString(R.string.mobile_settings_typing_glow), getString(R.string.mobile_settings_typing_glow_summary),
                 com.newtube.mobile.ui.search.GlowEditText.enabled(mActivity), false,
                 v -> com.newtube.mobile.ui.search.GlowEditText.setEnabled(mActivity,
                         !com.newtube.mobile.ui.search.GlowEditText.enabled(mActivity))),
                 () -> com.newtube.mobile.ui.search.GlowEditText.enabled(mActivity));
-        // MEETUNE(issue #264): Home's "Listen again" as Speed dial; off keeps Home as it was.
-        pictured(Tiles.MT_SPEED_DIAL, row(card, 0, getString(R.string.meetune_speed_dial), getString(R.string.meetune_speed_dial_summary),
-                MeeTune.speedDial(mActivity), false, v -> MeeTune.setSpeedDial(mActivity, !MeeTune.speedDial(mActivity))),
-                () -> MeeTune.speedDial(mActivity));
-        // MEETUNE(issue #378): MeeTune's own icon on the home screen.
-        tip(card, 0, getString(R.string.meetune_home_shortcut),
-                getString(R.string.meetune_home_shortcut_summary), null, true, v -> MeeTune.pinShortcut(mActivity));
-        pictured(Tiles.MT_COVER_GLOW, row(card, 0, getString(R.string.meetune_cover_glow), getString(R.string.meetune_cover_glow_summary),
-                MeeTune.coverGlow(mActivity), false, v -> MeeTune.setCoverGlow(mActivity, !MeeTune.coverGlow(mActivity))),
-                () -> MeeTune.coverGlow(mActivity));
-        pictured(Tiles.MT_COMMENTS, row(card, 0, getString(R.string.meetune_player_comments), getString(R.string.meetune_player_comments_summary),
-                MeeTune.playerComments(mActivity), false,
-                v -> MeeTune.setPlayerComments(mActivity, !MeeTune.playerComments(mActivity))),
-                () -> MeeTune.playerComments(mActivity));
-        // The bottom row's buttons, a switch each; the picture lights the one it is.
-        int[] buttonTitles = {R.string.meetune_button_mode, R.string.meetune_button_lyrics, R.string.meetune_button_cast,
-                R.string.meetune_button_queue, R.string.meetune_button_comments};
-        for (int i = 0; i < MeeTune.PLAYER_BUTTONS.length; i++) {
-            String name = MeeTune.PLAYER_BUTTONS[i];
-            pictured(Tiles.MT_BUTTON_MODE + i, row(card, 0, getString(buttonTitles[i]),
-                    i == 4 ? getString(R.string.meetune_player_comments_button_summary) : getString(R.string.meetune_button_summary),
-                    MeeTune.playerButton(mActivity, name), false,
-                    v -> MeeTune.setPlayerButton(mActivity, name, !MeeTune.playerButton(mActivity, name))),
-                    () -> MeeTune.playerButton(mActivity, name));
-        }
-        pictured(Tiles.MT_BEST_PART, row(card, 0, getString(R.string.meetune_best_part_pill), getString(R.string.meetune_best_part_pill_summary),
-                MeeTune.bestPart(mActivity), false, v -> MeeTune.setBestPart(mActivity, !MeeTune.bestPart(mActivity))),
-                () -> MeeTune.bestPart(mActivity));
-        // MEETUNE(issue #402): the player's volume and audio quality pill, off for good.
-        pictured(Tiles.MT_VOLUME, row(card, 0, getString(R.string.meetune_player_volume), getString(R.string.meetune_player_volume_summary),
-                MeeTune.playerVolume(mActivity), false, v -> MeeTune.setPlayerVolume(mActivity, !MeeTune.playerVolume(mActivity))),
-                () -> MeeTune.playerVolume(mActivity));
-        pictured(Tiles.MT_FORMAT, row(card, 0, getString(R.string.meetune_player_format), getString(R.string.meetune_player_format_summary),
-                MeeTune.playerFormat(mActivity), false, v -> MeeTune.setPlayerFormat(mActivity, !MeeTune.playerFormat(mActivity))),
-                () -> MeeTune.playerFormat(mActivity));
-        pictured(Tiles.MT_MINI_LIKE, row(card, 0, getString(R.string.meetune_mini_like), getString(R.string.meetune_mini_like_summary),
-                MeeTune.miniLike(mActivity), false, v -> MeeTune.setMiniLike(mActivity, !MeeTune.miniLike(mActivity))),
-                () -> MeeTune.miniLike(mActivity));
         // MeeTube's High performance mode (one setting for both): the display's top refresh rate.
         pictured(Tiles.MT_HIGH_REFRESH, row(card, 0, getString(R.string.mobile_settings_high_refresh),
                 mActivity.getString(R.string.mobile_settings_high_refresh_summary,
@@ -810,25 +1210,123 @@ final class MeeTuneSettings {
                             !com.newtube.mobile.ui.common.HighRefresh.isEnabled(mActivity));
                     com.newtube.mobile.ui.common.HighRefresh.apply(mActivity);
                 }), () -> com.newtube.mobile.ui.common.HighRefresh.isEnabled(mActivity));
-        if (com.newtube.mobile.ui.common.AppFont.isSupported()) {
-            header(R.string.mobile_settings_font);
-            fonts();
-        }
     }
+
+    /**
+     * MEETUNE(player style): a picture of each style, as MeeTube's Customization tiles: a tap picks it
+     * with a bounce and the check moves. The open player takes it when it comes back (the activity
+     * builds its page again). Under them the Cover styles, the picked player style's own.
+     */
+    private void playerStyle() {
+        android.graphics.drawable.Drawable[] looks = new android.graphics.drawable.Drawable[MeeTuneSongMenu.STYLES.length];
+        for (int i = 0; i < looks.length; i++) looks[i] = new StylePicture(mActivity, i);
+        android.graphics.drawable.Drawable[] covers = new android.graphics.drawable.Drawable[MeeTuneSongMenu.COVERS.length];
+        for (int i = 0; i < covers.length; i++) covers[i] = new CoverPicture(mActivity, i);
+        java.util.function.IntConsumer[] cover = new java.util.function.IntConsumer[1];
+        tiles(MeeTuneSongMenu.STYLES, looks, STYLE_TILE, 236, MeeTune.playerStyle(mActivity), style -> {
+            MeeTune.setPlayerStyle(mActivity, style);
+            cover[0].accept(MeeTune.coverStyle(mActivity));
+        });
+        header(R.string.meetune_cover_style);
+        cover[0] = tiles(MeeTuneSongMenu.COVERS, covers, COVER_TILE, 116, MeeTune.coverStyle(mActivity),
+                art -> MeeTune.setCoverStyle(mActivity, art));
+    }
+
+    /** A sideways row of pictures, one checked; what it returns moves the check without picking. */
+    private java.util.function.IntConsumer tiles(int[] labels, android.graphics.drawable.Drawable[] pictures, int width, int height,
+            int picked, java.util.function.IntConsumer pick) {
+        LinearLayout strip = new LinearLayout(mActivity);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setPadding(dp(16), dp(4), dp(16), dp(8));
+        strip.setClipChildren(false);
+        strip.setClipToPadding(false);
+        View[] checks = new View[labels.length];
+        int[] now = {picked};
+        for (int i = 0; i < labels.length; i++) {
+            int index = i;
+            LinearLayout tile = new LinearLayout(mActivity);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER_HORIZONTAL);
+            tile.setContentDescription(getString(labels[i]));
+            FrameLayout frame = new FrameLayout(mActivity);
+            android.widget.ImageView picture = new android.widget.ImageView(mActivity);
+            picture.setImageDrawable(pictures[i]);
+            picture.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            frame.addView(picture, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            android.widget.ImageView check = new android.widget.ImageView(mActivity);
+            check.setImageResource(R.drawable.ic_mobile_check);
+            check.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            check.setPadding(dp(3), dp(3), dp(3), dp(3));
+            android.graphics.drawable.GradientDrawable badge = new android.graphics.drawable.GradientDrawable();
+            badge.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            badge.setColor(ContextCompat.getColor(mActivity, R.color.mobile_color_primary));
+            check.setBackground(badge);
+            FrameLayout.LayoutParams checkParams = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
+            checkParams.setMargins(0, dp(8), dp(8), 0);
+            frame.addView(check, checkParams);
+            checks[i] = check;
+            check.setVisibility(i == picked ? View.VISIBLE : View.INVISIBLE);
+            tile.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height)));
+            TextView label = text(14, R.color.mobile_color_on_surface);
+            label.setText(labels[i]);
+            label.setGravity(Gravity.CENTER_HORIZONTAL);
+            label.setMaxLines(2); // Glastic Glacier Style wraps
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            labelParams.topMargin = dp(8);
+            tile.addView(label, labelParams);
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
+            tileParams.setMarginEnd(i == labels.length - 1 ? 0 : dp(8));
+            strip.addView(tile, tileParams);
+            tile.setOnClickListener(v -> {
+                Motion.pop(frame);
+                if (index == now[0]) {
+                    Haptics.tick(v);
+                    return;
+                }
+                Haptics.click(v);
+                now[0] = index;
+                for (int j = 0; j < checks.length; j++) checks[j].setVisibility(j == index ? View.VISIBLE : View.INVISIBLE);
+                Motion.pop(checks[index]);
+                pick.accept(index);
+            });
+        }
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(mActivity);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(strip);
+        mRoot.addView(scroll);
+        if (picked == labels.length - 1) scroll.post(() -> scroll.fullScroll(View.FOCUS_RIGHT));
+        return next -> {
+            now[0] = next;
+            for (int j = 0; j < checks.length; j++) checks[j].setVisibility(j == next ? View.VISIBLE : View.INVISIBLE);
+        };
+    }
+
+    /** A style's tile, dp wide: three whole ones across, the fourth peeking in at the edge of any phone. */
+    private static final int STYLE_TILE = 100;
+    /** A cover's: all four across. */
+    private static final int COVER_TILE = 84;
 
     /** MEETUBE(font): the app's font, MeeTube's setting too (AppFont); it lands after a restart. */
     private void fonts() {
-        String[] fonts = {com.newtube.mobile.ui.common.AppFont.SYSTEM,
-                com.newtube.mobile.ui.common.AppFont.GOOGLE_SANS, com.newtube.mobile.ui.common.AppFont.MINECRAFT,
-                com.newtube.mobile.ui.common.AppFont.VAZIRMATN, com.newtube.mobile.ui.common.AppFont.CUSTOM};
         String customName = com.newtube.mobile.ui.common.AppFont.customName(mActivity);
+        java.util.List<String> ids = new java.util.ArrayList<>(Arrays.asList(com.newtube.mobile.ui.common.AppFont.IDS));
+        ids.add(0, com.newtube.mobile.ui.common.AppFont.SYSTEM);
+        ids.add(com.newtube.mobile.ui.common.AppFont.CUSTOM);
+        String[] fonts = ids.toArray(new String[0]);
+        java.util.List<CharSequence> names = new java.util.ArrayList<>(Arrays.asList(com.newtube.mobile.ui.common.AppFont.NAMES));
+        names.add(0, getString(R.string.mobile_theme_system));
+        names.add(customName != null ? customName : getString(R.string.mobile_settings_font_file));
+        for (int i = 0; i < fonts.length; i++) {
+            names.set(i, com.newtube.mobile.ui.common.AppFont.preview(mActivity, fonts[i], names.get(i)));
+        }
         FrameLayout frame = new FrameLayout(mActivity);
         frame.setPadding(dp(14), dp(4), dp(14), dp(8));
         frame.setClipToPadding(false);
         GlassChipTrack track = new GlassChipTrack(mActivity);
         track.setGlassSource(null);
-        track.setChips(Arrays.asList(getString(R.string.mobile_theme_system), "Google Sans",
-                "Minecraft", "Vazirmatn", customName != null ? customName : getString(R.string.mobile_settings_font_file)));
+        track.setChips(names);
         track.setSelected(Math.max(0, Arrays.asList(fonts).indexOf(com.newtube.mobile.ui.common.AppFont.current(mActivity))));
         track.setOnPicked(index -> {
             if (fonts[index].equals(com.newtube.mobile.ui.common.AppFont.current(mActivity))) {
@@ -1097,60 +1595,6 @@ final class MeeTuneSettings {
         LinearLayout mix = card();
         tip(mix, R.drawable.ic_badge_mix, getString(R.string.meetune_automix), getString(R.string.meetune_automix_summary),
                 MeeTune.automix(mActivity), false, v -> MeeTune.setAutomix(mActivity, !MeeTune.automix(mActivity)));
-        volume();
-    }
-
-    /** MEETUNE(issue #272): songs' own volume, 10% to 200%; over 100% the volume boost. */
-    private void volume() {
-        LinearLayout card = card();
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        LinearLayout top = new LinearLayout(mActivity);
-        top.setPadding(dp(8), 0, dp(8), 0);
-        TextView title = text(17, R.color.mobile_color_on_surface);
-        title.setText(R.string.meetune_volume);
-        mLastHeader = title; // its note goes behind an i beside it, not on the Playback header
-        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        com.newtube.mobile.ui.common.VolumeFace face = com.newtube.mobile.ui.common.VolumeFace.create(mActivity);
-        top.addView(face);
-        TextView value = text(17, R.color.mobile_color_on_surface_secondary);
-        top.addView(value);
-        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        card.addView(top);
-        GlassSlider slider = new GlassSlider(mActivity);
-        slider.setMax(38); // (p + 2) * 5 percent: 10..200
-        slider.setProgress(Math.max(0, Math.min(38, Math.round(MeeTune.volume(mActivity) * 20) - 2)));
-        slider.setContentDescription(getString(R.string.meetune_volume));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(6);
-        card.addView(slider, params);
-        Runnable show = () -> value.setText((slider.getProgress() + 2) * 5 + "%");
-        show.run();
-        face.set((slider.getProgress() + 2) * 5, false);
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                Haptics.tick(s);
-                show.run();
-                face.set((progress + 2) * 5, true);
-                float volume = (progress + 2) * 0.05f;
-                MeeTune.setVolume(mActivity, volume);
-                if (MeeTune.isMusic(com.newtube.mobile.ui.playback.MiniPlayerBridge.getVideo())) {
-                    com.newtube.mobile.player.AudioEffects.applyPlayerVolume(volume); // live, to judge by ear
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar s) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar s) {
-                face.release();
-            }
-        });
-        note(R.string.meetune_volume_note);
     }
 
     private void balance() {
@@ -1690,7 +2134,7 @@ final class MeeTuneSettings {
             mInk = ContextCompat.getColor(context, R.color.mobile_color_on_surface);
             TypedValue accent = new TypedValue();
             mAccent = context.getTheme().resolveAttribute(R.attr.meetubeAccent, accent, true) ? accent.data : mInk;
-            mMotion = ValueAnimator.areAnimatorsEnabled() && !NavLens.lowEnd(context);
+            mMotion = com.newtube.mobile.ui.common.BatterySaver.animationsEnabled(context) && !NavLens.lowEnd(context);
             mPaint.setStrokeCap(Paint.Cap.ROUND);
             mSpring = new SpringAnimation(mShare);
             mSpring.setSpring(new SpringForce(0f).setStiffness(SpringForce.STIFFNESS_LOW).setDampingRatio(0.55f));
@@ -1782,6 +2226,359 @@ final class MeeTuneSettings {
                 mPaint.setAlpha(Math.round(120 * seam));
                 canvas.drawLine(w / 2f, 0, w / 2f, getHeight(), mPaint);
             }
+        }
+    }
+
+    /** A picture of a Cover style: the top of a player, the cover on it (its colours the same in either theme). */
+    private static final class CoverPicture extends android.graphics.drawable.Drawable {
+        private final int mArt;
+        private final float mDp;
+        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF mRect = new RectF();
+
+        CoverPicture(Context context, int art) {
+            mArt = art;
+            mDp = context.getResources().getDisplayMetrics().density;
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width(), h = b.height(), cx = b.exactCenterX(), round = 14 * mDp;
+            mPaint.setStyle(Paint.Style.FILL);
+            mPaint.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.bottom, 0xFF6B3F86, 0xFF140F1C,
+                    android.graphics.Shader.TileMode.CLAMP));
+            mRect.set(b);
+            canvas.drawRoundRect(mRect, round, round, mPaint);
+            float side = w * 0.74f, top = b.top + h * 0.1f, r = side / 2f, cy = top + r;
+            mRect.set(cx - r, top, cx + r, top + side);
+            if (mArt == MeeTune.ART_IMMERSIVE) {
+                mRect.set(b);
+                mPaint.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.top + h * 0.78f,
+                        new int[] {0xFFFF8A65, 0xFFB03A8C, 0x00B03A8C}, new float[] {0f, 0.6f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+                canvas.drawRoundRect(mRect, round, round, mPaint);
+            } else {
+                mPaint.setShader(new android.graphics.LinearGradient(mRect.left, mRect.top, mRect.right, mRect.bottom,
+                        0xFFFF8A65, 0xFFB03A8C, android.graphics.Shader.TileMode.CLAMP));
+                float corner = mArt == MeeTune.ART_CARD ? 8 * mDp : r;
+                canvas.drawRoundRect(mRect, corner, corner, mPaint);
+            }
+            mPaint.setShader(null);
+            if (mArt == MeeTune.ART_VINYL) {
+                dot(canvas, cx, cy, r * 0.13f, 0xFF140F1C);
+            } else if (mArt == MeeTune.ART_VINYL_LEGACY) {
+                mPaint.setStyle(Paint.Style.STROKE);
+                mPaint.setStrokeWidth(r * 0.2f);
+                mPaint.setColor(0xFF141418);
+                canvas.drawCircle(cx, cy, r * 0.9f, mPaint);
+                mPaint.setStrokeWidth(0.75f * mDp);
+                mPaint.setColor(0x40FFFFFF);
+                canvas.drawCircle(cx, cy, r * 0.9f, mPaint);
+                mPaint.setStyle(Paint.Style.FILL);
+                dot(canvas, cx, cy, r * 0.2f, 0x66FFFFFF);
+                dot(canvas, cx, cy, r * 0.12f, 0xFF0A0A0D);
+            }
+            float y = b.top + h * 0.84f, left = b.left + w * 0.13f; // the song's name and artist
+            line(canvas, left, y, left + w * 0.5f, 4 * mDp, 0xFFFFFFFF);
+            line(canvas, left, y + 8 * mDp, left + w * 0.3f, 3 * mDp, 0x99FFFFFF);
+        }
+
+        private void dot(Canvas canvas, float cx, float cy, float r, int color) {
+            mPaint.setColor(color);
+            canvas.drawCircle(cx, cy, r, mPaint);
+        }
+
+        private void line(Canvas canvas, float left, float top, float right, float tall, int color) {
+            mPaint.setColor(color);
+            mRect.set(left, top, right, top + tall);
+            canvas.drawRoundRect(mRect, tall / 2, tall / 2, mPaint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(@Nullable android.graphics.ColorFilter filter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * A sketch of the player in one style, for the Player page's tiles: the cover, the words as bars,
+     * the seek bar, the transport and the bottom row, each where that style puts it. The player always
+     * sits on its cover's dark colours, so the sketch's own colours stay the same in either theme.
+     */
+    static final class StylePicture extends android.graphics.drawable.Drawable {
+        private final boolean mGlacier;
+        /** Glastic Glacier: the same picture, its buttons see-through glass with a light rim. */
+        private final boolean mGlastic;
+        private final boolean mMinimal;
+        private final float mDp;
+        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF mRect = new RectF();
+        private final android.graphics.Path mPath = new android.graphics.Path();
+
+        StylePicture(Context context, int style) {
+            mGlacier = style == MeeTune.STYLE_GLACIER || style == MeeTune.STYLE_GLASTIC;
+            mMinimal = style == MeeTune.STYLE_MINIMAL;
+            mGlastic = style == MeeTune.STYLE_GLASTIC;
+            mDp = context.getResources().getDisplayMetrics().density;
+        }
+
+        /** Glastic's light rim round a glass circle. */
+        private void rimCircle(Canvas canvas, float cx, float cy, float r, float u) {
+            mPaint.setStyle(Paint.Style.STROKE);
+            mPaint.setStrokeWidth(0.6f * u);
+            mPaint.setColor(0x80FFFFFF);
+            canvas.drawCircle(cx, cy, r, mPaint);
+            mPaint.setStyle(Paint.Style.FILL);
+        }
+
+        /** Glastic's light rim round {@code mRect}. */
+        private void rimRect(Canvas canvas, float corner, float u) {
+            mPaint.setStyle(Paint.Style.STROKE);
+            mPaint.setStrokeWidth(0.6f * u);
+            mPaint.setColor(0x80FFFFFF);
+            canvas.drawRoundRect(mRect, corner, corner, mPaint);
+            mPaint.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float h = b.height() - 2 * mDp, w = Math.min(b.width() - 2 * mDp, h * 0.5f);
+            float l = b.centerX() - w / 2, t = b.top + mDp, u = w / 100f; // u: a hundredth of the screen's width
+            canvas.save();
+            canvas.translate(l, t);
+            // The screen: the cover's colour fading to near black.
+            mRect.set(0, 0, w, h);
+            mPaint.setStyle(Paint.Style.FILL);
+            mPaint.setShader(new android.graphics.LinearGradient(0, 0, 0, h, 0xFF6B3F86, 0xFF140F1C,
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(mRect, 14 * u, 14 * u, mPaint);
+            mPaint.setShader(null);
+            if (mMinimal) {
+                drawMinimal(canvas, w, h, u);
+                canvas.restore();
+                return;
+            }
+            float y = 8 * u;
+            if (mGlacier) {
+                fill(0x33FFFFFF);
+                canvas.drawCircle(13 * u, y + 5 * u, 6 * u, mPaint);
+                chevron(canvas, 13 * u, y + 5 * u, 2.4f * u);
+                fill(0x33FFFFFF);
+                canvas.drawCircle(87 * u, y + 5 * u, 6 * u, mPaint);
+                fill(0xFFFFFFFF);
+                for (int i = -1; i <= 1; i++) canvas.drawCircle(87 * u + i * 2 * u, y + 5 * u, 0.7f * u, mPaint);
+            } else {
+                fill(0x66FFFFFF);
+                bar(canvas, 42 * u, y + 2 * u, 58 * u, y + 4 * u);
+            }
+            // The cover.
+            y += mGlacier ? 16 * u : 10 * u;
+            float cover = mGlacier ? 68 * u : 76 * u; // Glacier's taller stack: a smaller cover keeps play off the bar
+            mRect.set(50 * u - cover / 2, y, 50 * u + cover / 2, y + cover);
+            fill(0xFFFFFFFF); // the handle's alpha dimmed it
+            mPaint.setShader(new android.graphics.LinearGradient(mRect.left, mRect.top, mRect.right, mRect.bottom,
+                    0xFFFF8A65, 0xFFB03A8C, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(mRect, 6 * u, 6 * u, mPaint);
+            mPaint.setShader(null);
+            y = mRect.bottom + 12 * u;
+            int soft = 0xFFD9B8F0;
+            if (mGlacier) {
+                // The sung line centred above a big bold title, the heart in a white circle.
+                fill(0x99FFFFFF);
+                bar(canvas, 26 * u, y, 74 * u, y + 3 * u);
+                y += 9 * u;
+                fill(0xFFFFFFFF);
+                bar(canvas, 10 * u, y, 62 * u, y + 7 * u);
+                fill(0x99FFFFFF);
+                bar(canvas, 10 * u, y + 11 * u, 42 * u, y + 15 * u);
+                fill(mGlastic ? 0x38FFFFFF : 0xFFF2F2F2);
+                canvas.drawCircle(85 * u, y + 7 * u, 7 * u, mPaint);
+                if (mGlastic) rimCircle(canvas, 85 * u, y + 7 * u, 7 * u, u);
+                fill(0xFFFF4D85);
+                canvas.drawCircle(85 * u, y + 7 * u, 2.8f * u, mPaint);
+                y += 27 * u;
+                // The wavy bar up to a round thumb, then a faint straight line.
+                mPaint.setStyle(Paint.Style.STROKE);
+                mPaint.setStrokeCap(Paint.Cap.ROUND);
+                mPaint.setStrokeWidth(2 * u);
+                mPaint.setColor(soft);
+                mPath.reset();
+                for (float x = 10 * u; x <= 52 * u; x += u) {
+                    float wy = y + (float) Math.sin((x - 10 * u) / (8 * u) * Math.PI * 2) * 2 * u;
+                    if (x == 10 * u) mPath.moveTo(x, wy); else mPath.lineTo(x, wy);
+                }
+                canvas.drawPath(mPath, mPaint);
+                mPaint.setColor(0x40FFFFFF);
+                canvas.drawLine(56 * u, y, 90 * u, y, mPaint);
+                fill(0xFFFFFFFF);
+                canvas.drawCircle(53 * u, y, 4 * u, mPaint);
+                y += 18 * u;
+                // Round tonal prev and next, a big pill in the cover's colour to play.
+                fill(soft & 0x33FFFFFF);
+                canvas.drawCircle(18 * u, y, 9 * u, mPaint);
+                canvas.drawCircle(82 * u, y, 9 * u, mPaint);
+                if (mGlastic) {
+                    rimCircle(canvas, 18 * u, y, 9 * u, u);
+                    rimCircle(canvas, 82 * u, y, 9 * u, u);
+                }
+                fill(mGlastic ? soft & 0x73FFFFFF : soft);
+                mRect.set(32 * u, y - 11 * u, 68 * u, y + 11 * u);
+                canvas.drawRoundRect(mRect, 8 * u, 8 * u, mPaint);
+                if (mGlastic) rimRect(canvas, 8 * u, u);
+                fill(mGlastic ? 0xFFFFFFFF : 0xFF2A1638);
+                play(canvas, 50 * u, y, 4.5f * u);
+                fill(0xFFFFFFFF);
+                skip(canvas, 18 * u, y, 2.6f * u, -1);
+                skip(canvas, 82 * u, y, 2.6f * u, 1);
+                // The dark segmented bottom bar.
+                y = h - 16 * u;
+                fill(mGlastic ? 0x1FFFFFFF : 0x59000000);
+                mRect.set(8 * u, y - 8 * u, 92 * u, y + 8 * u);
+                canvas.drawRoundRect(mRect, 8 * u, 8 * u, mPaint);
+                if (mGlastic) rimRect(canvas, 8 * u, u);
+                fill(mGlastic ? 0xFFFFFFFF : 0x1AFFFFFF); // Glastic: bare icons on the glass bar
+                for (int i = 0; i < 4 && mGlastic; i++) canvas.drawCircle(20 * u + i * 20 * u, y, 1.6f * u, mPaint);
+                for (int i = 0; i < 4 && !mGlastic; i++) {
+                    float x = 10 * u + i * 20.5f * u;
+                    mRect.set(x, y - 6 * u, x + 19 * u, y + 6 * u);
+                    canvas.drawRoundRect(mRect, 6 * u, 6 * u, mPaint);
+                }
+            } else {
+                // The title and artist to the left, like and more in glass circles to the right.
+                fill(0xFFFFFFFF);
+                bar(canvas, 12 * u, y, 58 * u, y + 5 * u);
+                fill(0x99FFFFFF);
+                bar(canvas, 12 * u, y + 9 * u, 40 * u, y + 12 * u);
+                fill(0x33FFFFFF);
+                canvas.drawCircle(70 * u, y + 6 * u, 6 * u, mPaint);
+                canvas.drawCircle(84 * u, y + 6 * u, 6 * u, mPaint);
+                fill(0xFFFFFFFF);
+                canvas.drawCircle(70 * u, y + 6 * u, 2 * u, mPaint);
+                for (int i = -1; i <= 1; i++) canvas.drawCircle(84 * u + i * 2 * u, y + 6 * u, 0.7f * u, mPaint);
+                y += 24 * u;
+                // The straight glowing bar.
+                fill(0x40FFFFFF);
+                bar(canvas, 12 * u, y - u, 88 * u, y + u);
+                fill(0xFFFFFFFF);
+                bar(canvas, 12 * u, y - u, 50 * u, y + u);
+                mPaint.setShadowLayer(3 * u, 0, 0, 0xCCFFFFFF);
+                canvas.drawCircle(50 * u, y, 2.5f * u, mPaint);
+                mPaint.clearShadowLayer();
+                y += 22 * u;
+                // Plain prev and next around a round glass play.
+                fill(0x33FFFFFF);
+                canvas.drawCircle(50 * u, y, 12 * u, mPaint);
+                mPaint.setStyle(Paint.Style.STROKE);
+                mPaint.setStrokeWidth(0.6f * u);
+                mPaint.setColor(0x4DFFFFFF);
+                canvas.drawCircle(50 * u, y, 12 * u, mPaint);
+                fill(0xFFFFFFFF);
+                play(canvas, 50 * u, y, 5 * u);
+                skip(canvas, 22 * u, y, 3.5f * u, -1);
+                skip(canvas, 78 * u, y, 3.5f * u, 1);
+                // The bottom row: a glass circle each.
+                y = h - 16 * u;
+                fill(0x26FFFFFF);
+                for (int i = 0; i < 5; i++) canvas.drawCircle(18 * u + i * 16 * u, y, 5.5f * u, mPaint);
+            }
+            canvas.restore();
+        }
+
+        /** Minimal: the cover from edge to edge melting into the page, a bold name, a capsule bar, bare icons. */
+        private void drawMinimal(Canvas canvas, float w, float h, float u) {
+            mPath.reset();
+            mRect.set(0, 0, w, h);
+            mPath.addRoundRect(mRect, 14 * u, 14 * u, android.graphics.Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(mPath);
+            mPaint.setShader(new android.graphics.LinearGradient(0, 0, 0, 108 * u,
+                    new int[] {0xFFFF8A65, 0xFFB03A8C, 0x00B03A8C}, new float[] {0f, 0.6f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, 108 * u, mPaint);
+            mPaint.setShader(null);
+            canvas.restore();
+            fill(0x99FFFFFF);
+            bar(canvas, 42 * u, 10 * u, 58 * u, 12 * u);
+            float y = h - 100 * u;
+            fill(0xFFFFFFFF);
+            bar(canvas, 10 * u, y, 62 * u, y + 7 * u);
+            canvas.drawCircle(75 * u, y + 6 * u, 2.6f * u, mPaint);
+            for (int i = -1; i <= 1; i++) canvas.drawCircle(87 * u + i * 2.4f * u, y + 6 * u, 0.9f * u, mPaint);
+            fill(0x99FFFFFF);
+            bar(canvas, 10 * u, y + 11 * u, 40 * u, y + 14 * u);
+            y += 28 * u;
+            fill(0x47FFFFFF);
+            bar(canvas, 10 * u, y - 1.5f * u, 90 * u, y + 1.5f * u);
+            fill(0xFFFFFFFF);
+            bar(canvas, 10 * u, y - 1.5f * u, 46 * u, y + 1.5f * u);
+            y += 26 * u;
+            play(canvas, 50 * u, y, 8 * u);
+            skip(canvas, 22 * u, y, 4.5f * u, -1);
+            skip(canvas, 78 * u, y, 4.5f * u, 1);
+            fill(0xCCFFFFFF);
+            for (int i = 0; i < 4; i++) canvas.drawCircle(17 * u + i * 22 * u, h - 14 * u, 2.2f * u, mPaint);
+        }
+
+        private void fill(int color) {
+            mPaint.setStyle(Paint.Style.FILL);
+            mPaint.setColor(color);
+        }
+
+        private void bar(Canvas canvas, float l, float t, float r, float b) {
+            mRect.set(l, t, r, b);
+            canvas.drawRoundRect(mRect, (b - t) / 2, (b - t) / 2, mPaint);
+        }
+
+        private void play(Canvas canvas, float cx, float cy, float r) {
+            mPath.reset();
+            mPath.moveTo(cx - r * 0.7f, cy - r);
+            mPath.lineTo(cx + r, cy);
+            mPath.lineTo(cx - r * 0.7f, cy + r);
+            mPath.close();
+            canvas.drawPath(mPath, mPaint);
+        }
+
+        /** A skip arrow: a triangle toward {@code direction} and a bar at its tip. */
+        private void skip(Canvas canvas, float cx, float cy, float r, int direction) {
+            mPath.reset();
+            mPath.moveTo(cx - direction * r, cy - r);
+            mPath.lineTo(cx + direction * r * 0.6f, cy);
+            mPath.lineTo(cx - direction * r, cy + r);
+            mPath.close();
+            canvas.drawPath(mPath, mPaint);
+            float x = cx + direction * r * 0.8f;
+            mRect.set(Math.min(x, x + direction * r * 0.35f), cy - r, Math.max(x, x + direction * r * 0.35f), cy + r);
+            canvas.drawRect(mRect, mPaint);
+        }
+
+        private void chevron(Canvas canvas, float cx, float cy, float r) {
+            mPaint.setStyle(Paint.Style.STROKE);
+            mPaint.setStrokeCap(Paint.Cap.ROUND);
+            mPaint.setStrokeWidth(r * 0.55f);
+            mPaint.setColor(0xFFFFFFFF);
+            canvas.drawLine(cx - r, cy - r * 0.4f, cx, cy + r * 0.5f, mPaint);
+            canvas.drawLine(cx, cy + r * 0.5f, cx + r, cy - r * 0.4f, mPaint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(@Nullable android.graphics.ColorFilter filter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
         }
     }
 }

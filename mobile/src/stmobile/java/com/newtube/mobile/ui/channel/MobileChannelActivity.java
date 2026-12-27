@@ -30,6 +30,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelView;
 import com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.youtubeapi.channelgroups.PhoneSubs;
 import com.newtube.mobile.ui.browse.VideoCardAdapter;
 import com.newtube.mobile.ui.common.FilteredPageTopUp;
 import com.newtube.mobile.ui.common.Glass;
@@ -107,6 +108,9 @@ public class MobileChannelActivity extends MobileActivity
     private View mTabsSpace;
     private TextView mSubscribe;
     private android.widget.ImageView mBell;
+    private android.widget.ImageView mOnPhone;
+    /** The header's picture, kept with a channel subscribed to on this phone. */
+    @Nullable private String mHeaderAvatar;
     private ProgressBar mProgressBar;
     private TextView mTitleView;
     /** The header holds a real channel name (from the card, or from the loaded videos). */
@@ -166,7 +170,7 @@ public class MobileChannelActivity extends MobileActivity
         underBars(findViewById(R.id.mobile_channel_tabs_bar), MARGIN, KEEP);
         underBars(findViewById(R.id.mobile_channel_page), PAD, KEEP);
 
-        registerBackHandler(this::handleBack);
+        registerBackHandler(this::handleBack, () -> true);
 
         bindViews();
         mMiniPlayer = new MobileMiniPlayerController(this);
@@ -188,7 +192,9 @@ public class MobileChannelActivity extends MobileActivity
         findViewById(R.id.mobile_channel_sort).setOnClickListener(v -> {
             if (mPresenter != null && mActiveSectionId != -1) {
                 mSortTargetId = mActiveSectionId;
-                mPresenter.onSearchSettingsClicked(sortChannelId()); // the Latest / Popular / Oldest picker
+                Section active = mSections.get(mActiveSectionId);
+                // the Latest / Popular / Oldest picker, the Shorts tab's own on Shorts
+                mPresenter.onSearchSettingsClicked(sortChannelId(), active != null && active.shorts);
             }
         });
         setupChannelSearch();
@@ -232,12 +238,14 @@ public class MobileChannelActivity extends MobileActivity
             return;
         }
         mHeaderChannelId = id;
+        com.newtube.mobile.ui.common.NewUploads.markSeen(this, id);
         findViewById(R.id.mobile_channel_header).setVisibility(View.GONE);
-        // Its place is kept (no jump) until this channel's state is known; signed out, no pill.
+        // Its place is kept (no jump) until this channel's state is known.
         mSubscribe.animate().cancel();
         mBell.setVisibility(View.GONE);
-        mSubscribe.setVisibility(com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned()
-                ? View.INVISIBLE : View.GONE);
+        mSubscribe.setVisibility(View.INVISIBLE);
+        mHeaderAvatar = null;
+        showOnPhone();
         mSubscribeStateFor = null;
         mSubscribeTried.clear();
         // A link's channel is named (resolveHandle) after its videos may have arrived: ask with them.
@@ -278,6 +286,7 @@ public class MobileChannelActivity extends MobileActivity
                     }
                 }));
 
+        mHeaderAvatar = info.avatarUrl;
         com.bumptech.glide.RequestManager glide = com.bumptech.glide.Glide.with(this);
         com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions fade =
                 com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(250);
@@ -314,7 +323,7 @@ public class MobileChannelActivity extends MobileActivity
         } else {
             glide.clear(washView);
         }
-        if (!mTitleFromCard) {
+        if (info.title != null) { // over a name guessed from the videos, wrong for a link-opened channel
             mTitleFromCard = true;
             mTitleView.setText(info.title);
         }
@@ -366,6 +375,13 @@ public class MobileChannelActivity extends MobileActivity
     /** Videos whose watch data named another channel (collabs), for {@link #mSubscribeStateFor}. */
     private final java.util.Set<String> mSubscribeTried = new java.util.HashSet<>();
     private static final int SUBSCRIBE_STATE_TRIES = 3;
+    /** MEETUBE: the page came back with no video (a commenter's channel, mostly). */
+    private boolean mNoVideos;
+
+    private void onNoVideos() {
+        mNoVideos = true;
+        loadSubscribeState(null);
+    }
 
     /**
      * The header's data (anonymous) has no subscribed state, but a video's watch data does. Opened
@@ -375,8 +391,12 @@ public class MobileChannelActivity extends MobileActivity
      */
     private void loadSubscribeState(@Nullable List<Video> videos) {
         String id = mHeaderChannelId;
-        if (id == null || id.equals(mSubscribeStateFor) || mSubscribeTried.size() >= SUBSCRIBE_STATE_TRIES
-                || !com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned()) {
+        if (id == null || id.equals(mSubscribeStateFor) || mSubscribeTried.size() >= SUBSCRIBE_STATE_TRIES) {
+            return;
+        }
+        if (!isSigned()) { // MEETUBE(phone subs): signed out, subscriptions are the ones kept on this phone
+            mSubscribeStateFor = id;
+            showSubscribed(PhoneSubs.contains(id));
             return;
         }
         Video from = mPresenter.getChannel();
@@ -392,6 +412,19 @@ public class MobileChannelActivity extends MobileActivity
             videoId = mSubscribeTried.contains(candidate) ? null : candidate;
         }
         if (videoId == null) {
+            if (mNoVideos) {
+                mSubscribeStateFor = id;
+                ChannelHeader.fetchSubscribed(id, subscribed -> {
+                    if (isDestroyed() || !id.equals(mHeaderChannelId)) {
+                        return;
+                    }
+                    if (subscribed != null) {
+                        showSubscribed(subscribed);
+                    } else {
+                        mSubscribeStateFor = null;
+                    }
+                });
+            }
             return;
         }
         mSubscribeStateFor = id;
@@ -412,6 +445,48 @@ public class MobileChannelActivity extends MobileActivity
                 error -> runOnUiThread(() -> mSubscribeStateFor = null));
     }
 
+    private static boolean isSigned() {
+        return com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned();
+    }
+
+    /** MEETUBE(phone subs): signed in, whether this channel is also kept on this phone. */
+    private void showOnPhone() {
+        mOnPhone.setVisibility(isSigned() ? View.VISIBLE : View.GONE);
+        boolean on = PhoneSubs.contains(mHeaderChannelId);
+        mOnPhone.setImageResource(on ? R.drawable.ic_meetube_on_phone_done : R.drawable.ic_meetube_on_phone_add);
+        mOnPhone.setContentDescription(getString(on ? R.string.unsubscribe_on_phone : R.string.subscribe_on_phone));
+    }
+
+    private void onOnPhoneTapped() {
+        String id = mHeaderChannelId;
+        if (id == null) {
+            return;
+        }
+        boolean on = !PhoneSubs.contains(id);
+        String name = mTitleView.getText().toString();
+        String avatar = mHeaderAvatar;
+        com.newtube.mobile.ui.common.Haptics.click(mOnPhone);
+        com.liskovsoft.sharedutils.rx.RxHelper.execute(
+                com.liskovsoft.sharedutils.rx.RxHelper.fromRunnable(() -> PhoneSubs.set(on, id, name, avatar)),
+                error -> runOnUiThread(() -> com.newtube.mobile.ui.common.MobileSnackbar.show(this,
+                        on ? R.string.subscribe_failed : R.string.unsubscribe_failed)),
+                () -> runOnUiThread(() -> {
+                    if (!id.equals(mHeaderChannelId)) {
+                        return;
+                    }
+                    showOnPhone();
+                    showBell(mSubscribe.isSelected());
+                    Motion.pop(mOnPhone);
+                    com.newtube.mobile.ui.common.MobileSnackbar.show(this,
+                            getString(on ? R.string.subscribed_on_phone : R.string.unsubscribed_on_phone, name),
+                            getString(R.string.mobile_undo), () -> {
+                                if (id.equals(mHeaderChannelId) && PhoneSubs.contains(id) == on) {
+                                    onOnPhoneTapped();
+                                }
+                            });
+                }));
+    }
+
     private void showSubscribed(boolean on) {
         if (mSubscribe.getVisibility() != View.VISIBLE) {
             mSubscribe.setAlpha(0f);
@@ -428,7 +503,7 @@ public class MobileChannelActivity extends MobileActivity
     /** MEETUBE(issue #239): the new-uploads bell, beside Subscribed only. */
     private void showBell(boolean subscribed) {
         String id = mHeaderChannelId;
-        if (!subscribed || id == null) {
+        if (id == null || !subscribed && !(isSigned() && PhoneSubs.contains(id))) {
             mBell.setVisibility(View.GONE);
             return;
         }
@@ -493,9 +568,12 @@ public class MobileChannelActivity extends MobileActivity
             com.newtube.mobile.ui.common.Burst.play(mSubscribe, getResources().getColor(R.color.mobile_color_on_surface));
             Motion.pop(mSubscribe);
         }
+        String name = mTitleView.getText().toString();
+        String avatar = mHeaderAvatar;
         com.liskovsoft.sharedutils.rx.RxHelper.disposeActions(mSubscribeAction);
         mSubscribeAction = com.liskovsoft.sharedutils.rx.RxHelper.execute(
-                subscribe ? mediaItems().subscribeObserve(id) : mediaItems().unsubscribeObserve(id),
+                !isSigned() ? com.liskovsoft.sharedutils.rx.RxHelper.fromRunnable(() -> PhoneSubs.set(subscribe, id, name, avatar))
+                        : subscribe ? mediaItems().subscribeObserve(id) : mediaItems().unsubscribeObserve(id),
                 error -> runOnUiThread(() -> {
                     if (id.equals(mHeaderChannelId)) {
                         showSubscribed(!subscribe);
@@ -587,7 +665,7 @@ public class MobileChannelActivity extends MobileActivity
         mTitleView.setVisibility(bar);
         findViewById(R.id.mobile_channel_posts).setVisibility(bar);
         Section active = mSections.get(mActiveSectionId);
-        findViewById(R.id.mobile_channel_sort).setVisibility(!open && active != null && !active.shorts ? View.VISIBLE : View.GONE);
+        findViewById(R.id.mobile_channel_sort).setVisibility(!open && active != null ? View.VISIBLE : View.GONE);
         mSearchField.setVisibility(open ? View.VISIBLE : View.GONE);
         findViewById(R.id.mobile_channel_search_close).setVisibility(open ? View.VISIBLE : View.GONE);
         mSearchBox.setClickable(!open);
@@ -608,9 +686,13 @@ public class MobileChannelActivity extends MobileActivity
                 (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (open) {
             mSearchField.requestFocus();
-            mSearchField.postDelayed(() -> ime.showSoftInput(mSearchField, 0), 120);
+            if (ime != null) {
+                mSearchField.postDelayed(() -> ime.showSoftInput(mSearchField, 0), 120);
+            }
         } else {
-            ime.hideSoftInputFromWindow(mSearchField.getWindowToken(), 0);
+            if (ime != null) {
+                ime.hideSoftInputFromWindow(mSearchField.getWindowToken(), 0);
+            }
             mSearchField.setText(null);
             mSearchField.clearFocus();
             if (mPresenter != null) {
@@ -633,8 +715,11 @@ public class MobileChannelActivity extends MobileActivity
         if (query.isEmpty() || channelId == null || target == null || target.shorts || mPresenter == null) {
             return;
         }
-        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-                .hideSoftInputFromWindow(mSearchField.getWindowToken(), 0);
+        android.view.inputmethod.InputMethodManager ime =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (ime != null) {
+            ime.hideSoftInputFromWindow(mSearchField.getWindowToken(), 0);
+        }
         if (mSearchBackup != null && mSearchBackup.id != target.id) {
             restoreSearchedTab();
         }
@@ -727,11 +812,14 @@ public class MobileChannelActivity extends MobileActivity
         // NEWTUBE(mini-inset): the last row can scroll clear of the docked mini-player card.
         com.newtube.mobile.ui.playback.MiniPlayerListInset.attach(findViewById(R.id.mobile_mini_player), mGrid);
         mTabs = findViewById(R.id.mobile_channel_tabs);
+        if (Glass.chipsSpread(this)) mTabs.setTabMode(com.google.android.material.tabs.TabLayout.MODE_AUTO); // across the width when they fit
         mTabsSpace = findViewById(R.id.mobile_channel_tabs_space);
         mSubscribe = findViewById(R.id.mobile_channel_subscribe);
         mSubscribe.setOnClickListener(v -> onSubscribeTapped());
         mBell = findViewById(R.id.mobile_channel_bell);
         mBell.setOnClickListener(v -> onBellTapped());
+        mOnPhone = findViewById(R.id.mobile_channel_on_phone);
+        mOnPhone.setOnClickListener(v -> onOnPhoneTapped());
         mPeek = findViewById(R.id.mobile_channel_peek);
         mProgressBar = findViewById(R.id.mobile_channel_progress);
         mTitleView = findViewById(R.id.mobile_channel_title);
@@ -743,7 +831,8 @@ public class MobileChannelActivity extends MobileActivity
     private void setupGrid() {
         mLayoutManager = new GridLayoutManager(this, computeSpanCount());
         mAdapter = new VideoCardAdapter(this::onVideoClicked, this::onVideoLongClicked).shortsTiles()
-                .setListRows(com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS));
+                .setListRows(com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS))
+                .setGridCards(com.newtube.mobile.ui.browse.HomeLayout.layoutOf(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS) == com.newtube.mobile.ui.browse.HomeLayout.GRID);
         mLoadMoreFooter = new LoadMoreFailureAdapter(this::retryLoadMore);
 
         // Channel rows (rare here) span the whole grid width in multi-column layouts, and so does
@@ -817,7 +906,8 @@ public class MobileChannelActivity extends MobileActivity
      * otherwise it springs back. A claimed swipe cancels the card's press, so it never plays.
      */
     private void setupTabSwipe() {
-        mPeekAdapter = new VideoCardAdapter(video -> { }).shortsTiles().setListRows(com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS));
+        mPeekAdapter = new VideoCardAdapter(video -> { }).shortsTiles().setListRows(com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS))
+                .setGridCards(com.newtube.mobile.ui.browse.HomeLayout.layoutOf(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS) == com.newtube.mobile.ui.browse.HomeLayout.GRID);
         GridLayoutManager peekLayout = new GridLayoutManager(this, computeSpanCount());
         peekLayout.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
@@ -878,7 +968,7 @@ public class MobileChannelActivity extends MobileActivity
                     case MotionEvent.ACTION_CANCEL:
                         mVelocity.computeCurrentVelocity(1000);
                         float vx = e.getActionMasked() == MotionEvent.ACTION_UP ? mVelocity.getXVelocity() : 0;
-                        int target = mTabs.getSelectedTabPosition() + (dx < 0 ? 1 : -1);
+                        int target = mTabs.getSelectedTabPosition() + (toNextTab(dx) ? 1 : -1);
                         boolean fling = Math.abs(vx) > minFling && (vx < 0) == (dx < 0);
                         boolean commit = dx != 0 && target >= 0 && target < mTabs.getTabCount()
                                 && (fling || Math.abs(dx) > rv.getWidth() / 4f);
@@ -894,7 +984,7 @@ public class MobileChannelActivity extends MobileActivity
     private void setSwipeOffset(float dx) {
         int width = mGrid.getWidth();
         int current = mTabs.getSelectedTabPosition();
-        int target = current + (dx < 0 ? 1 : -1);
+        int target = current + (toNextTab(dx) ? 1 : -1);
         if (dx == 0 || width == 0 || target < 0 || target >= mTabs.getTabCount()) {
             mGrid.setTranslationX(dx / 4); // rubber band at the ends
             mPeek.setVisibility(View.GONE);
@@ -920,7 +1010,13 @@ public class MobileChannelActivity extends MobileActivity
         mGrid.setTranslationX(dx);
         mPeek.setTranslationX(dx < 0 ? dx + width : dx - width);
         float fraction = Math.abs(dx) / width;
-        mTabs.setScrollPosition(dx < 0 ? current : target, dx < 0 ? fraction : 1 - fraction, false);
+        boolean next = toNextTab(dx);
+        mTabs.setScrollPosition(next ? current : target, next ? fraction : 1 - fraction, false);
+    }
+
+    /** The next tab waits on the right, or on the left in a right-to-left language. */
+    private boolean toNextTab(float dx) {
+        return (dx < 0) != (mTabs.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
     }
 
     /**
@@ -1029,7 +1125,7 @@ public class MobileChannelActivity extends MobileActivity
                 navHider::show, () -> false, () -> { });
         navHider.setOnSlide(navY -> { // MEETUBE(issue #125): the mini card rides the nav bar, as on Home
             if (mMiniPlayer != null) { // null-safe, as Search's (whose pill comes first)
-                mMiniPlayer.followNav(navY - fold.lift(findViewById(R.id.mobile_mini_player)));
+                mMiniPlayer.followNav(fold, navY);
             }
         });
         mGrid.addOnScrollListener(navHider);
@@ -1246,8 +1342,11 @@ public class MobileChannelActivity extends MobileActivity
     private int mShortsPerColumn = 3;
 
     private int cardSpan(VideoCardAdapter adapter, int position) {
-        return adapter.isShort(position) ? 1 : mShortsPerColumn;
+        return adapter.isShort(position) ? mGridFactor : mShortsPerColumn;
     }
+
+    /** Issue #575: Grid doubles the spans; a short keeps its size, a video card halves. */
+    private int mGridFactor = 1;
 
     private int computeSpanCount() {
         return spansFor(com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(this));
@@ -1255,7 +1354,9 @@ public class MobileChannelActivity extends MobileActivity
 
     private int spansFor(int columns) {
         mShortsPerColumn = columns >= 4 ? 2 : 3;
-        return mShortsPerColumn * columns;
+        mGridFactor = com.newtube.mobile.ui.browse.HomeLayout.gridFactor(this,
+                com.newtube.mobile.ui.browse.HomeLayout.PAGE_CHANNELS);
+        return mShortsPerColumn * columns * mGridFactor;
     }
 
     /** Sync the TabLayout with the current sections (delivery order), keeping the selection. */
@@ -1311,9 +1412,9 @@ public class MobileChannelActivity extends MobileActivity
         syncLoadMoreFooter();
         TextView sort = findViewById(R.id.mobile_channel_sort);
         sort.setText(active != null && active.sort != null ? active.sort : getString(R.string.mobile_channel_sort));
-        // The sort's Latest / Popular / Oldest pages are the Videos tab's: on the Shorts tab they
-        // were filtered down to Shorts, which left the tab empty.
-        sort.setVisibility(active != null && !active.shorts && !mSearchOpen ? View.VISIBLE : View.GONE);
+        // On the Shorts tab the sort asks for the Shorts tab's own Latest / Popular / Oldest
+        // (the Videos tab's, filtered down to Shorts, left it empty).
+        sort.setVisibility(active != null && !mSearchOpen ? View.VISIBLE : View.GONE);
         if (restore) {
             mPendingScroll = active != null ? active.scroll : null;
         }
@@ -1651,6 +1752,7 @@ public class MobileChannelActivity extends MobileActivity
             mSections.clear();
             mPendingScroll = null;
             mShortsEmptied = false;
+            mNoVideos = false;
             mActiveSectionId = -1;
             mLastPaginationTriggerCount = -1;
             mLoadMoreFailedSectionId = -1;
@@ -1698,6 +1800,7 @@ public class MobileChannelActivity extends MobileActivity
         if (mShortsEmptied && !hasContent() && !mLoadState.isShowing()) {
             mGrid.setVisibility(View.GONE);
             mLoadState.show(LoadFailure.EMPTY);
+            onNoVideos();
         }
     }
 
@@ -1723,6 +1826,9 @@ public class MobileChannelActivity extends MobileActivity
 
             mGrid.setVisibility(View.GONE);
             mLoadState.show(state);
+            if (state == LoadFailure.EMPTY) {
+                onNoVideos();
+            }
         });
     }
 

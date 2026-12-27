@@ -124,6 +124,7 @@
         android:id="@+id/meetune_top"
         android:layout_width="match_parent"
         android:layout_height="64dp"
+        android:clipToPadding="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp">
@@ -193,12 +194,22 @@
                 android:id="@+id/meetune_search_clear"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_marginEnd="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/meetune_clear"
                 android:padding="10dp"
                 android:src="@drawable/ic_sheet_close"
                 android:visibility="gone" />
+
+            <!-- Hum a song (#637): MeeTube's HumSearch, MeeTune's results. -->
+            <ImageButton
+                android:id="@+id/meetune_search_hum"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_search_hum"
+                android:padding="9dp"
+                android:src="@drawable/ic_mobile_hum" />
 
             </LinearLayout>
 
@@ -474,7 +485,7 @@
         android:id="@+id/meetune_mini_tab"
         android:layout_width="56dp"
         android:layout_height="56dp"
-        android:layout_gravity="bottom|start"
+        android:layout_gravity="bottom|left"
         android:alpha="0"
         android:contentDescription="@string/meetune_home"
         android:elevation="6dp"
@@ -497,7 +508,7 @@
         android:id="@+id/meetune_mini_search"
         android:layout_width="56dp"
         android:layout_height="56dp"
-        android:layout_gravity="bottom|end"
+        android:layout_gravity="bottom|right"
         android:alpha="0"
         android:contentDescription="@string/meetune_search"
         android:elevation="6dp"
@@ -519,6 +530,7 @@
 
     <com.newtube.mobile.ui.common.GlassView
         android:id="@+id/meetune_mini"
+        android:layoutDirection="ltr"
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:layout_gravity="bottom"

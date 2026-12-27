@@ -328,7 +328,7 @@ final class TranscriptSheet {
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(0, Math.round(6 * density), 0, Math.round(6 * density));
         ScrollView scroll = new ScrollView(context);
-        scroll.setBackgroundResource(R.drawable.bg_comments_menu);
+        scroll.setBackground(com.newtube.mobile.ui.common.SheetGlass.menuSurface(context));
         scroll.setClipToOutline(true); // the rows' ripples inside the rounded corners
         scroll.addView(rows);
         int width = Math.round(240 * density);
@@ -710,7 +710,7 @@ final class TranscriptSheet {
         if (top < Math.round(48 * dp)) {
             top = wordTop + Math.round(36 * dp);
         }
-        popup.showAtLocation(text, android.view.Gravity.TOP | android.view.Gravity.START, left, top);
+        popup.showAtLocation(text, android.view.Gravity.TOP | android.view.Gravity.LEFT, left, top);
 
         Handler main = new Handler(Looper.getMainLooper());
         Lyrics.POOL.execute(() -> {

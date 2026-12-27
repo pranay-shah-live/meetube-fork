@@ -44,6 +44,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private static final int VIEW_TYPE_VIDEO_ROW = 3;
     /** MEETUBE(issue #43): Home's Shorts row, one card of sideways tiles ({@link Video#shortsShelf}). */
     private static final int VIEW_TYPE_SHORTS_SHELF = 4;
+    /** Issue #575: a half-width Grid card, item_video_card with small text ({@link #compactForGrid}). */
+    private static final int VIEW_TYPE_VIDEO_GRID = 5;
+    /** Issue #662: a community post between the videos ({@link Video#communityPost}), see {@link #setPosts}. */
+    private static final int VIEW_TYPE_POST = 6;
     /** A shelf tile's width: two and a bit show on a phone, so the row reads as one to swipe. */
     static final int SHELF_TILE_WIDTH_DP = 156;
 
@@ -77,6 +81,14 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         return this;
     }
 
+    /** Draws the community posts' cards; null where there are none. */
+    @Nullable private com.newtube.mobile.ui.channel.CommunityPostAdapter mPosts;
+    private int mPostMargin;
+
+    public void setPosts(com.newtube.mobile.ui.channel.CommunityPostAdapter posts) {
+        mPosts = posts;
+    }
+
     private boolean mShortsTiles;
 
     /** MEETUBE(shorts): Shorts as YouTube's channel Shorts tab draws them, not as search's cards. */
@@ -102,6 +114,48 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             notifyDataSetChanged();
         }
         return this;
+    }
+
+    private boolean mGridCards;
+
+    /** Issue #575: Grid layout's two cards a row; their text shrinks so it all fits. */
+    public VideoCardAdapter setGridCards(boolean gridCards) {
+        if (mGridCards != gridCards) {
+            mGridCards = gridCards;
+            notifyDataSetChanged();
+        }
+        return this;
+    }
+
+    /** Issue #575: a Grid card's title, channel, views and age, small enough to read whole. */
+    public static void compactForGrid(TextView title, TextView meta, @Nullable View avatar, @Nullable View overflow) {
+        float d = title.getResources().getDisplayMetrics().density;
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        title.setMaxLines(3);
+        title.setLineSpacing(0, 1f);
+        meta.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        meta.setMaxLines(2);
+        for (View text : new View[] {title, meta}) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) text.getLayoutParams();
+            if (lp.getMarginStart() > 0) {
+                lp.setMarginStart(Math.round(6 * d));
+            }
+        }
+        if (avatar != null) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) avatar.getLayoutParams();
+            lp.width = lp.height = Math.round(24 * d);
+            if (lp.getMarginEnd() > 0) {
+                lp.setMarginEnd(Math.round(6 * d));
+            }
+            avatar.setLayoutParams(lp);
+        }
+        if (overflow != null) {
+            ViewGroup.LayoutParams lp = overflow.getLayoutParams();
+            lp.width = lp.height = Math.round(28 * d);
+            int pad = Math.round(4 * d);
+            overflow.setPadding(pad, pad, pad, pad);
+            overflow.setLayoutParams(lp);
+        }
     }
 
     public VideoCardAdapter(OnVideoClickListener clickListener) {
@@ -136,6 +190,9 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         // (videoId/playlistId null + a VL... channelId — the standard shape of the user
         // Playlists section): those must stay thumbnail cards, not round-avatar channel rows.
         Video item = getItem(position);
+        if (item.communityPost != null) {
+            return VIEW_TYPE_POST;
+        }
         if (item.shortsShelf != null) {
             return VIEW_TYPE_SHORTS_SHELF;
         }
@@ -146,7 +203,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         if ((item.isChannel() && !item.isPlaylistAsChannel()) || (item.belongsToChannelUploads() && item.videoId == null)) {
             return VIEW_TYPE_CHANNEL;
         }
-        return mListRows && !item.belongsToShorts() ? VIEW_TYPE_VIDEO_ROW : VIEW_TYPE_VIDEO;
+        if (item.belongsToShorts()) {
+            return VIEW_TYPE_VIDEO;
+        }
+        return mListRows ? VIEW_TYPE_VIDEO_ROW : mGridCards ? VIEW_TYPE_VIDEO_GRID : VIEW_TYPE_VIDEO;
     }
 
     /** Full-span rows (channel results) for the grid's SpanSizeLookup in multi-column layouts. */
@@ -155,7 +215,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             return false;
         }
         int type = getItemViewType(position);
-        return type == VIEW_TYPE_CHANNEL || type == VIEW_TYPE_SHORTS_SHELF;
+        return type == VIEW_TYPE_CHANNEL || type == VIEW_TYPE_SHORTS_SHELF || type == VIEW_TYPE_POST;
     }
 
     /**
@@ -193,12 +253,22 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             return new ShortTileHolder(inflater.inflate(R.layout.item_mobile_shorts_tile, parent, false),
                     mClickListener, mLongClickListener);
         }
+        if (viewType == VIEW_TYPE_POST) {
+            // A tablet's row is far wider than a post should be: 600dp at most, in the middle.
+            int room = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight()
+                    - Math.round(600 * parent.getResources().getDisplayMetrics().density);
+            mPostMargin = Math.max(room / 2, parent.getResources().getDimensionPixelSize(R.dimen.mobile_card_spacing));
+            return mPosts.onCreateViewHolder(parent, 0);
+        }
         if (viewType == VIEW_TYPE_SHORTS_SHELF) {
             return new ShortsShelfHolder(parent.getContext(), mClickListener, mLongClickListener, shelfTilePool());
         }
         VideoViewHolder holder = new VideoViewHolder(inflater.inflate(viewType == VIEW_TYPE_VIDEO_ROW
                 ? R.layout.item_video_row : R.layout.item_video_card, parent, false), mClickListener);
         holder.mShowAvatar = mShowAvatars;
+        if (viewType == VIEW_TYPE_VIDEO_GRID) {
+            holder.compactForGrid();
+        }
         return holder;
     }
 
@@ -210,6 +280,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             ((ShortTileHolder) holder).bind(getItem(position));
         } else if (holder instanceof ShortsShelfHolder) {
             ((ShortsShelfHolder) holder).bind(getItem(position));
+        } else if (holder instanceof com.newtube.mobile.ui.channel.CommunityPostAdapter.Holder) {
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) holder.itemView.getLayoutParams();
+            params.leftMargin = params.rightMargin = mPostMargin;
+            ((com.newtube.mobile.ui.channel.CommunityPostAdapter.Holder) holder).bind(getItem(position).communityPost);
         } else {
             ((VideoViewHolder) holder).bind(getItem(position), mLongClickListener);
             ((VideoViewHolder) holder).bindShortsColumn(shortsColumn(position));
@@ -226,6 +300,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             ((ChannelViewHolder) holder).unbind();
         } else if (holder instanceof ShortTileHolder) {
             ((ShortTileHolder) holder).unbind();
+        } else if (holder instanceof com.newtube.mobile.ui.channel.CommunityPostAdapter.Holder) {
+            mPosts.onViewRecycled((com.newtube.mobile.ui.channel.CommunityPostAdapter.Holder) holder);
         }
     }
 
@@ -513,6 +589,23 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         Video video() { return mVideo; }
         View thumbnailFrame() { return mThumbnailFrame; }
         TextView badge() { return mBadge; }
+
+        void compactForGrid() {
+            VideoCardAdapter.compactForGrid(mTitle, mMeta, mAvatar, mOverflow);
+            float d = itemView.getResources().getDisplayMetrics().density;
+            if (mLiveRing != null) { // the ring sits over the avatar, its size
+                ViewGroup.LayoutParams lp = mLiveRing.getLayoutParams();
+                lp.width = lp.height = Math.round(24 * d);
+                mLiveRing.setLayoutParams(lp);
+            }
+            if (mAvatar2 != null) {
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) mAvatar2.getLayoutParams();
+                lp.width = lp.height = Math.round(18 * d);
+                lp.setMarginStart(Math.round(8 * d));
+                lp.topMargin = Math.round(8 * d);
+                mAvatar2.setLayoutParams(lp);
+            }
+        }
         public VideoViewHolder(@NonNull View itemView, OnVideoClickListener clickListener) {
             super(itemView);
 
@@ -894,7 +987,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                 if (video.isLive || video.isUpcoming) {
                     android.graphics.drawable.GradientDrawable live = (android.graphics.drawable.GradientDrawable)
                             ContextCompat.getDrawable(context, R.drawable.bg_video_badge).mutate();
-                    live.setColor(ContextCompat.getColor(context, R.color.mobile_color_badge_live_bg));
+                    live.setColor(com.newtube.mobile.ui.common.Glass.solidOnDark(ContextCompat.getColor(context, R.color.mobile_color_badge_live_bg)));
                     mBadge.setBackground(live);
                 } else if (mBadge.getBackground() != mBadgeGlass) {
                     mBadge.setBackground(mBadgeGlass);
@@ -1024,7 +1117,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
          * looked blurry next to the YouTube app's. A wide card asks for hq720 whole (1280x720, the app's
          * own); a video without one 404s and the bind's error fallback loads the feed's URL instead.
          */
-        static String sharp(Context context, String url) {
+        public static String sharp(Context context, String url) {
             if (url == null || thumbWidth(context) <= 640) return url;
             java.util.regex.Matcher m = FEED_THUMB.matcher(url);
             return m.matches() ? m.group(1) + "/hq720.jpg" : url;

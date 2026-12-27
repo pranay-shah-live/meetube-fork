@@ -153,6 +153,9 @@
     <string name="meetune_karaoke_on_snack">Đã bật MeeTune AI Karaoke. Đang tách giọng hát, bài hát sẽ phát sau giây lát</string>
     <string name="meetune_karaoke_preparing">Đang tách giọng hát…</string>
     <string name="meetune_karaoke_off_snack">Đã tắt Karaoke</string>
+    <string name="meetune_karaoke_off_title">Tắt Karaoke?</string>
+    <string name="meetune_karaoke_off_message">Bài hát sẽ phát lại cùng giọng hát.</string>
+    <string name="meetune_karaoke_off_action">Tắt</string>
     <string name="meetune_karaoke_download">Tải xuống (%1$d MB)</string>
     <string name="meetune_karaoke_download_message">Để tách giọng hát, MeeTune sẽ tải mô hình YkAI một lần (%1$d MB). Mô hình chạy trực tiếp trên điện thoại và không tải bất cứ gì lên mạng. MeeTune AI Karaoke đang ở giai đoạn thử nghiệm (Beta) nên có thể chưa tách hết mọi giọng hát.\n\nBạn có thể xóa mô hình YkAI bất cứ lúc nào trong cài đặt MeeTune.</string>
     <string name="meetune_karaoke_downloading_snack">Đang tải MeeTune AI Karaoke</string>
@@ -187,8 +190,6 @@
     <string name="meetune_head_tracking_summary">Âm thanh giữ nguyên vị trí khi bạn xoay đầu, trên các tai nghe có hỗ trợ tính năng này. Áp dụng từ bài tiếp theo</string>
     <string name="meetune_head_tracking_summary_none">Cần Âm thanh không gian của điện thoại: hãy đeo tai nghe có hỗ trợ và bật tính năng này trong phần cài đặt Bluetooth của tai nghe</string>
     <string name="meetune_crossfade">Crossfade (Chuyển bài mượt)</string>
-    <string name="meetune_volume">Âm lượng</string>
-    <string name="meetune_volume_note" formatted="false">Chỉ áp dụng cho bài hát; MeeTube giữ riêng mức Âm lượng trình phát. Mức trên 100% giúp tăng âm lượng cho các bài hát nhỏ hoặc điện thoại loa nhỏ. Mức quá cao có thể làm méo tiếng hoặc hỏng loa</string>
     <string name="meetune_crossfade_off">Tắt</string>
     <string name="meetune_crossfade_seconds">%1$d giây</string>
     <string name="meetune_automix">MeeTuneMix</string>
@@ -215,7 +216,7 @@
     <string name="meetune_stream_normal_summary">Khoảng 128 kbps, tốn ít dữ liệu hơn</string>
     <string name="meetune_stream_low">Thấp</string>
     <string name="meetune_stream_low_summary">Khoảng 70 kbps, dành cho mạng chậm hoặc tiết kiệm dữ liệu</string>
-    <string name="meetune_download_high_summary">AAC 128 kbps, chất lượng âm thanh tốt nhất khi tải bài hát</string>
+    <string name="meetune_download_high_summary">Âm thanh như khi nghe trực tuyến: Opus tới 160 kbps, hoặc AAC 256 với Premium</string>
     <string name="meetune_download_low_summary">AAC 48 kbps, dung lượng chỉ khoảng một phần ba</string>
     <plurals name="meetune_download_count">
         <item quantity="one">%1$d bài hát trên điện thoại này</item>
@@ -352,8 +353,6 @@
     <string name="meetune_smooth_switch_summary">Khi bạn bỏ qua, quay lại hoặc chọn bài khác, bài đang phát sẽ nhỏ dần và bài tiếp theo to dần lên</string>
     <string name="meetune_cover_glow">Hiệu ứng phát sáng ảnh bìa</string>
     <string name="meetune_cover_glow_summary">Một vầng sáng nhẹ phía sau mỗi ảnh bìa. Tắt đi để cuộn mượt hơn</string>
-    <string name="meetune_cover_card">Ảnh bìa dạng thẻ</string>
-    <string name="meetune_cover_card_summary">Ở các kiểu Glacier, ảnh bìa là một thẻ bo góc với vầng sáng theo màu của nó, như Reels. Khi tắt, ảnh bìa phủ kín phần trên màn hình</string>
     <string name="meetune_lyrics_font">Phông chữ lời bài hát</string>
     <string name="meetune_lyrics_motion">Hiệu ứng lời bài hát</string>
     <string-array name="meetune_lyrics_fonts">
@@ -385,6 +384,9 @@
     <string name="meetune_downloads_paused">Đã tạm dừng %1$d lượt tải</string>
     <string name="meetune_downloads_resumed">Đã tiếp tục %1$d lượt tải</string>
     <string name="meetune_downloads_cancelled">Đã hủy %1$d lượt tải</string>
+    <string name="meetune_downloads_delete_title">Xóa bản tải xuống (%1$d)?</string>
+    <string name="meetune_downloads_delete_body">Các tệp bài hát sẽ bị xóa khỏi điện thoại này. Không thể hoàn tác.</string>
+    <string name="meetune_downloads_deleted">Đã xóa %1$d bản tải xuống</string>
     <string name="meetune_downloads_none_coming">Không có gì đang tải</string>
     <string name="meetune_local">Nhạc trên điện thoại</string>
     <string name="meetune_local_summary">Tệp nhạc của bạn</string>
@@ -406,4 +408,34 @@
     <plurals name="meetune_offline_kept">
         <item quantity="other">Đã giữ %1$d bài hát, %2$s</item>
     </plurals>
+    <string name="meetune_player_style_minimal">Kiểu Minimal</string>
+    <string name="meetune_player_appearance">Giao diện trình phát</string>
+    <string name="meetune_player_appearance_summary">Chủ đề, thanh tua và bố cục trình phát</string>
+    <string name="meetune_back_to_menu">Quay lại menu bài hát</string>
+    <string name="meetune_min_theme">Chủ đề trình phát</string>
+    <string name="meetune_cover_style">Kiểu ảnh bìa</string>
+    <string name="meetune_min_seek">Kiểu thanh tua</string>
+    <string name="meetune_min_default">Mặc định</string>
+    <string name="meetune_min_legacy">Cổ điển</string>
+    <string name="meetune_min_simple">Đơn giản</string>
+    <string name="meetune_cover_immersive">Tràn màn hình</string>
+    <string name="meetune_cover_vinyl">Đĩa than</string>
+    <string name="meetune_cover_vinyl_legacy">Đĩa than cổ điển</string>
+    <string name="meetune_cover_card">Thẻ</string>
+    <string name="meetune_min_capsule">Viên nang</string>
+    <string name="meetune_min_waveform">Dạng sóng</string>
+    <string name="meetune_min_tall">Ảnh bìa 4:3</string>
+    <string name="meetune_min_total">Hiện tổng thời lượng</string>
+    <string name="meetune_min_no_volume">Ẩn thanh âm lượng</string>
+    <string name="meetune_min_no_handle">Ẩn tay cầm trình phát</string>
+    <string name="meetune_artist_none">Bài hát này không có trang nghệ sĩ</string>
+    <string name="meetune_cache">Lưu vào bộ nhớ đệm</string>
+    <string name="meetune_caching">Đang lưu bài hát vào bộ nhớ đệm: %1$d</string>
+    <string name="meetune_cache_done">Bài hát trong bộ nhớ đệm: %1$d trên %2$d</string>
+    <string name="meetune_cache_off">Không thể lưu bài hát vào bộ nhớ đệm khi đang bật phát SABR</string>
+    <string name="meetune_delete_downloads">Xóa bản tải xuống</string>
+    <string name="meetune_no_downloads">Chưa tải xuống bài hát nào trong số này</string>
+    <string name="meetune_remove_cards_ask">Xóa %1$d mục khỏi thư viện? Danh sách phát do bạn tạo sẽ bị xóa vĩnh viễn.</string>
+    <string name="meetune_swipe_anywhere">Vuốt xuống ở bất kỳ đâu để thu nhỏ</string>
+    <string name="meetune_swipe_anywhere_summary">Vuốt xuống từ bất kỳ phần nào của trình phát để thu nhỏ. Khi tắt, chỉ vuốt từ phía trên mới thu nhỏ</string>
 </resources>

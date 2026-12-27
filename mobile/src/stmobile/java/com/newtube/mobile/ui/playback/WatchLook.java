@@ -3,6 +3,8 @@ package com.newtube.mobile.ui.playback;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.liskovsoft.smartyoutubetv2.tv.R;
+
 /**
  * MEETUBE(watch-look): Settings > Customization - the watch page compact (default) or classic, and
  * which player buttons show (PlayerButton reads them).
@@ -27,20 +29,59 @@ public final class WatchLook {
         prefs(context).edit().putBoolean(KEY_CLASSIC, classic).apply();
     }
 
+    /** Settings > Player buttons > Speed button: the top bar button a speed button takes the place
+     *  of ("mobile_player_cast", "mobile_player_subtitles" or "mobile_player_audio"), or "" for none. */
+    public static String speedReplaces(Context context) {
+        return prefs(context).getString("speed_button_for", "");
+    }
+
+    public static void setSpeedReplaces(Context context, String button) {
+        prefs(context).edit().putString("speed_button_for", button).apply();
+        if (!button.isEmpty()) {
+            setShown(context, button, true); // picking a hidden spot would show nothing
+        }
+    }
+
     /** {@code button} is the layout id's name ("mobile_player_cast"). */
     public static boolean isShown(Context context, String button) {
-        return !prefs(context).getBoolean(KEY_HIDDEN + button, false);
+        // the Yandex voice button starts hidden: the viewer turns it on in Player buttons
+        return !prefs(context).getBoolean(KEY_HIDDEN + button, "mobile_player_voice_pill".equals(button));
     }
 
     public static void setShown(Context context, String button, boolean shown) {
         prefs(context).edit().putBoolean(KEY_HIDDEN + button, !shown).apply();
     }
 
+    /** The speed, quality and audio track buttons by the seek bar: round icons, or text pills ("1x"). */
+    public static boolean iconPills(Context context) {
+        return prefs(context).getBoolean("player_pills_icons", false);
+    }
+
+    public static void setIconPills(Context context, boolean icons) {
+        prefs(context).edit().putBoolean("player_pills_icons", icons).apply();
+    }
+
+    // MEETUBE(issue #597): the gear menu's rows, by label, for videos and for Shorts each. "More" has no
+    // switch, so the sheet is never empty.
+    public static final int[] VIDEO_MENU = {R.string.mobile_player_quality, R.string.mobile_player_audio_track,
+            R.string.mobile_player_subtitles, R.string.mobile_transcript, R.string.mobile_ask_title,
+            R.string.mobile_player_speed, R.string.mobile_settings_equalizer, R.string.mobile_settings_volume_boost,
+            R.string.mobile_player_autoplay, R.string.mobile_player_sleep_timer, R.string.party_title, R.string.mobile_player_pip,
+            R.string.mobile_settings_ambient};
+    /** Shorts have all of those, and these. */
+    public static final int[] SHORTS_MENU = {R.string.mobile_menu_watch_regular, R.string.mobile_shorts_autoscroll,
+            R.string.not_interested, R.string.not_recommend_channel};
+
+    /** What a gear menu row is called in {@link #isShown}. */
+    public static String menuKey(Context context, boolean shorts, int label) {
+        return (shorts ? "shorts_menu_" : "video_menu_") + context.getResources().getResourceEntryName(label);
+    }
+
     // The watch page's button row in the order picked in Settings > Player buttons (#393).
     public static final String KEY_ORDER = "watch_button_order";
-    /** Layout id names, in the layouts' own order; Like stands for its Like / Dislike pill. */
+    /** Layout id names, in the order they start in; Like stands for its Like / Dislike pill. */
     public static final String[] WATCH_BUTTONS = {"mobile_watch_like", "mobile_watch_save", "mobile_watch_share",
-            "mobile_watch_ask", "mobile_watch_music", "mobile_watch_download"};
+            "mobile_watch_party", "mobile_watch_ask", "mobile_watch_music", "mobile_watch_download"};
 
     public static java.util.List<String> watchOrder(Context context) {
         return order(context, KEY_ORDER, WATCH_BUTTONS);
@@ -56,6 +97,26 @@ public final class WatchLook {
     public static final String[] SHORTS_SIDE = {"mobile_shorts_like", "mobile_shorts_dislike", "mobile_shorts_comments",
             "mobile_shorts_share", "mobile_shorts_save", "mobile_shorts_more"};
     public static final String[] SHORTS_TOP = {"mobile_shorts_download", "mobile_shorts_mute", "mobile_shorts_search"};
+    // The column's side (left for left-handed use) and the extra space between its buttons, in dp.
+    private static final String KEY_SHORTS_LEFT = "shorts_side_left";
+    private static final String KEY_SHORTS_GAP = "shorts_side_gap";
+    public static final int SHORTS_GAP_MAX = 24;
+
+    public static boolean shortsLeft(Context context) {
+        return prefs(context).getBoolean(KEY_SHORTS_LEFT, false);
+    }
+
+    public static void setShortsLeft(Context context, boolean left) {
+        prefs(context).edit().putBoolean(KEY_SHORTS_LEFT, left).apply();
+    }
+
+    public static int shortsGap(Context context) {
+        return Math.max(0, Math.min(SHORTS_GAP_MAX, prefs(context).getInt(KEY_SHORTS_GAP, 0)));
+    }
+
+    public static void setShortsGap(Context context, int dp) {
+        prefs(context).edit().putInt(KEY_SHORTS_GAP, dp).apply();
+    }
 
     /** The saved order of {@code buttons}; unknown names drop out, a button added later goes last. */
     public static java.util.List<String> order(Context context, String key, String[] buttons) {
@@ -95,6 +156,7 @@ public final class WatchLook {
                 }
             }
         }
+        lightParty(activity);
         if (chips.size() < 2) return;
         int first = margin(row.getChildAt(0)), rest = margin(row.getChildAt(1));
         for (android.view.View chip : chips) {
@@ -106,6 +168,47 @@ public final class WatchLook {
             if (chip.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
                 ((android.view.ViewGroup.MarginLayoutParams) chip.getLayoutParams()).setMarginStart(i == 0 ? first : rest);
             }
+        }
+    }
+
+    /**
+     * While a party is on, its outline is on the time pill, the logo pill of MeeTube's and MeeTune's tabs and
+     * the song player's More button, and the watch page's Party button wears the accent.
+     */
+    public static void lightParty(android.app.Activity activity) {
+        com.newtube.mobile.ui.party.PartyOutline.apply(activity.findViewById(R.id.mobile_brand_glass), 0);
+        com.newtube.mobile.ui.party.PartyOutline.apply(activity.findViewById(R.id.meetune_brand), 0);
+        android.view.View more = activity.findViewById(R.id.meetune_player_more);
+        if (more != null) com.newtube.mobile.ui.party.PartyOutline.apply((android.view.View) more.getParent(), 0);
+        com.newtube.mobile.ui.party.PartyOutline.apply(activity.findViewById(R.id.mobile_player_time), 0);
+        com.newtube.mobile.ui.party.PartyOutline.apply(activity.findViewById(R.id.mobile_player_live), // bg_mobile_live_chip's corners
+                10 * activity.getResources().getDisplayMetrics().density);
+        android.view.ViewGroup pill = activity.findViewById(R.id.mobile_watch_party);
+        if (pill == null) return;
+        boolean on = com.newtube.mobile.ui.party.Party.isOn();
+        int accent = com.newtube.mobile.ui.common.Accent.index(activity), start = com.newtube.mobile.ui.common.Accent.START[accent];
+        int left = pill.getPaddingLeft(), top = pill.getPaddingTop(), right = pill.getPaddingRight(), bottom = pill.getPaddingBottom();
+        if (on) {
+            float dp = activity.getResources().getDisplayMetrics().density;
+            android.graphics.drawable.GradientDrawable lit = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{start, com.newtube.mobile.ui.common.Accent.END[accent]});
+            lit.setCornerRadius(18 * dp);
+            int inset = Math.round(6 * dp); // as mobile_watch_pill_bg_touch
+            pill.setBackground(new android.graphics.drawable.InsetDrawable(lit, 0, inset, 0, inset));
+        } else {
+            pill.setBackgroundResource(R.drawable.mobile_watch_pill_bg_touch);
+        }
+        pill.setPadding(left, top, right, bottom); // an inset background brings its own
+        int ink = !on ? androidx.core.content.ContextCompat.getColor(activity, R.color.mobile_color_on_surface)
+                : androidx.core.graphics.ColorUtils.calculateLuminance(start) > 0.4 ? 0xFF000000 : 0xFFFFFFFF;
+        for (int i = 0; i < pill.getChildCount(); i++) {
+            android.view.View child = pill.getChildAt(i);
+            if (child instanceof android.widget.TextView) {
+                ((android.widget.TextView) child).setTextColor(ink);
+                ((android.widget.TextView) child).setText(com.newtube.mobile.ui.party.PartySync.counted( // the chat's
+                        activity.getString(R.string.party_title), com.newtube.mobile.ui.party.Party.unread()));
+            }
+            else ((android.widget.ImageView) child).setImageTintList(android.content.res.ColorStateList.valueOf(ink));
         }
     }
 

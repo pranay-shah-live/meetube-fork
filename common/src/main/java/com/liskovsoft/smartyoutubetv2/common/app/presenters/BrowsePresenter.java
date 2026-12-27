@@ -92,7 +92,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private boolean mViewResumed;
     private BrowseSection mCurrentSection;
     private Video mCurrentVideo;
-    private long mLastUpdateTimeMs = -1;
+    private static final long HOME_STALE_MS = 3 * 60 * 60 * 1_000;
     private int mBootSectionIndex;
     private int mBootstrapSectionId = -1;
     /**
@@ -186,7 +186,36 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private io.reactivex.rxjava3.observables.ConnectableObservable<List<MediaGroup>> mBootPrefetch;
     private Disposable mBootPrefetchConnection;
     private long mBootPrefetchStartMs;
+    private long mBootPrefetchMaxAgeMs = BOOT_PREFETCH_MAX_AGE_MS;
     private final Runnable mDropBootPrefetch = () -> dropBootPrefetch("unclaimed");
+
+    /** MEETUBE(issue #545): Home shows no videos of its own (Settings > Feeds > Home feed); its chips still do. */
+    private static volatile boolean sHomeFeedOff;
+    private static boolean sHomeShortsAsked;
+
+    public static void setHomeFeedOff(boolean off) {
+        sHomeFeedOff = off;
+    }
+
+    /** MEETUBE(issue #706): the phone's own way to hide a section from its menu; null, it is switched off. */
+    @Nullable
+    private static java.util.function.BiConsumer<Context, Integer> sSectionHider;
+
+    public static void setSectionHider(java.util.function.BiConsumer<Context, Integer> hider) {
+        sSectionHider = hider;
+    }
+
+    public void hideSection(int sectionId) {
+        if (sSectionHider != null) {
+            sSectionHider.accept(getContext(), sectionId);
+        } else {
+            enableSection(sectionId, false);
+        }
+    }
+
+    public static boolean isHomeFeedOff() {
+        return sHomeFeedOff;
+    }
 
     public static void setBootPrefetchEnabled(boolean enabled) {
         sBootPrefetchEnabled = enabled;
@@ -228,6 +257,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
     public static void unhold() {
         sInstance = null;
+    }
+
+    /** Drops any stale section left on the singleton across a fresh launcher open when session restore is off. */
+    public void resetCurrentSection() {
+        mCurrentSection = null;
     }
 
     @Override
@@ -274,11 +308,23 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void refreshIfNeeded() {
-        if (getView() == null || !isHomeSection() || mLastUpdateTimeMs == -1 || System.currentTimeMillis() - mLastUpdateTimeMs < 3 * 60 * 60 * 1_000) {
+        if (getView() == null || !isHomeSection() || !isSectionStale(HOME_STALE_MS)) {
             return;
         }
 
         refresh(false);
+    }
+
+    /**
+     * The section on screen last got its list more than {@code ageMs} ago, and isn't loading now
+     * (a paced Home walk waiting for a scroll is not loading). The time is the section's own: a
+     * visit to another tab and back within {@link #SECTION_FRESH_MS} used to lose it, and Home
+     * never refreshed again.
+     */
+    public boolean isSectionStale(long ageMs) {
+        Long fetchedMs = mCurrentSection != null ? mSectionFetchTimeMs.get(mCurrentSection.getId()) : null;
+        return fetchedMs != null && System.currentTimeMillis() - fetchedMs >= ageMs
+                && (!RxHelper.isAnyActionRunning(mActions) || (mHomeWalkActive && mHomeWalkDelivered));
     }
 
     private void saveSelectedItems() {
@@ -830,10 +876,6 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
     }
 
-    private void updateRefreshTime() {
-        mLastUpdateTimeMs = System.currentTimeMillis();
-    }
-
     /**
      * TTL applies only to remote row/grid sections. History is exempt — the user expects a
      * just-watched video to appear the moment they return to it. Local/settings sections are
@@ -930,8 +972,6 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 getView().showProgressBar(false);
                 break;
         }
-
-        updateRefreshTime();
     }
 
     private void updateSettingsGrid(BrowseSection section, Callable<List<SettingsItem>> items) {
@@ -975,6 +1015,17 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
         
+        if (sHomeFeedOff && section.getId() == MediaGroup.TYPE_HOME) {
+            getView().showProgressBar(false);
+            getView().showError(null); // the page that says it's off
+            if (groups != null && !sHomeShortsAsked) {
+                // The Shorts tab's picks for the account come out of Home's first page: once, unseen.
+                sHomeShortsAsked = true;
+                Disposable unused = groups.take(1).subscribe(page -> {}, error -> sHomeShortsAsked = false);
+            }
+            return;
+        }
+
         getView().showProgressBar(true);
 
         VideoGroup firstGroup = VideoGroup.from(section);
@@ -1106,7 +1157,17 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
      * within its TTL (then it is repainted from FeedCache without a fetch).
      */
     public void prefetchBootSection() {
-        if (!sBootPrefetchEnabled || mBootPrefetch != null || getView() != null
+        prefetchBootSection(BOOT_PREFETCH_MAX_AGE_MS);
+    }
+
+    /**
+     * {@link #prefetchBootSection()} that waits {@code maxAgeMs} for Browse to claim it: a share link
+     * opens the player with no Home beneath, and Home is only created when the viewer minimizes -
+     * minutes later, to a skeleton while its first /browse ran (the player starts this once its
+     * video plays).
+     */
+    public void prefetchBootSection(long maxAgeMs) {
+        if (!sBootPrefetchEnabled || sHomeFeedOff || mBootPrefetch != null || getView() != null
                 || getSidebarService().getBootSectionId() != MediaGroup.TYPE_HOME) {
             return;
         }
@@ -1122,7 +1183,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mBootPrefetch = groups.replay();
         mBootPrefetchConnection = mBootPrefetch.connect();
         mBootPrefetchStartMs = SystemClock.elapsedRealtime();
-        Utils.postDelayed(mDropBootPrefetch, BOOT_PREFETCH_MAX_AGE_MS);
+        mBootPrefetchMaxAgeMs = maxAgeMs;
+        Utils.postDelayed(mDropBootPrefetch, maxAgeMs);
         NetPath.log("home-prefetch start");
     }
 
@@ -1139,7 +1201,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         Utils.removeCallbacks(mDropBootPrefetch);
 
         long ageMs = SystemClock.elapsedRealtime() - mBootPrefetchStartMs;
-        if (section.getId() != MediaGroup.TYPE_HOME || ageMs > BOOT_PREFETCH_MAX_AGE_MS) {
+        if (section.getId() != MediaGroup.TYPE_HOME || ageMs > mBootPrefetchMaxAgeMs) {
             connection.dispose();
             NetPath.log("home-prefetch dropped reason=" + (section.getId() != MediaGroup.TYPE_HOME ? "other-section" : "stale")
                     + " ageMs=" + ageMs);
@@ -1516,7 +1578,6 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
         wakeHomeWalk(); // a parked Home walk notices its disposal now, not at its next poll
         Utils.removeCallbacks(mRefreshSection);
-        mLastUpdateTimeMs = -1;
         mBrowseProcessor.dispose();
     }
 

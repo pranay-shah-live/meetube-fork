@@ -24,7 +24,6 @@
     <string name="mobile_settings_search_kw_app_icon">ícone ícone do app launcher logo tela inicial clássico fantasia vidro coração rubi play escuro chama fogo</string>
     <string name="mobile_settings_search_kw_quality">resolução qualidade 4k 1080p 720p hd economia de dados dados móveis</string>
     <string name="mobile_settings_search_kw_loudness">volume normalização volume automático baixo alto</string>
-    <string name="mobile_settings_search_kw_player_volume">baixo alto som amplificar ganho volume do player 125 150 175 200</string>
     <string name="mobile_settings_search_kw_captions">legendas cc closed captions</string>
     <string name="mobile_settings_search_kw_sponsorblock">sponsorblock pular patrocínios anúncios segmentos aberturas</string>
     <string name="mobile_settings_search_kw_dearrow">dearrow isca de clique títulos miniaturas</string>
@@ -50,4 +49,10 @@
     <string name="mobile_settings_search_kw_stable_volume">volume estável drc compressão faixa dinâmica áudio baixo alto</string>
     <string name="mobile_settings_search_kw_equalizer">equalizador eq áudio graves agudos frequências bandas predefinições personalizado som</string>
     <string name="mobile_settings_search_web_signin">chat google login cookies conta sessão enviar mensagem</string>
+
+    <!-- issue #740 -->
+    <string name="mobile_settings_search_kw_renderer">textureview surfaceview renderização saída hdr travando</string>
+    <string name="mobile_settings_search_kw_solid">transparente transparência opaco sólido vidro desfoque og</string>
+    <string name="mobile_settings_search_kw_lite">lite leve lento desempenho rápido fluido bateria economia</string>
+    <string name="mobile_settings_search_kw_links">url endereço padrão navegador compartilhar whatsapp telegram</string>
 </resources>

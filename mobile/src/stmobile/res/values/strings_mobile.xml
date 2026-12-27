@@ -18,6 +18,31 @@
     <string name="mobile_player_quality">Quality</string>
     <!-- Gear-sheet row and sheet title for choosing the audio language (dubbed videos only). -->
     <string name="mobile_player_audio_track">Audio track</string>
+    <!-- MEETUBE(voice-over): Yandex voice translation (VoiceOver) -->
+    <string name="mobile_player_voice">Voice translation</string>
+    <string name="mobile_voice_translate">Translate the voice</string>
+    <string name="mobile_voice_stop">Stop the translation</string>
+    <string name="mobile_voice_from">Video language</string>
+    <string name="mobile_voice_to">Translate to</string>
+    <string name="mobile_voice_language_auto">Detect automatically</string>
+    <string name="mobile_voice_language_auto_found">Detect automatically (%1$s)</string>
+    <string name="mobile_voice_volume">Translation volume</string>
+    <string name="mobile_voice_original_volume">Original volume</string>
+    <string name="mobile_voice_note">Voices by Yandex. MeeTube talks to the same service the Yandex Browser uses (through the open source vot.js), so it can stop working if Yandex changes it. The video\'s address and sound go to Yandex.</string>
+    <string name="mobile_voice_status_off">Off</string>
+    <string name="mobile_voice_status_asking">Asking Yandex…</string>
+    <string name="mobile_voice_status_sending">Sending the video\'s sound to Yandex, %1$d%%</string>
+    <string name="mobile_voice_status_translating">Translating. This takes a few minutes for a new video</string>
+    <string name="mobile_voice_status_translating_eta">Translating, about %1$d min left</string>
+    <string name="mobile_voice_status_playing">Playing the translation</string>
+    <string name="mobile_voice_status_part">Playing the first part, translating the rest</string>
+    <string name="mobile_voice_error_generic">The translation stopped</string>
+    <string name="mobile_voice_error_live">Live streams can\'t be translated</string>
+    <string name="mobile_voice_error_same">The video is already in %1$s. Pick another language</string>
+    <string name="mobile_voice_error_account">Yandex wants a signed in account for this video</string>
+    <string name="mobile_voice_error_refused">Yandex couldn\'t translate this video</string>
+    <string name="mobile_voice_error_slow">Yandex is taking too long. Try again later</string>
+    <string name="mobile_voice_error_network">Couldn\'t reach Yandex. Tap Translate to try again</string>
     <string name="mobile_player_subtitles">Subtitles</string>
     <string name="mobile_player_speed">Playback speed</string>
     <!-- MEETUBE(sleep-timer): gear-sheet row + sheet title, and its states. -->
@@ -253,6 +278,10 @@
     <string name="mobile_comments_edit">Edit</string>
     <string name="mobile_comments_edited">Comment edited</string>
     <string name="mobile_comments_edit_failed">Couldn\'t edit the comment</string>
+    <string name="mobile_comments_report">Report</string>
+    <string name="mobile_comments_report_title">Report comment</string>
+    <string name="mobile_comments_reported">Report sent</string>
+    <string name="mobile_comments_report_failed">Couldn\'t report the comment</string>
     <string name="mobile_comments_delete_failed">Couldn\'t delete the comment</string>
     <plurals name="mobile_comments_replies">
         <item quantity="one">%1$d reply</item>
@@ -263,6 +292,16 @@
     <string name="mobile_live_chat_entry">Live chat</string>
     <string name="mobile_live_chat_title">Live chat</string>
     <string name="mobile_live_chat_empty">Waiting for messages&#8230;</string>
+    <string name="mobile_live_chat_filter">Chat filter</string>
+    <string name="mobile_live_chat_top">Top messages</string>
+    <string name="mobile_live_chat_top_summary">Shows most messages and leaves out likely spam</string>
+    <string name="mobile_live_chat_all">All messages</string>
+    <string name="mobile_live_chat_all_summary">Shows every message, likely spam too</string>
+    <string name="mobile_live_chat_gift">Sent a gift</string>
+    <string name="mobile_live_chat_name_copied">%1$s copied</string>
+    <string name="mobile_live_chat_latest">Jump to the newest message</string>
+    <string name="mobile_live_chat_pin_hide">Hide the pinned message</string>
+    <string name="mobile_live_chat_gift_count" translatable="false">x%1$d</string>
 
     <string name="mobile_sheet_close">Close</string>
 
@@ -276,6 +315,17 @@
     <string name="mobile_channel_search_close">Close search</string>
     <string name="mobile_search_button">Search</string>
     <string name="mobile_search_voice">Voice search</string>
+    <string name="mobile_search_hum">Hum to search a song</string>
+    <string name="mobile_search_hum_listening">Listening… hum, whistle or sing the tune</string>
+    <string name="mobile_search_hum_searching">Finding the song…</string>
+    <string name="mobile_search_hum_none">No song matched. Try humming a little longer.</string>
+    <string name="mobile_search_hum_error">Couldn\'t reach song search. Check your connection.</string>
+    <string name="mobile_search_hum_mic">Hum search needs the microphone</string>
+    <string name="mobile_settings_hum_search">Hum to search</string>
+    <string name="mobile_settings_hum_search_summary">A music note in Search finds a song you hum, whistle or sing. The microphone is used only while it listens.</string>
+    <string name="mobile_settings_speed_button">Speed button</string>
+    <string name="mobile_settings_speed_button_off">Off</string>
+    <string name="mobile_settings_speed_button_instead">In place of %1$s</string>
     <!-- The NW arrow on a suggestion row: puts the text into the field without searching. -->
     <string name="mobile_search_insert">Refine this search</string>
     <string name="mobile_search_clear">Clear search</string>
@@ -372,9 +422,11 @@
 
     <!-- Speed sheet (sheet_mobile_speed / showSpeedSheet) -->
     <string name="mobile_speed_normal">Normal</string>
+    <string name="mobile_player_pitch">Pitch</string>
     <string name="mobile_speed_more">More speeds</string>
     <string name="mobile_speed_toast">Playback speed: %1$s</string>
     <string name="mobile_frost_off_toast">Frosted buttons can\'t blur this video, so they\'re see-through for it</string>
+    <string name="mobile_frost_off_hdr_toast">Frosted buttons can\'t blur HDR videos, so they\'re see-through for this one</string>
     <string name="mobile_signin_title">Sign in</string>
     <string name="mobile_signin_lead">Connect your Google account to get your subscriptions, playlists and history.</string>
     <string name="mobile_signin_step1_title">Tap \u201cContinue with Google\u201d</string>
@@ -414,7 +466,7 @@
     <string name="mobile_empty_signin_section">Sign in to see your %1$s</string>
     <string name="mobile_empty_signin_generic">Sign in to see this content</string>
     <!-- Per-section wording (SignInCopy) - "Sign in to see your %1$s" read "your My videos". -->
-    <string name="mobile_empty_signin_subscriptions">Sign in to see your subscriptions</string>
+    <string name="mobile_empty_signin_subscriptions">Subscribe to a channel to see its videos here, or sign in to see your account\'s subscriptions</string>
     <string name="mobile_empty_signin_channels">Sign in to see the channels you follow</string>
     <string name="mobile_empty_signin_playlists">Sign in to see your playlists</string>
     <string name="mobile_empty_signin_my_videos">Sign in to see your videos</string>
@@ -472,6 +524,14 @@
     <string name="mobile_settings_gesture_volume_summary">Up and down on the right of the fullscreen video</string>
     <string name="mobile_settings_gesture_seek">Swipe to seek</string>
     <string name="mobile_settings_gesture_seek_summary">Sideways on the video</string>
+    <string name="mobile_settings_gesture_hold_speed">Hold for 2x speed</string>
+    <string name="mobile_settings_gesture_hold_speed_summary">Press and hold the video to play it faster</string>
+    <string name="mobile_settings_auto_fullscreen">Open videos in full screen</string>
+    <string name="mobile_settings_auto_fullscreen_summary">A wide video turns to landscape as soon as it starts</string>
+    <string name="mobile_settings_pull_down_action">Pull down gesture</string>
+    <string name="mobile_settings_pull_down_upright">Upright full screen</string>
+    <string name="mobile_settings_pull_down_fullscreen">Full screen</string>
+    <string name="mobile_settings_pull_down_fullscreen_summary">Wide videos turn to landscape</string>
     <string name="mobile_settings_double_tap_seek">Double-tap to seek</string>
     <!-- Default-locale twins of the values-es overrides below (lint ExtraTranslation). -->
     <string name="subscribed_to_channel">Subscribed</string>
@@ -639,6 +699,7 @@
     <string name="mobile_download_cancel">Cancel download</string>
     <string name="mobile_download_delete">Delete download</string>
     <string name="mobile_download_delete_all">Delete all downloads</string>
+    <string name="mobile_download_play_part">Play downloaded part</string>
     <string name="mobile_download_delete_all_title">Delete all downloads (%1$d)?</string>
     <string name="mobile_download_delete_all_body">The video files are deleted from this device. This can\'t be undone.</string>
     <string name="mobile_download_delete_all_button">Delete all</string>
@@ -706,6 +767,7 @@
         <item quantity="other">%d new videos today</item>
     </plurals>
     <!-- MEETUBE(issue #239): the bell beside Subscribed on a channel page -->
+    <string name="mobile_subs_on_phone">On phone</string>
     <string name="mobile_channel_bell">Notifications for this channel</string>
     <string name="mobile_channel_bell_on">Notifications on for this channel</string>
     <string name="mobile_channel_bell_off">Notifications off for this channel</string>
@@ -785,6 +847,10 @@
     <string name="mobile_about_tv_repo">⭐ Star it on GitHub, or download the APK yourself</string>
     <string name="mobile_about_tv_repo_url" translatable="false">github.com/yashoncode/meetube-tv</string>
     <string name="mobile_about_tv_shot">MeeTube TV’s Home on a TV</string>
+    <string name="mobile_about_desktop_title" translatable="false">MeeTube Desktop</string>
+    <string name="mobile_about_desktop_url" translatable="false">github.com/yashoncode/meetube-desktop</string>
+    <string name="mobile_about_desktop_text">MeeTube on your computer, for Windows, Linux and Mac. It’s in beta, so tell me what breaks.</string>
+    <string name="mobile_about_desktop_button">Get it on my computer</string>
     <string name="mobile_about_reporters">Issue reporters</string>
     <string name="mobile_about_reporters_summary">Thanks to all issue reporters</string>
     <string name="mobile_about_reporters_note">Thank you to everyone who opened an issue. Every report and idea made MeeTube better.</string>
@@ -800,6 +866,10 @@
     <string name="mobile_about_contributors_built_on">Built on</string>
     <string name="mobile_about_credit_zh_tw">Traditional Chinese translation (#14)</string>
     <string name="mobile_about_credit_ru">Russian translation (#194)</string>
+    <string name="mobile_about_credit_tr">Turkish translation (#569)</string>
+    <string name="mobile_about_credit_zh_cn">Simplified Chinese translation (#594)</string>
+    <string name="mobile_about_credit_lyrics">Lyrics that wrap to fit the screen, download menu fix (#584, #560)</string>
+    <string name="mobile_about_credit_history">Restore last session, and fixes for History removal, MeeTune likes, the media notification and Shorts links (#693, #691, #690, #688, #716)</string>
     <string name="mobile_about_credit_vi">Vietnamese translation and changelog (#315)</string>
     <string name="mobile_about_credit_signin">Web account sign-in fix for regions YouTube refuses (#422)</string>
     <string name="mobile_about_credit_storage">Smaller caches on phones low on storage or memory (#434)</string>
@@ -932,4 +1002,10 @@
     <string name="mobile_notifications_history_empty">No missed notifications. New uploads MeeTube notified you about stay here for a day.</string>
     <string name="mobile_notifications_history_deleted">Removed from history</string>
     <string name="mobile_mini_needs_keep_activities">The mini player needs Don\'t keep activities turned off in Developer options</string>
+    <string name="mobile_search_no_voice">No voice input app on this phone. Install Google or another voice typing app to search by voice.</string>
+    <string name="mobile_incognito">Incognito</string>
+    <string name="mobile_incognito_turn_on">Turn on incognito</string>
+    <string name="mobile_incognito_turn_off">Turn off incognito</string>
+    <string name="mobile_incognito_sub">Plays and searches aren\'t saved</string>
+    <string name="mobile_incognito_summary">What you watch, play and search isn\'t saved, on this phone or on your account, until you turn it off</string>
 </resources>

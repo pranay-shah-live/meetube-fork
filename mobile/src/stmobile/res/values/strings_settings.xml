@@ -42,6 +42,10 @@
     <string name="mobile_settings_privacy_summary">Watch and search history</string>
     <string name="mobile_settings_downloads_summary">Folder, quality, auto download</string>
     <string name="mobile_settings_download_quality">Download quality</string>
+    <string name="mobile_settings_download_audio_format">Audio download format</string>
+    <string name="mobile_settings_download_audio_m4a">M4A (YouTube\'s own)</string>
+    <string name="mobile_settings_download_audio_m4a_desc">Saved as YouTube sends it, nothing lost, ready right away</string>
+    <string name="mobile_settings_download_audio_mp3_desc">Converted on the phone after the download, plays in any player. YouTube\'s audio is usually 128 kbps, so a higher bitrate keeps more of it but can\'t add detail</string>
     <string name="mobile_settings_download_ask">Ask each time</string>
     <string name="mobile_settings_download_best">Best available</string>
     <string name="mobile_settings_auto_download">Auto download</string>
@@ -52,6 +56,8 @@
     <string name="mobile_settings_auto_quality">Auto download quality</string>
     <string name="mobile_settings_download_gallery">Show downloads in Gallery and Files</string>
     <string name="mobile_settings_download_gallery_summary">Off, new downloads stay inside MeeTube, hidden from your gallery and file managers</string>
+    <string name="mobile_settings_download_cover">Cover art in audio files</string>
+    <string name="mobile_settings_download_cover_summary">Songs and audio you download carry their cover, title and artist, so other music apps show them</string>
     <string name="mobile_settings_download_wifi">Download on Wi-Fi only</string>
     <string name="mobile_settings_download_wifi_summary">On mobile data, downloads wait and start once you are back on Wi-Fi</string>
     <string name="mobile_download_wifi_wait">Queued. It downloads once you are on Wi-Fi</string>
@@ -85,6 +91,16 @@
     <string name="mobile_settings_smart_no_limit">No limit</string>
     <string name="mobile_settings_smart_mobile_data">Use mobile data</string>
     <string name="mobile_settings_smart_mobile_data_summary">Off, it waits for Wi-Fi</string>
+    <string name="mobile_settings_smart_when">When to download</string>
+    <string name="mobile_settings_smart_when_start">New batch starts</string>
+    <string name="mobile_settings_smart_when_any">Any time</string>
+    <string name="mobile_settings_smart_when_any_desc">As soon as the last one is used up</string>
+    <string name="mobile_settings_smart_when_night">At night</string>
+    <string name="mobile_settings_smart_when_night_desc">Waits for the hours below</string>
+    <string name="mobile_settings_smart_night_from">Night starts</string>
+    <string name="mobile_settings_smart_night_until">Night ends</string>
+    <string name="mobile_settings_smart_charging">Only while charging</string>
+    <string name="mobile_settings_smart_charging_summary">Waits until the phone is plugged in</string>
     <string name="mobile_settings_smart_note">Saving a video never counts as a view. A video counts as watched once you play it through, a Short once you play it. A video with nothing at or under the set quality is skipped. Unwatched videos are never deleted to make room.</string>
     <plurals name="mobile_offline_saved_batch">
         <item quantity="one">OFFLINE: your %d saved Smart Offline video</item>
@@ -108,31 +124,49 @@
     <string name="mobile_settings_storage_summary">Phone space and the cache</string>
     <!-- MEETUBE(issue #93) -->
     <string name="mobile_settings_battery">Battery Saver</string>
-    <string name="mobile_settings_battery_manual">Battery saving mode</string>
-    <string name="mobile_settings_battery_manual_summary">Effects off now, whether the phone\'s Battery Saver is on or not</string>
-    <string name="mobile_settings_battery_manual_on">Battery saving mode on</string>
+    <string name="mobile_settings_battery_manual">Lite mode</string>
+    <string name="mobile_settings_battery_manual_summary">For slower phones and longer battery: no animations, blur, glow around videos or autoplay previews</string>
+    <string name="mobile_settings_battery_manual_on">Lite mode on</string>
     <string name="mobile_settings_battery_when">When Battery Saver is on</string>
     <string name="mobile_settings_battery_light">Turn off effects</string>
     <string name="mobile_settings_battery_light_desc">No animations, and plain glass instead of the frosted blur</string>
     <string name="mobile_settings_battery_keep">Keep effects</string>
     <string name="mobile_settings_battery_keep_desc">Everything looks and moves as usual</string>
     <string name="mobile_settings_battery_note">Animations, the frosted glass and the liquid lens redraw the screen many times a second. With Battery Saver on in the phone settings, MeeTube can skip them to save power. They come back when Battery Saver goes off.</string>
-    <string name="mobile_battery_stats_heading">Your battery use</string>
-    <string name="mobile_battery_stats_week">Last 7 days</string>
-    <string name="mobile_battery_stats_value">%1$s watched · %2$d%% battery</string>
-    <string name="mobile_battery_stats_rate">Battery per hour watched</string>
-    <string name="mobile_battery_stats_rate_value">About %1$d%%</string>
-    <string name="mobile_battery_stats_rate_none">Watch unplugged for a while to see it</string>
-    <string name="mobile_battery_stats_note">Battery is how much the whole phone dropped while something played unplugged, screen included, so take it as a guide. Watch time counts videos and songs. Both stay only on this phone.</string>
-    <string name="mobile_battery_suggest_header">Suggested to save battery</string>
-    <string name="mobile_battery_suggest_all">Turn all of these off</string>
-    <string name="mobile_battery_suggest_none">Nothing to change. The settings that use the most battery are already off.</string>
-    <string name="mobile_battery_suggest_refresh">The screen stays at %1$d Hz. Off, Android can drop it to 60 Hz when nothing moves</string>
-    <string name="mobile_battery_suggest_ambient">Reads the video\'s colours many times a second to light the space around it</string>
-    <string name="mobile_battery_suggest_autoplay">Plays videos while you scroll, using the screen, the decoder and data</string>
-    <string name="mobile_battery_suggest_effect">Snow, petals or stars keep moving behind the page</string>
+    <string name="mobile_battery_week_label">watched in the last 7 days</string>
+    <string name="mobile_battery_week_used">%1$d%% battery used</string>
+    <string name="mobile_battery_percent">%1$d%%</string>
+    <string name="mobile_battery_per_hour">per hour</string>
+    <string name="mobile_battery_measuring">measuring</string>
+    <string name="mobile_battery_rate_measuring">Watch unplugged for 15 min to see your rate</string>
+    <string name="mobile_battery_rate_light">Light on battery</string>
+    <string name="mobile_battery_rate_average">About average</string>
+    <string name="mobile_battery_rate_heavy">Heavy on battery</string>
+    <string name="mobile_battery_tile_today">Watched today</string>
+    <string name="mobile_battery_tile_battery">Battery today</string>
+    <string name="mobile_battery_day">%1$s: %2$s watched, %3$d%% battery</string>
+    <string name="mobile_battery_stats_note">Battery counts the whole phone while something plays unplugged, screen included. Kept only on this phone.</string>
+    <string name="mobile_battery_save_header">Save battery</string>
+    <string name="mobile_battery_save_why">Turn them off to make your battery last longer</string>
+    <plurals name="mobile_battery_save_count">
+        <item quantity="one">%d setting uses extra battery</item>
+        <item quantity="other">%d settings use extra battery</item>
+    </plurals>
+    <string name="mobile_battery_save_done_title">All set</string>
+    <string name="mobile_battery_save_done">Nothing extra is using your battery</string>
+    <string name="mobile_battery_suggest_all">Turn all off</string>
+    <string name="mobile_battery_turn_off">Turn off</string>
+    <string name="mobile_battery_turn_on">Turn on</string>
+    <string name="mobile_battery_saves_lot">Saves a lot</string>
+    <string name="mobile_battery_saves_some">Saves some</string>
+    <string name="mobile_battery_saving">Off · saving battery</string>
+    <string name="mobile_battery_suggest_refresh">Keeps the screen at %1$d Hz all the time</string>
+    <string name="mobile_battery_suggest_ambient">Lights up the space around the video</string>
+    <string name="mobile_battery_suggest_autoplay">Plays videos while you scroll</string>
+    <string name="mobile_battery_suggest_effect">Snow, petals or stars keep moving</string>
+    <string name="mobile_battery_suggest_glass">Lens and light effects on the bars</string>
     <string name="mobile_battery_rgb">You page RGB glow</string>
-    <string name="mobile_battery_suggest_rgb">The glow walks the colour wheel, redrawing the You page all the time</string>
+    <string name="mobile_battery_suggest_rgb">A colour glow that never stops moving</string>
     <string name="mobile_battery_effects_header">Effects</string>
     <string name="mobile_battery_saver_ask">Battery Saver is on. Turn off animations and frosted glass while it is?</string>
     <string name="mobile_battery_saver_ask_action">Turn off</string>
@@ -226,6 +260,8 @@
     <string name="mobile_settings_brand_font_script">Handwritten</string>
     <string name="mobile_settings_brand_font_casual">Casual</string>
     <string name="mobile_settings_brand_font_caps">Small caps</string>
+    <string name="mobile_settings_shorts_icon">YouTube\'s Shorts icon</string>
+    <string name="mobile_settings_shorts_icon_summary">The slanted Shorts icon from YouTube on the Shorts tab</string>
     <string name="mobile_settings_shorts_nav">Navigation bar on Shorts</string>
     <string name="mobile_settings_shorts_nav_summary">Keep the navigation bar under the short. Off, Shorts fill the whole screen and the bar slides away</string>
     <string name="mobile_settings_top_bar">Always show the top bar</string>
@@ -300,6 +336,9 @@
     <string name="mobile_settings_thumbnails_start">A frame from the start of the video</string>
     <string name="mobile_settings_thumbnails_middle">A frame from the middle of the video</string>
     <string name="mobile_settings_thumbnails_end">A frame from the end of the video</string>
+    <string name="mobile_settings_home_feed">Home feed</string>
+    <string name="mobile_settings_home_feed_summary">Off, Home opens with no videos. The chips on top still work</string>
+    <string name="mobile_empty_home_feed_off">The Home feed is off. Pick a chip above, or turn it back on in Settings &gt; Feeds.</string>
     <string name="mobile_settings_original_titles">Original titles</string>
     <string name="mobile_settings_original_titles_summary">Show titles in the language they were written in, not YouTube\'s translation</string>
     <string name="mobile_settings_channels_order">Order of Channels in You</string>
@@ -408,7 +447,14 @@
     <string name="mobile_settings_chip_style_segment_desc">Home topic chips and the search filters sit in one glass bar; press the pick and drag it like a lens</string>
     <string name="mobile_settings_chip_style_pills">Chips</string>
     <string name="mobile_settings_chip_style_pills_desc">A separate glass pill for each chip</string>
+    <string name="mobile_settings_chips_spread">Equally spaced chips</string>
+    <string name="mobile_settings_chips_spread_summary">Subscriptions, search, notifications, Up next and channel tabs spread across the whole width when they fit</string>
     <string name="mobile_settings_player_buttons_look">Player button style</string>
+    <string name="mobile_settings_player_pills_look">Speed, quality and audio buttons</string>
+    <string name="mobile_settings_player_pills_text">Text</string>
+    <string name="mobile_settings_player_pills_text_desc">Small pills that show the value, like 1x, 1080p and EN</string>
+    <string name="mobile_settings_player_pills_icons">Round icons</string>
+    <string name="mobile_settings_player_pills_icons_desc">A glass circle with an icon for each, like the YouTube app</string>
     <string name="mobile_settings_player_buttons_see_through">See-through</string>
     <string name="mobile_settings_player_buttons_see_through_desc">A tinted glass disc behind each button over a video, a short and the mini player</string>
     <string name="mobile_settings_player_buttons_frosted">Frosted</string>
@@ -418,8 +464,12 @@
     <!-- MEETUBE(performance) -->
     <string name="mobile_settings_performance">Performance</string>
     <!-- MEETUBE(issue #426) -->
+    <string name="mobile_settings_thread_lines">Thread lines in replies</string>
+    <string name="mobile_settings_thread_lines_summary">Lines join each reply to the comment it answers, so you can see who is talking to whom</string>
     <string name="mobile_settings_message_pills">Pop-up messages</string>
     <string name="mobile_settings_message_pills_summary">The short message at the bottom after you like, save or download something. Off hides them everywhere</string>
+    <string name="mobile_settings_restore_session">Restore last session</string>
+    <string name="mobile_settings_restore_session_summary">Reopen MeeTube or MeeTune where you left off, including your last tab, playlist, search, or paused video</string>
     <string name="mobile_settings_high_refresh">High performance mode</string>
     <string name="mobile_settings_high_refresh_summary">Keeps the app at %1$d Hz for the smoothest motion. Uses more battery; Android may lower it when the phone is hot or the battery saver is on</string>
     <!-- MEETUBE(nav lens, issue #46) -->
@@ -429,6 +479,11 @@
     <string name="mobile_settings_nav_style_meetube">MeeTube</string>
     <string name="mobile_settings_nav_style_glassy">Glassy glass</string>
     <string name="mobile_settings_nav_style_jelly">Minimal jelly</string>
+    <string name="mobile_settings_nav_style_liquid">Liquid</string>
+    <string name="mobile_settings_nav_liquid_warning">This bar is real liquid glass: it bends the page under it on every frame. It uses more battery, can warm the phone up, and scrolling may be less smooth. You can switch back to another style at any time.</string>
+    <string name="mobile_settings_nav_liquid_weak">This phone is slower than the Liquid bar is made for (6 GB of memory and a 2.6 GHz chip), so MeeTube may stutter with it.</string>
+    <string name="mobile_settings_nav_liquid_old_android">The bending glass needs Android 13 or newer. On this phone the Liquid bar looks like Glassy glass instead.</string>
+    <string name="mobile_settings_nav_liquid_use">Use Liquid</string>
     <string name="mobile_settings_nav_size">Size</string>
     <string name="mobile_settings_nav_spacing">Spacing from the edges</string>
     <string name="mobile_settings_nav_clear">Transparency</string>
@@ -438,6 +493,7 @@
     <string name="mobile_settings_nav_lens_zoom">Lens zoom</string>
     <string name="mobile_settings_nav_lens_refraction">Lens refraction</string>
     <string name="mobile_settings_nav_lens_frost">Lens frost</string>
+    <string name="mobile_settings_nav_lens_clear">Lens transparency</string>
     <string name="mobile_settings_tab_motion_summary">A glass lens glides to the tab and the bar wiggles. Off on slower phones until you turn it on</string>
     <!-- MEETUBE(bar reset) -->
     <string name="mobile_settings_nav_reset">Reset navigation bar to default</string>
@@ -450,6 +506,8 @@
     <string name="mobile_settings_video_layout_cards_desc">A big thumbnail for each video</string>
     <string name="mobile_settings_video_layout_list">List</string>
     <string name="mobile_settings_video_layout_list_desc">A small thumbnail beside the title, more videos on screen</string>
+    <string name="mobile_settings_video_layout_grid">Grid</string>
+    <string name="mobile_settings_video_layout_grid_desc">Two videos side by side, the title under each</string>
 
     <!-- Playback -->
     <!-- MEETUBE(background): the battery-optimization exemption row (Playback). -->
@@ -482,10 +540,16 @@
     <string name="mobile_settings_mini_reset_summary">Rounded corners, the shadow and the usual size</string>
     <string name="mobile_settings_auto_pip">Picture-in-picture</string>
     <string name="mobile_settings_auto_pip_summary">Leaving the app with a video playing shrinks it into a small window</string>
+    <string name="mobile_settings_shorts_edge">Edge to edge</string>
+    <string name="mobile_settings_shorts_edge_summary">A tall short fills the whole screen, under the status bar too, its sides cropped as needed</string>
+    <string name="mobile_settings_shorts_count_up">Counting numbers</string>
+    <string name="mobile_settings_shorts_count_up_summary">Likes, comments and views count up from zero on each short. Off, they blur in instead</string>
     <string name="mobile_settings_shorts_pip">Picture-in-picture</string>
     <string name="mobile_settings_shorts_pip_summary">Leaving the app with a short playing shrinks it into a small window</string>
     <string name="mobile_settings_shorts_background">Background play</string>
     <string name="mobile_settings_shorts_background_summary">The sound keeps playing when you leave MeeTube or lock the screen, and Audio only carries on into Shorts. Off, a short pauses and plays again when you come back</string>
+    <string name="mobile_settings_shorts_smooth">Smoother scrolling</string>
+    <string name="mobile_settings_shorts_smooth_summary">Turns off what slows a swipe down: Ambient mode on Shorts, the glass behind their buttons and the faded top and bottom. Off puts them back as they were</string>
     <string name="mobile_settings_group_videos">Videos</string>
     <string name="mobile_settings_group_shorts">Shorts</string>
     <string name="mobile_settings_video_ends">When a video ends</string>
@@ -512,6 +576,7 @@
     <string name="mobile_settings_natural_voice">Natural voice at other speeds</string>
     <string name="mobile_settings_natural_voice_summary">Keeps voices at their normal pitch when you speed up or slow down</string>
     <string name="mobile_settings_sleep_timer">Sleep timer</string>
+    <string name="mobile_settings_pause_dim">Dim the screen when paused</string>
     <string name="mobile_settings_sleep_timer_summary">Pauses %1$s after you open a video</string>
     <string name="mobile_settings_audio_focus">Pause for other sounds</string>
     <string name="mobile_settings_audio_focus_summary">Pauses for calls and other apps\' audio. Applies to the next video you open</string>
@@ -588,7 +653,6 @@
     <string name="mobile_settings_hdr_summary">Plays HDR videos in HDR, brighter and with richer colour. Uses more data. Applies to the next video you open</string>
     <string name="mobile_settings_loudness">Even out loudness</string>
     <string name="mobile_settings_loudness_summary">Turns loud videos down to YouTube\'s normal level</string>
-    <string name="mobile_settings_player_volume">Player volume</string>
     <string name="mobile_settings_quality_data_saver_note">With Android\'s Data Saver on, MeeTube buffers less on mobile data.</string>
 
     <!-- Captions -->
@@ -597,6 +661,10 @@
     <string name="mobile_settings_caption_position">Distance from the bottom</string>
     <string name="mobile_settings_caption_second">Second caption language</string>
     <string name="mobile_settings_caption_second_off">Off</string>
+    <string name="mobile_settings_caption_language">Caption language</string>
+    <string name="mobile_settings_caption_language_last">Last picked</string>
+    <string name="mobile_settings_caption_shorts">Captions on Shorts</string>
+    <string name="mobile_settings_caption_shorts_summary">Off: Shorts start without captions</string>
     <string name="mobile_settings_caption_per_channel">Remember captions per channel</string>
     <string name="mobile_settings_caption_per_channel_summary">Captions you turn on come back for that channel only. Off: your last caption language follows you to every video</string>
     <string name="mobile_settings_caption_system">Android caption settings</string>
@@ -661,6 +729,8 @@
     <string name="mobile_settings_dns_ipv4_desc">The default. Fixes networks with broken IPv6</string>
     <string name="mobile_settings_dns_system">The phone\'s DNS</string>
     <string name="mobile_settings_dns_google">Google DNS</string>
+    <string name="mobile_settings_dns_cloudflare">Cloudflare DNS</string>
+    <string name="mobile_settings_dns_quad9">Quad9 DNS</string>
     <string name="mobile_settings_conscrypt">Conscrypt</string>
     <string name="mobile_settings_conscrypt_summary">A built-in security library for connections. Can help where YouTube is blocked, with apps like ByeByeDPI</string>
     <string name="mobile_settings_accounts">Accounts</string>
@@ -728,6 +798,8 @@
     <string name="mobile_settings_progress_glow_summary">A soft light at the end of the seek bar and of the watched line on videos</string>
     <string name="mobile_settings_search_glow">Search glow</string>
     <string name="mobile_settings_search_glow_summary">The screen\'s edges light up in Siri\'s colours when Search opens</string>
+    <string name="mobile_settings_search_glow_keep">Keep search glow on</string>
+    <string name="mobile_settings_search_glow_keep_summary">The search glow stays until the results are in, instead of fading right away</string>
     <string name="mobile_settings_typing_glow">Typing glow</string>
     <string name="mobile_settings_typing_glow_summary">Your search glows in Siri\'s colours while you type</string>
     <string name="mobile_settings_short_ends">When a short ends</string>
@@ -747,6 +819,10 @@
     <string name="mobile_settings_bar_hidden">Hidden. Tap to show it</string>
     <string name="mobile_settings_home_chips">Home chips</string>
     <string name="mobile_settings_home_chips_summary">Show the topic chips under the top bar of Home</string>
+    <string name="mobile_settings_subs_strip">Channels on Subscriptions</string>
+    <string name="mobile_settings_subs_strip_summary">Show the row of channel pictures on top of Subscriptions</string>
+    <string name="mobile_settings_subs_posts">Community posts on Subscriptions</string>
+    <string name="mobile_settings_subs_posts_summary">Show your channels\' latest posts between the videos</string>
     <string name="mobile_settings_haptics">Haptics</string>
     <string name="mobile_settings_haptics_summary">A small vibration on taps, drags and long presses</string>
     <string name="mobile_settings_haptics_shorts">Shorts swipe</string>
@@ -778,8 +854,11 @@
     <string name="mobile_settings_transfer_not_settings">That isn\'t a MeeTube settings file</string>
     <!-- MEETUBE(issue #177): phone player audio. -->
     <string name="mobile_settings_spatial_off_desc">Videos as they were recorded</string>
+    <string name="mobile_settings_volume_boost">Volume boost</string>
+    <string name="mobile_settings_volume_boost_summary">Plays everything louder than recorded. Turn it off if even the lowest volume steps are too loud</string>
     <string name="mobile_settings_stable_volume">Stable volume</string>
-    <string name="mobile_settings_stable_volume_summary">Allow YouTube\'s compressed audio to soften loud and quiet parts. Applies to the next video you open</string>
+    <string name="mobile_settings_stable_volume_summary">Evens out loud and quiet parts of videos and songs</string>
+    <string name="mobile_settings_stable_volume_summary_none">Needs Android 9 or newer, this phone can\'t even out the volume</string>
     <string name="mobile_settings_audio_language">Audio language</string>
     <string name="mobile_settings_audio_language_original">Original</string>
     <string name="mobile_settings_audio_language_original_desc">The video\'s own language</string>
@@ -822,6 +901,12 @@
     <string name="mobile_settings_previews">Autoplay previews</string>
     <string name="mobile_settings_previews_summary">Video cards that play muted, and their quality</string>
     <string name="mobile_settings_preview_quality">Preview quality</string>
+    <string name="mobile_settings_preview_delay">Play previews after</string>
+    <string name="mobile_settings_preview_delay_now">Right away</string>
+    <plurals name="mobile_settings_preview_delay_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
     <string name="mobile_settings_preview_quality_480_desc">Default, light on data</string>
     <string name="mobile_settings_preview_quality_4k_desc">Sharpest, uses the most data and battery</string>
     <string name="mobile_settings_home_preview_continue">Continue from Home preview</string>
@@ -835,6 +920,10 @@
     <string name="mobile_settings_coffee_elsewhere_emoji">🌍</string>
     <string name="mobile_settings_coffee_elsewhere">Elsewhere</string>
     <string name="mobile_settings_coffee_elsewhere_summary">Buy Me a Coffee · $</string>
+    <string name="mobile_settings_coffee_russia_emoji" translatable="false">🇷🇺</string>
+    <string name="mobile_settings_coffee_russia">Russia</string>
+    <string name="mobile_settings_coffee_russia_summary">For supporters in Russia · Boosty</string>
+    <string name="mobile_settings_coffee_boosty_url" translatable="false">https://boosty.to/yashwynth/</string>
     <string name="mobile_settings_coffee_upi_label">UPI ID</string>
     <string name="mobile_settings_coffee_upi_id" translatable="false">yashwynth@slc</string>
     <string name="mobile_settings_coffee_copy">Copy</string>
@@ -848,6 +937,16 @@
     <string name="mobile_settings_tv_summary">Put MeeTube TV on your Android TV from this phone</string>
     <string name="mobile_settings_tv_android">Google TV / Android TV</string>
     <string name="mobile_settings_tv_fire">Fire TV</string>
+    <string name="mobile_settings_tv_code" translatable="false">1355347</string>
+    <string name="mobile_settings_tv_code_title">With a code</string>
+    <string name="mobile_settings_tv_code_steps">1. On the TV, install Downloader by AFTVnews from the Play Store (Fire TV: the Appstore).\n2. Open Downloader, type the code above and press Go. It always gets the latest MeeTube TV.\n3. Press Install. The first time, the TV asks you to allow installs from Downloader: turn it on, go back and press Install again.\n4. Open MeeTube TV. Sign in with a code, or skip that.</string>
+    <string name="mobile_settings_tv_phone_title">From this phone</string>
+    <string name="mobile_settings_tv_code_hint">Tap the code to copy it</string>
+    <string name="mobile_settings_tv_code_copied">Copied! Now type it in Downloader</string>
+    <string name="mobile_settings_tv_code_progress">Tick each step as you go: %1$d of %2$d done</string>
+    <string name="mobile_settings_tv_code_all_done">All set! Enjoy MeeTube TV on the big screen 🎉</string>
+    <string name="mobile_settings_tv_step_done">Done</string>
+    <string name="mobile_settings_tv_step_todo">Not done yet</string>
     <string name="mobile_settings_tv_step_one">1</string>
     <string name="mobile_settings_tv_step_two">2</string>
     <string name="mobile_settings_tv_step_three">3</string>
@@ -892,6 +991,9 @@
     <string name="mobile_settings_seek_line_summary">The thin played line on the video edge while the controls are hidden, in portrait</string>
     <string name="mobile_settings_progress_color">Accent colour palette</string>
     <string name="mobile_settings_progress_color_player">Player progress line</string>
+    <string name="mobile_settings_progress_color_mini">Mini player progress line</string>
+    <string name="mobile_settings_progress_color_preview">Preview cards progress line</string>
+    <string name="mobile_settings_progress_color_match_player">Match player</string>
     <string name="mobile_settings_progress_color_shorts">Shorts progress line</string>
     <string name="mobile_settings_progress_color_default">Default</string>
     <string name="mobile_settings_accent">Accent</string>
@@ -979,6 +1081,8 @@
     <string name="mobile_settings_format_info_summary">Shows each quality\'s codec (H.264, VP9, AV1) and bitrate in the player\'s Quality menu</string>
     <string name="mobile_settings_seek_keep_playing">Keep playing while seeking</string>
     <string name="mobile_settings_seek_keep_playing_summary">Dragging the seek bar doesn\'t pause the video. It jumps to the new spot when you let go</string>
+    <string name="mobile_settings_fullscreen_info">Fullscreen info</string>
+    <string name="mobile_settings_fullscreen_info_summary">Time left, battery and the clock at the top of the fullscreen video</string>
     <string name="mobile_settings_seek_preview_quality">Seek preview quality</string>
     <string name="mobile_settings_seek_preview_quality_default">Default</string>
     <string name="mobile_settings_seek_preview_quality_same">Same as video</string>
@@ -991,4 +1095,38 @@
     <string name="mobile_settings_shorts_side_right">Right</string>
     <string name="mobile_settings_shorts_side_left">Left (left-handed)</string>
     <string name="mobile_settings_shorts_side_gap">Space between buttons</string>
+    <string name="mobile_settings_player_menu">Player menu</string>
+    <string name="mobile_settings_player_menu_summary">Which rows the gear menu shows, for videos and Shorts</string>
+    <string name="mobile_settings_player_menu_note">Turn off what you don\'t use in the gear menu. More always stays, and a row only shows where it applies.</string>
+    <string name="mobile_feed_new_uploads">New videos: %d</string>
+    <string name="mobile_settings_romanized_lyrics">Romanized lyrics</string>
+    <string name="mobile_settings_romanized_lyrics_summary">Under each line of Tamil, Hindi, Korean and other scripts, the same words in English letters</string>
+    <string name="mobile_settings_info_place">Drag the info to its place on the screen</string>
+    <string name="mobile_settings_info_time">Time left</string>
+    <string name="mobile_settings_info_battery">Battery</string>
+    <string name="mobile_settings_info_clock">Clock</string>
+    <string name="mobile_settings_info_icons">Icons</string>
+    <string name="mobile_settings_info_background">Dark background</string>
+    <string name="mobile_settings_info_stacked">One under another</string>
+    <string name="mobile_settings_search_recent">Recent searches</string>
+    <string name="mobile_settings_search_suggested">Suggested</string>
+    <string name="mobile_settings_search_forget">Remove from recent searches</string>
+    <string name="mobile_settings_new_ring">New video ring</string>
+    <string name="mobile_settings_new_ring_accent">Accent colour</string>
+    <string name="mobile_settings_new_ring_google">Google rainbow</string>
+
+    <!-- issue #740 -->
+    <string name="mobile_settings_renderer">Video renderer</string>
+    <string name="mobile_settings_renderer_auto_desc">The best pick for each video: SurfaceView for HDR and high frame rates, TextureView for the rest</string>
+    <string name="mobile_settings_renderer_texture_desc">Always TextureView. Smoothest with the player\'s animations and glass; HDR videos lose their HDR look</string>
+    <string name="mobile_settings_renderer_surface_desc">Always SurfaceView. Lighter on the phone and keeps HDR; Shorts and the mini player still use TextureView</string>
+    <string name="mobile_settings_solid">Disable transparency</string>
+    <string name="mobile_settings_solid_summary">Bars, buttons, menus and sheets in solid colours, nothing showing through. Works with OG Mode or without it</string>
+
+    <!-- issue #757 -->
+    <string name="mobile_settings_links">Open YouTube links in MeeTube</string>
+    <string name="mobile_settings_links_on">On. YouTube links from other apps open here</string>
+    <string name="mobile_settings_links_some">On for %1$d of %2$d addresses. Tap to add the rest</string>
+    <string name="mobile_settings_links_off">Off. Tap, then add every address. If the YouTube app still opens them, turn off its supported links too</string>
+    <string name="mobile_settings_links_choose">Choose in Android settings whether YouTube links from other apps open here</string>
 </resources>

@@ -43,6 +43,7 @@
              with the (themed) pages are tinted mobile_player_on_video. -->
         <com.newtube.mobile.ui.playback.PinchZoomLayout
             android:id="@+id/mobile_video_area"
+            android:layoutDirection="ltr"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:background="@android:color/black"
@@ -73,6 +74,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:layout_gravity="center" />
+
+                <!-- MEETUBE(shorts seek preview): the storyboard over the short's picture while a
+                     drag's own frame is still loading; under the shorts buttons. -->
+                <com.newtube.mobile.ui.playback.SeekFilmstrip
+                    android:id="@+id/mobile_shorts_seek_filmstrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
 
             </com.newtube.mobile.ui.common.GlassSource>
 
@@ -442,6 +451,41 @@
                         android:visibility="gone"
                         tools:text="1080p" />
 
+                    <!-- Audio track: only on videos with more than one (dubs); a tap opens its sheet. -->
+                    <TextView
+                        android:id="@+id/mobile_player_audio_track_pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="@string/mobile_player_audio_track"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="4dp"
+                        android:shadowColor="#80000000"
+                        android:shadowRadius="3"
+                        android:textColor="@android:color/white"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        tools:text="EN" />
+
+                    <!-- MEETUBE(voice-over): Yandex voice translation (VoiceOver); the translate icon,
+                         plus the language it speaks while on. -->
+                    <TextView
+                        android:id="@+id/mobile_player_voice_pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="@string/mobile_player_voice"
+                        android:drawablePadding="3dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="4dp"
+                        android:shadowColor="#80000000"
+                        android:shadowRadius="3"
+                        android:textColor="@android:color/white"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
                     <!-- MEETUBE(fullscreen-actions): fullscreen only - hides (chevron down) or brings
                          back (chevron up) the row of actions under the seek bar. -->
                     <ImageButton
@@ -457,11 +501,11 @@
 
                     <ImageButton
                         android:id="@+id/mobile_player_fullscreen"
-                        android:layout_width="@dimen/mobile_player_icon_button"
-                        android:layout_height="@dimen/mobile_player_icon_button"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/mobile_player_fullscreen"
-                        android:padding="12dp"
+                        android:padding="10dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_player_fullscreen" />
 
@@ -635,6 +679,16 @@
                 android:visibility="gone"
                 tools:text="Folding Measuring Spoon" />
 
+            <!-- MEETUBE(#572): Fullscreen info - time left, battery and clock while the controls
+                 are hidden (Settings > Player). -->
+            <TextView
+                android:id="@+id/mobile_player_info_pill"
+                style="@style/MobilePlayerPill"
+                android:layout_gravity="top|left"
+                android:layout_marginTop="12dp"
+                android:visibility="gone"
+                tools:text="-22:33  ·  16%  ·  23:15" />
+
             <!-- Top pill: "Release to cancel" while a drag rests where playback was, "2x" while
                  press-and-hold speeds the video up. -->
             <TextView
@@ -796,7 +850,7 @@
                 android:id="@+id/mobile_cast_overlay"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#E6101010"
+                android:background="?attr/meetubeCastPanelBg"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
@@ -1103,6 +1157,7 @@
 
                             <TextView
                                 android:id="@+id/mobile_watch_queue_title"
+                                android:textAlignment="viewStart"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:ellipsize="end"
@@ -1114,6 +1169,7 @@
 
                             <TextView
                                 android:id="@+id/mobile_watch_queue_subtitle"
+                                android:textAlignment="viewStart"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="1dp"
@@ -1271,11 +1327,38 @@
         </com.newtube.mobile.ui.common.GlassView>
 
         <include layout="@layout/mobile_comments_panel" />
-        <include layout="@layout/mobile_description_panel" />
-        <include layout="@layout/mobile_lyrics_panel" />
-        <include layout="@layout/mobile_transcript_panel" />
-        <include layout="@layout/mobile_chapters_panel" />
-        <include layout="@layout/mobile_ask_panel" />
+        <!-- Inflated on first open (MobilePlaybackActivity.sidePanel): built eagerly, these hidden
+             sheets cost every video open their inflation. -->
+        <ViewStub
+            android:id="@+id/mobile_description_panel_stub"
+            android:inflatedId="@+id/mobile_description_panel"
+            android:layout="@layout/mobile_description_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ViewStub
+            android:id="@+id/mobile_lyrics_panel_stub"
+            android:inflatedId="@+id/mobile_lyrics_panel"
+            android:layout="@layout/mobile_lyrics_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ViewStub
+            android:id="@+id/mobile_transcript_panel_stub"
+            android:inflatedId="@+id/mobile_transcript_panel"
+            android:layout="@layout/mobile_transcript_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ViewStub
+            android:id="@+id/mobile_chapters_panel_stub"
+            android:inflatedId="@+id/mobile_chapters_panel"
+            android:layout="@layout/mobile_chapters_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+        <ViewStub
+            android:id="@+id/mobile_ask_panel_stub"
+            android:inflatedId="@+id/mobile_ask_panel"
+            android:layout="@layout/mobile_ask_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
         </FrameLayout>
 

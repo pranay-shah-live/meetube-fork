@@ -101,6 +101,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.ChatReceiver
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCategory;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.SubtitleSettingsPresenter;
@@ -117,6 +118,7 @@ import com.newtube.mobile.casting.CastVolumeKeys;
 import com.newtube.mobile.player.Media3DebugInfoManager;
 import com.newtube.mobile.player.Media3PlayerController;
 import com.newtube.mobile.player.Media3PlayerInitializer;
+import com.newtube.mobile.player.Media3TrackAdapter;
 import com.newtube.mobile.player.Media3SubtitleManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
@@ -221,6 +223,38 @@ public class MobilePlaybackActivity extends MobileActivity
     /** MEETUBE(issue #271): fullscreen's speed and quality pills, beside the chevron. */
     private TextView mSpeedPill;
     private TextView mQualityPill;
+    private TextView mAudioTrackPill;
+    private TextView mVoicePill;
+    /** MEETUBE(voice-over): Yandex's voice translation over the video (the translate button). */
+    private final VoiceOver mVoiceOver = new VoiceOver(this, new VoiceOver.Host() {
+        @Override
+        public Media3PlayerController controller() {
+            return mExoPlayerController;
+        }
+
+        @Override
+        public MediaItemFormatInfo formatInfo() {
+            return mCaptionInfo;
+        }
+
+        @Override
+        public String videoId() {
+            Video video = getVideo();
+            return video != null ? video.videoId : null;
+        }
+
+        @Override
+        public void onVoiceOverChanged() {
+            updateVoicePill();
+            if (mVoiceSheetRefresh != null) {
+                mVoiceSheetRefresh.run();
+            }
+        }
+    });
+    /** Redraws the open voice translation sheet; null when it is closed. */
+    @Nullable private Runnable mVoiceSheetRefresh;
+    /** The bottom row's buttons may show (applySeekBarLayout): the audio track one follows the tracks. */
+    private boolean mPillsAllowed;
     @Nullable private ImageButton mPlayerLike;
     @Nullable private ImageButton mPlayerDislike;
     @Nullable private ImageButton mPlayerDownload;
@@ -252,6 +286,7 @@ public class MobilePlaybackActivity extends MobileActivity
     @Nullable private View mOptionsRow;
     /** Over the top of the video: "Release to cancel" (seek bar). */
     @Nullable private TextView mTopPill;
+    @Nullable private TextView mInfoPill;
     /** NEWTUBE(gestures): brightness / volume while a side swipe sets it (SwipeLevels). */
     @Nullable private View mLevelPill;
     @Nullable private ImageView mLevelIcon;
@@ -287,7 +322,7 @@ public class MobilePlaybackActivity extends MobileActivity
     // MEETUBE(fork): the cast icon moved out of the top-right trio into the gear menu;
     // the speed selector now sits where cast used to be.
     private ImageButton mCastButton;
-    private ImageButton mSpeedButton;
+    private View mSpeedButton;
     private View mCastOverlay;
     private TextView mCastOverlayTitle;
     private ImageButton mCastPlayPause;
@@ -322,6 +357,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private AmbientGlow mAmbient;
     /** MEETUBE(shorts): the vertical player mode for videos from the Shorts tab. */
     private ShortsOverlay mShorts;
+    private ShortsOverlay.Host mShortsHost;
     /** MEETUBE(issue #233): Shorts borrows the player; keep the docked video's full context. */
     private Video mMiniBeforeShorts;
     private MiniPlayerBridge.MiniHost mMiniHostBeforeShorts;
@@ -414,7 +450,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private CommentsPanelLayout mTranscriptPanel;
     private CommentsPanelLayout mChaptersPanel; // MEETUBE(issue #238)
     private CommentsPanelLayout mAskPanel; // MEETUBE(ask-panel)
-    private CommentsPanelLayout[] mSidePanels = new CommentsPanelLayout[0];
+    private CommentsPanelLayout[] mSidePanels = new CommentsPanelLayout[0]; // the inflated ones only
+    private float mSidePanelAlpha = 1f; // the morph's content alpha, for a panel inflated mid-morph
     private final Map<CommentsPanelLayout, Runnable> mSidePanelBindings = new LinkedHashMap<>();
     private androidx.activity.OnBackPressedCallback mSidePanelBackCallback;
     /** NEWTUBE(comments-panel): best effort, a little after the video starts, so the panel opens full. */
@@ -445,6 +482,8 @@ public class MobilePlaybackActivity extends MobileActivity
     /** Shown above the seek bar ONLY while scrubbing: a pill with the time and chapter under the finger. */
     private TextView mScrubChapterView;
     private SeekFilmstrip mSeekFilmstrip;
+    /** MEETUBE(shorts seek preview): the storyboard in the short's own box, under its buttons. */
+    private SeekFilmstrip mShortsFilmstrip;
     /**
      * NEWTUBE(chapters, issue #13): above the seek bar while the controls are up and the bar is not
      * being dragged - the playing chapter's title; a tap opens the Chapters list (ChaptersSheet).
@@ -516,6 +555,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private String mDescriptionDate;
     /** MEETUBE(exact counts): the likes as a whole number, -1 when YouTube sent only "144K". */
     private long mLikeCountExact = -1;
+    /** The same for the views; a TV client's /player reply has none, so this is /next's. */
+    private long mViewCountExact = -1;
 
     /**
      * Keep the portrait video box tied to the width the watch page actually receives. Display
@@ -665,6 +706,8 @@ public class MobilePlaybackActivity extends MobileActivity
     /** MEETUNE: the music look, made the first time a MeeTune song plays (else never). */
     @Nullable
     private MeeTunePlayerSkin mMeeTune;
+    /** MEETUNE(lock screen music): over the song player while it shows, else null. */
+    @Nullable private MeeTuneLockScreen mLockScreen;
     /** MEETUNE: sound-only was switched on for a song, so the next plain video turns it back off. */
     private boolean mMeeTuneAudioOnly;
     /** MEETUBE(audio-only): the live session's state, for the mini card's headphones button. */
@@ -716,6 +759,13 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // External links / shares can enter directly into playback; Back must not redirect to MeeTune.
+        if (savedInstanceState == null && getIntent() != null
+                && !Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+            com.newtube.mobile.ui.common.LastSession.markExternalLaunch();
+        } else {
+            com.newtube.mobile.ui.common.LastSession.markColdStartHandled();
+        }
         // The window's format follows the decor background whenever the decor gets a new drawable:
         // setBackgroundColor(BLACK) over the light theme's WatchBackdropDrawable made it OPAQUE, the
         // screen beneath counted as covered, and a minimize over MeeTune faded to black (vivo).
@@ -806,29 +856,47 @@ public class MobilePlaybackActivity extends MobileActivity
         updateCastIconTint();
 
         finishIfNothingToPlay(savedInstanceState);
-        // A recent tap only: a launch that never came must not slide some later video in.
-        if (android.os.SystemClock.uptimeMillis() - sShortsSlideIn < 2000) {
-            // The bar is on screen from the very first frame, over Browse's identical one, so the
-            // short slides up under a bar that never moves, blinks or swaps.
-            mShortsNavLit = sShortsNavLit;
-            mShortsOpening = true;
-            setupShortsNav();
-            ViewCompat.requestApplyInsets(findViewById(R.id.mobile_shorts_overlay));
-            mVideoArea.postDelayed(() -> { // not a short after all: no bar
-                if (mShortsOpening) {
-                    mShortsOpening = false;
-                    ViewCompat.requestApplyInsets(findViewById(R.id.mobile_shorts_overlay));
-                }
-            }, 3000);
-            slideShort(true, null);
-            com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsOpening(); // the page beneath blurs away
-        }
+        slideShortIn();
+    }
+
+    /** MEETUBE(shorts slide): Browse just opened a short: it rises, in a new player or in the docked one. */
+    private boolean slideShortIn() {
+        boolean slide = shortComing();
         sShortsSlideIn = 0;
+        if (!slide) {
+            sShortsNavLit = 0;
+            return false;
+        }
+        // The bar is on screen from the very first frame, over Browse's identical one, so the
+        // short slides up under a bar that never moves, blinks or swaps.
+        mShortsNavLit = sShortsNavLit;
+        mShortsOpening = true;
+        setupShortsNav();
+        reinsetShorts();
+        mVideoArea.postDelayed(() -> { // not a short after all: no bar
+            if (mShortsOpening) {
+                mShortsOpening = false;
+                reinsetShorts();
+            }
+        }, 3000);
         sShortsNavLit = 0;
+        openShort();
+        return true;
+    }
+
+    /** A recent tap only: a launch that never came must not slide some later video in. */
+    private static boolean shortComing() {
+        return android.os.SystemClock.uptimeMillis() - sShortsSlideIn < 2000;
     }
 
     /** MEETUBE(shorts slide): Browse's Shorts tab is opening this short, with no window animation. */
     public static long sShortsSlideIn;
+    /** Its picture, asked for as it is tapped, so its card rises with it. */
+    public static void preloadShort(android.content.Context context, Video video) {
+        if (video.videoId != null) {
+            ShortsOverlay.portrait(context, video.videoId).preload();
+        }
+    }
     private boolean mShortsSlidingOut;
     /** MEETUBE(shorts nav): the tab Browse's bar has lit as it opens a short; the copy lights the same. */
     public static int sShortsNavLit;
@@ -836,76 +904,174 @@ public class MobilePlaybackActivity extends MobileActivity
     /** Opened from Browse and not yet in Shorts mode: the bar is up from the first frame all the same. */
     private boolean mShortsOpening;
 
+    /** Where a short comes from and goes to: this share of the screen's height below its place. */
+    private static final float SHORT_LOW = 0.8f;
+    private static final int SHORT_MOVE_MS = 420;
+    /** Where it is now, 0 (open) to {@link #SHORT_LOW}. */
+    private float mShortLow;
+    @Nullable
+    private android.animation.TimeAnimator mShortMove;
+    @Nullable
+    private android.graphics.drawable.Drawable mShortGround; // the area's own black, back when the short rests
+
     /**
-     * MEETUBE(shorts slide): the short rises from the bottom of the screen (or sinks off it) while
-     * the nav bar holds still - the bar undoes the video area's slide, as on a swipe, and Browse's
-     * identical bar is under it. The backdrop goes see-through meanwhile, so the tab shows above.
-     * (A window animation moved the whole window, bar and all.)
+     * MEETUBE(shorts slide): the short waits low, out of sight, until this window has drawn once;
+     * building it took the first frames of the move, and the short was most of the way up when it
+     * first showed. It waits a moment for its picture too, or a black card rose, and for two frames
+     * on time in a row.
      */
-    private void slideShort(boolean in, @Nullable Runnable done) {
+    private void openShort() {
+        poseShort(SHORT_LOW);
         View decor = getWindow().getDecorView();
-        float height = Math.max(decor.getHeight(), getResources().getDisplayMetrics().heightPixels);
-        setBackdropAlpha(0);
-        mVideoArea.animate().cancel();
-        if (in) {
-            mVideoArea.setTranslationY(height);
-        }
-        float from = mVideoArea.getTranslationY();
-        float to = in ? 0f : height;
-        // Its own animator, not the area's shared animate(): a listener left there outlived the slide.
-        android.animation.ValueAnimator slide = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        slide.setDuration(in ? 380 : 280);
-        slide.setInterpolator(android.view.animation.AnimationUtils.loadInterpolator(this, in
-                ? R.interpolator.meetube_emphasized_decelerate : R.interpolator.meetube_emphasized_accelerate));
-        slide.addUpdateListener(a -> {
-            mVideoArea.setTranslationY(from + (to - from) * (float) a.getAnimatedValue());
-            setBackdropAlpha(0); // a new backdrop mid-slide must not wall off the tab
-        });
-        slide.addListener(new android.animation.AnimatorListenerAdapter() {
+        long[] drawnAt = {0};
+        // Every frame, not once: a backdrop or button set up meanwhile must not show over the page.
+        android.view.ViewTreeObserver.OnPreDrawListener wait = () -> {
+            poseShort(SHORT_LOW);
+            if (drawnAt[0] == 0) {
+                drawnAt[0] = android.os.SystemClock.uptimeMillis();
+            }
+            return true;
+        };
+        decor.getViewTreeObserver().addOnPreDrawListener(wait);
+        decor.postOnAnimation(new Runnable() {
+            private long mLast;
+            private int mCalm; // frames in a row that came on time: the player's start-up lets go
+
             @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (in) {
-                    setBackdropAlpha(255);
+            public void run() {
+                long now = android.os.SystemClock.uptimeMillis();
+                mCalm = now - mLast < 20 ? mCalm + 1 : 0;
+                mLast = now;
+                boolean pictured = mVideoStill != null && mVideoStill.getDrawable() != null
+                        && getVideo() != null && Helpers.equals(getVideo().videoId, mStillVideoId);
+                long waited = drawnAt[0] == 0 ? 0 : now - drawnAt[0];
+                boolean leaving = mShortsSlidingOut || isFinishing() || isDestroyed();
+                // A first picture after a cold start comes off the network: just over 400 ms.
+                if (!leaving && (waited == 0 || !pictured || mCalm < 2) && waited < (pictured ? 400 : 800)) {
+                    decor.postOnAnimation(this);
+                    return;
                 }
+                decor.getViewTreeObserver().removeOnPreDrawListener(wait);
+                if (!leaving) {
+                    moveShort(0f, () -> MiniPlayerBridge.foldHostCard(null));
+                }
+            }
+        });
+    }
+
+    /**
+     * MEETUBE(shorts slide): the short grows up out of the foot of the screen as a rounded card while
+     * the page beneath shrinks up and away from it; closing is the same path back (issue #440: over
+     * the tab that already opened beneath, see shortsClosing). Not a window animation, which some
+     * phones skip (vivo, Android 16) and which moved the nav bar too.
+     *
+     * <p>One clock moves both windows, so they never drift apart, and a late frame is not skipped
+     * over: the move goes on from where it was. Only view properties change: the frames are
+     * composed, never drawn again.
+     */
+    private void moveShort(float to, @Nullable Runnable done) {
+        if (mShortMove != null) {
+            mShortMove.cancel();
+        }
+        float from = mShortLow;
+        boolean still = Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled();
+        float[] t = {still ? 1f : 0f};
+        android.animation.TimeAnimator move = new android.animation.TimeAnimator();
+        move.setTimeListener((a, total, delta) -> {
+            t[0] = Math.min(1f, t[0] + Math.min(delta, 20) / (float) SHORT_MOVE_MS);
+            // A spring that never overshoots: it eases off, then glides in (a plain fast-start curve
+            // had the short halfway up in its first frame).
+            float x = t[0] * 9.2f;
+            poseShort(t[0] == 1f ? to : to + (from - to) * (1f + x) * (float) Math.exp(-x));
+            if (t[0] == 1f) {
+                mShortMove = null;
+                a.cancel();
                 if (done != null) {
                     done.run();
                 }
             }
         });
-        mVideoArea.postOnAnimation(slide::start);
+        mShortMove = move;
+        move.start();
     }
 
-    /**
-     * MEETUBE(issue #440): the whole window fades, the video's surface too, as the window's own
-     * alpha, which the system composes: nothing here redraws for it. A slide drawn by the app
-     * shared the render thread with the tab opening beneath and stuttered; a window animation was
-     * skipped on some phones (vivo, Android 16). Fading, the bar over the short melts into the
-     * tab's identical one, so it holds still.
-     */
-    private void fadeWindowOut(Runnable done) {
-        android.animation.ValueAnimator fade = android.animation.ValueAnimator.ofFloat(1f, 0f);
-        fade.setDuration(240);
-        // The short blurs away as it fades (Android 12+; the video is a TextureView, so it blurs too).
-        View content = findViewById(android.R.id.content);
-        float blur = 28 * getResources().getDisplayMetrics().density;
-        fade.addUpdateListener(a -> {
-            float alpha = (float) a.getAnimatedValue();
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.alpha = alpha;
-            getWindow().setAttributes(lp);
-            float r = blur * (1f - alpha);
-            if (android.os.Build.VERSION.SDK_INT >= 31 && content != null && r >= 0.5f) {
-                content.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
-                        r, r, android.graphics.Shader.TileMode.CLAMP));
+    /** One frame of the move: the short {@code low} of its place, and the page beneath to match. */
+    private void poseShort(float low) {
+        mShortLow = low;
+        View decor = getWindow().getDecorView();
+        View video = findViewById(R.id.mobile_player_glass);
+        ViewGroup chrome = findViewById(R.id.mobile_shorts_chrome);
+        View bar = findViewById(R.id.mobile_shorts_nav_glass);
+        boolean moving = low > 0f;
+        if (moving && mShortGround == null) {
+            mShortGround = mVideoArea.getBackground();
+            android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+            card.setColor(0xFF000000);
+            mVideoArea.setBackground(card);
+            video.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), shortCorner());
+                }
+            });
+            video.setClipToOutline(true);
+        }
+        float scale = 1f - 0.55f * low;
+        float width = mVideoArea.getWidth() > 0 ? mVideoArea.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float height = Math.max(decor.getHeight(), getResources().getDisplayMetrics().heightPixels);
+        mVideoArea.setPivotX(width / 2f);
+        mVideoArea.setPivotY(0f);
+        mVideoArea.setScaleX(scale);
+        mVideoArea.setScaleY(scale);
+        mVideoArea.setTranslationY(height * low);
+        float shown = Math.min(1f, (SHORT_LOW - low) / (0.2f * SHORT_LOW)); // in at the very foot
+        shown *= shown; // on the way out it is gone before the move's slow end, no ghost left standing
+        float buttons = Math.max(0f, 1f - low / (0.5f * SHORT_LOW));
+        for (ViewGroup faded : new ViewGroup[] {mVideoArea, chrome}) { // no off-screen layer per faded child
+            for (int i = 0; i < faded.getChildCount(); i++) {
+                View child = faded.getChildAt(i);
+                if (child != video && child != bar) {
+                    child.forceHasOverlappingRendering(!moving && child instanceof ViewGroup);
+                }
             }
-        });
-        fade.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                done.run();
+        }
+        if (Build.VERSION.SDK_INT >= 29) { // apart from the alpha each button keeps for itself
+            for (int i = 0; i < mVideoArea.getChildCount(); i++) {
+                View child = mVideoArea.getChildAt(i);
+                if (child.getId() != R.id.mobile_shorts_overlay) {
+                    child.setTransitionAlpha(child == video ? shown : buttons);
+                }
             }
-        });
-        fade.start();
+            for (int i = 0; i < chrome.getChildCount(); i++) {
+                View child = chrome.getChildAt(i);
+                if (child != bar) {
+                    child.setTransitionAlpha(buttons);
+                }
+            }
+            bar.setTransitionAlpha(mShortsSlidingOut ? shown : 1f); // the tab's own bar is just beneath
+        } else {
+            video.setAlpha(shown);
+            chrome.setAlpha(buttons);
+        }
+        if (moving) {
+            android.graphics.drawable.GradientDrawable card =
+                    (android.graphics.drawable.GradientDrawable) mVideoArea.getBackground();
+            card.setCornerRadius(shortCorner());
+            card.setAlpha(Math.round(255 * shown));
+            video.invalidateOutline();
+        } else if (mShortGround != null) {
+            mVideoArea.setBackground(mShortGround);
+            mShortGround = null;
+            video.setClipToOutline(false);
+            video.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        }
+        setBackdropAlpha(moving ? 0 : 255); // the page shows around the card
+        com.newtube.mobile.ui.browse.MobileBrowseActivity.poseUnderShort(1f - low / SHORT_LOW);
+    }
+
+    /** The card's corner: square in place, round as soon as it is off it. */
+    private float shortCorner() {
+        return 36 * getResources().getDisplayMetrics().density * Math.min(1f, mShortLow * 8f);
     }
 
     private void setBackdropAlpha(int alpha) {
@@ -965,6 +1131,13 @@ public class MobilePlaybackActivity extends MobileActivity
                 if (savedInstanceState.getBoolean(STATE_MUSIC)) {
                     com.newtube.mobile.ui.meetune.MeeTune.keep(restored);
                 }
+                // MEETUBE(issue #673): toString() keeps no Shorts mark either; without it a short the
+                // phone killed in the background came back in the normal player.
+                restored.incognito = savedInstanceState.getBoolean(STATE_INCOGNITO);
+                if (savedInstanceState.getBoolean(STATE_SHORTS)) {
+                    restored.isShorts = true;
+                    restored.markShorts();
+                }
                 mPresenter.onNewVideo(restored); // loads now, or pends until the engine initializes
                 // MEETUBE(fork): process-death restore should stay paused - user must resume manually
                 mPresenter.getController(com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController.class).setPlayEnabled(false);
@@ -1001,6 +1174,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private static final String STATE_VIDEO = "meetube.playback.video";
     private static final String STATE_POSITION_MS = "meetube.playback.positionMs";
     private static final String STATE_MUSIC = "meetube.playback.music";
+    private static final String STATE_SHORTS = "meetube.playback.shorts";
+    private static final String STATE_INCOGNITO = "newtube:incognito";
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
@@ -1011,6 +1186,8 @@ public class MobilePlaybackActivity extends MobileActivity
             outState.putString(STATE_VIDEO, video.toString());
             outState.putLong(STATE_POSITION_MS, getPositionMs());
             outState.putBoolean(STATE_MUSIC, com.newtube.mobile.ui.meetune.MeeTune.isMusic(video));
+            outState.putBoolean(STATE_SHORTS, isShortsMode());
+            outState.putBoolean(STATE_INCOGNITO, mPresenter.isIncognito(video));
         }
     }
 
@@ -1044,6 +1221,29 @@ public class MobilePlaybackActivity extends MobileActivity
      */
     private boolean mRoutedInWhileLeaving;
     private int mRoutedInRestoreAttempts;
+
+    /** MEETUBE(link-while-playing): paused with auto-enter armed, PiP not landed yet. */
+    private boolean mLeavingToAutoPip;
+
+    /**
+     * MEETUBE(link-while-playing): the router routes a link here while the system pins us. Any
+     * start of this activity during that entry (the router's own, or Browse's launcher restore)
+     * left it unfocusable behind Home, so nothing is started: the entry lands and
+     * onPictureInPictureModeChanged expands it (mRoutedInWhileLeaving), or onStop brings us back
+     * when the PiP never came.
+     */
+    @Override
+    public boolean takeRoutedOpen() {
+        // Still resumed too: the router can be created before our pause reaches us (vivo).
+        boolean pinning = mLeavingToAutoPip
+                || (mIsResumed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && shouldAutoEnterPip());
+        if (!pinning || mIsInPip || isFinishing()) {
+            return false;
+        }
+        mRoutedInWhileLeaving = true;
+        logPip("routed-in while-leaving start=skipped");
+        return true;
+    }
     private final Runnable mRoutedInRestore = this::restoreRoutedInPip;
 
     /**
@@ -1088,12 +1288,23 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Pinned as far as the launcher restore is concerned (see {@link #mPipStateStale}). */
     boolean isPinnedForRestore() {
-        return pinnedForRestore(isInPipModeNow(), mPipStateStale);
+        boolean entering = mPipEnterPending || mRoutedInWhileLeaving // the player expands itself then
+                || android.os.SystemClock.uptimeMillis() - mPipEnteredAt < PIP_HANDOFF_MS;
+        return pinnedForRestore(isInPipModeNow(), mPipStateStale, entering);
     }
 
-    static boolean pinnedForRestore(boolean platformSaysPinned, boolean stateStale) {
-        return platformSaysPinned && !stateStale;
+    /**
+     * {@code entering}: the PiP Home just started is still on its way in. Android 8 gives focus to
+     * Browse (the player's old task) while it pins the player, and that focus read as the user
+     * coming back: the restore pulled the player out of PiP a second after Home (seen on #591).
+     */
+    static boolean pinnedForRestore(boolean platformSaysPinned, boolean stateStale, boolean entering) {
+        return platformSaysPinned && !stateStale && !entering;
     }
+
+    private static final long PIP_HANDOFF_MS = 1000;
+    /** When the last PiP entry was accepted or landed (uptime), for {@link #isPinnedForRestore}. */
+    private long mPipEnteredAt = -PIP_HANDOFF_MS;
 
     /** Decision half of {@link #mRoutedInWhileLeaving}; our own expand request never counts. */
     static boolean routedInWhileLeaving(boolean resumed, boolean inPip, boolean ownRestoreRequest) {
@@ -1133,6 +1344,11 @@ public class MobilePlaybackActivity extends MobileActivity
         mQualityPill = findViewById(R.id.mobile_player_quality_pill);
         mSpeedPill.setOnClickListener(v -> showSpeedSheet());
         mQualityPill.setOnClickListener(v -> showQualitySheet());
+        mAudioTrackPill = findViewById(R.id.mobile_player_audio_track_pill);
+        mAudioTrackPill.setOnClickListener(v -> showAudioTrackSheet());
+        mVoicePill = findViewById(R.id.mobile_player_voice_pill);
+        mVoicePill.setOnClickListener(v -> showVoiceSheet());
+        applyPillLook();
         mPlayerLike = findViewById(R.id.mobile_player_like);
         mPlayerDislike = findViewById(R.id.mobile_player_dislike);
         mPlayerDownload = findViewById(R.id.mobile_player_download);
@@ -1156,6 +1372,12 @@ public class MobilePlaybackActivity extends MobileActivity
                 lockObstacles.toArray(new View[0]), mPlayerLock, mPlayerUnlock);
         mActionsShown = getSharedPreferences(PLAYER_UI_PREFS, MODE_PRIVATE).getBoolean(KEY_ACTIONS_SHOWN, true);
         mTimeRemaining = getSharedPreferences(PLAYER_UI_PREFS, MODE_PRIVATE).getBoolean(KEY_TIME_REMAINING, false);
+        for (int id : new int[] {R.id.mobile_player_time, R.id.mobile_player_live}) { // MEETUBE(party): a long press opens it
+            findViewById(id).setOnLongClickListener(v -> {
+                com.newtube.mobile.ui.party.PartyChat.open(this);
+                return true;
+            });
+        }
         findViewById(R.id.mobile_player_time).setOnClickListener(v -> {
             mTimeRemaining = !mTimeRemaining;
             getSharedPreferences(PLAYER_UI_PREFS, MODE_PRIVATE).edit().putBoolean(KEY_TIME_REMAINING, mTimeRemaining).apply();
@@ -1166,6 +1388,10 @@ public class MobilePlaybackActivity extends MobileActivity
         mTransport = findViewById(R.id.mobile_player_transport);
         mOptionsRow = findViewById(R.id.mobile_player_options);
         mTopPill = findViewById(R.id.mobile_player_top_pill);
+        mInfoPill = findViewById(R.id.mobile_player_info_pill); // not frosted: it stays up, the blur would cost every frame
+        if (mInfoPill != null) {
+            InfoPill.follow(mInfoPill);
+        }
         mLevelPill = findViewById(R.id.mobile_player_level_pill);
         mLevelIcon = findViewById(R.id.mobile_player_level_icon);
         mLevelBar = findViewById(R.id.mobile_player_level_bar);
@@ -1196,6 +1422,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mCastSeekBar = findViewById(R.id.mobile_cast_seekbar);
         mSubtitlesButton = findViewById(R.id.mobile_player_subtitles);
         mMoreButton = findViewById(R.id.mobile_player_more);
+        mSpeedButton = placeSpeedButton();
         mPrevButton = findViewById(R.id.mobile_player_previous);
         mNextButton = findViewById(R.id.mobile_player_next);
         // MEETUBE(glass): every control over the video sits on a see-through tinted disc (time: a
@@ -1206,8 +1433,9 @@ public class MobilePlaybackActivity extends MobileActivity
                 com.newtube.mobile.ui.common.Glass.isPlayerFrost(this) ? findViewById(R.id.mobile_player_glass) : null;
         for (View control : new View[] {mBackButton, mAudioButton, mMeeTuneButton, mSpeedButton, mSubtitlesButton, mMoreButton,
                 mPrevButton, mNextButton, mFullscreenButton, mActionsToggle}) {
+            String key = getResources().getResourceEntryName(control.getId());
             com.newtube.mobile.ui.common.GlassDrawable.applyButton(control, videoGlass, dp(4), true,
-                    !com.newtube.mobile.ui.common.Glass.buttonBubble(this, getResources().getResourceEntryName(control.getId())));
+                    !com.newtube.mobile.ui.common.Glass.buttonBubble(this, key));
         }
         // MEETUBE(toasts): the player's own message pills (zoom, 2x, brightness/volume, chapter,
         // notices, skip) frosted like the app's message pill: the video under them, blurred, always -
@@ -1231,13 +1459,13 @@ public class MobilePlaybackActivity extends MobileActivity
                     !com.newtube.mobile.ui.common.Glass.buttonBubble(this, getResources().getResourceEntryName(control.getId())));
         }
         // the time keeps its see-through pill in every style, Minimal too, and so do speed and quality
-        for (View pill : new View[] {time, mSpeedPill, mQualityPill}) {
+        for (View pill : new View[] {time, mSpeedPill, mQualityPill, mAudioTrackPill, mVoicePill}) {
             com.newtube.mobile.ui.common.GlassDrawable.apply(pill, videoGlass, 0);
         }
         if (videoGlass != null) {
             mGlassControls = new View[] {mBackButton, mAudioButton, mMeeTuneButton, mSpeedButton, mSubtitlesButton, mMoreButton,
                     mPrevButton, mNextButton, mFullscreenButton, mActionsToggle, mPlayPauseButton, time, mActionsRow,
-                    mPlayerLock, mPlayerUnlock, mSpeedPill, mQualityPill};
+                    mPlayerLock, mPlayerUnlock, mSpeedPill, mQualityPill, mAudioTrackPill, mVoicePill};
         }
         mDebugViewGroup = findViewById(R.id.mobile_player_debug);
 
@@ -1421,7 +1649,7 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             // The seek line and the title sit just over the bar (the line's 24dp touch strip
             // overlaps the pill's top edge; the 3dp line itself stays clear of it).
-            insetShortsOverlay((ViewGroup) v, bars.top, bars.bottom, mShortsNav, Math.max(0, navSpace - dp(8)), docked);
+            insetShortsOverlay(v.findViewById(R.id.mobile_shorts_chrome), bars.top, bars.bottom, mShortsNav, Math.max(0, navSpace - dp(8)), docked);
             // MEETUBE(shorts): the gradient blur runs from over the short's foot down behind the bar
             // to the screen's edge, the short's colours bleeding on under it (no black block there).
             View foot = v.findViewById(R.id.mobile_shorts_foot_blur);
@@ -1437,30 +1665,37 @@ public class MobilePlaybackActivity extends MobileActivity
             // takes the bars' strips, the video keeps crisp rounded edges on it.
             View glass = findViewById(R.id.mobile_player_glass); // the video's box (MEETUBE(glass))
             FrameLayout.LayoutParams video = (FrameLayout.LayoutParams) glass.getLayoutParams();
-            if (video.topMargin != bars.top || video.bottomMargin != bars.bottom + navSpace) {
-                video.topMargin = bars.top;
-                video.bottomMargin = bars.bottom + navSpace;
+            // MEETUBE(issue #672): edge to edge, the box takes the status bar too and, without the
+            // tab bar, the gesture area; setResizeMode crops a tall short to fill it.
+            boolean edge = shortsEdgeToEdge();
+            int videoTop = edge ? 0 : bars.top;
+            int videoBottom = edge && !nav ? 0 : bars.bottom + navSpace;
+            if (video.topMargin != videoTop || video.bottomMargin != videoBottom) {
+                video.topMargin = videoTop;
+                video.bottomMargin = videoBottom;
                 glass.setLayoutParams(video);
             }
             if (mShorts != null) {
-                mShorts.alignPeek(bars.top, bars.bottom + navSpace);
+                mShorts.alignPeek(videoTop, videoBottom);
             }
             // MEETUBE(issue #265): sideways the whole short has crisp left and right edges on the blur.
             // MEETUBE(shorts-pip): none in PiP - the short fills the little window, and its faded,
             // rounded ends there showed as blurred corners.
-            mVideoArea.setEdgeFade(isShortsMode() && !isLandscape() && !mIsInPip ? glass : null,
+            mVideoArea.setEdgeFade(isShortsMode() && !isLandscape() && !mIsInPip && !edge ? glass : null,
                     mPlayerView != null ? mPlayerView.getContentFrame() : null,
                     dp(24));
             return insets;
         });
-        mShorts = new ShortsOverlay(getWindow().getDecorView(), mVideoArea, new ShortsOverlay.Host() {
+        mShortsHost = new ShortsOverlay.Host() {
             @Override
             public void onShortsModeChanged(boolean on) {
                 // No double-tap seek ripple over a short: double tap likes it instead.
                 mPlayerView.controller(on ? null : mYouTubeOverlay);
                 if (on) {
                     setupShortsNav(); // Browse's tabs as they are now
-                    com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsOpening(); // a short from a card too
+                    if (mShortLow == 0f && !shortComing()) {
+                        com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsOpening(); // not opened by the move
+                    }
                 }
                 mShortsOpening = false;
                 applyShortsLayout();
@@ -1556,10 +1791,23 @@ public class MobilePlaybackActivity extends MobileActivity
             }
 
             @Override
-            public void seekShortTo(long positionMs) {
+            public void startShortScrub(long positionMs) {
+                startScrubPreview(positionMs);
+            }
+
+            @Override
+            public void moveShortScrub(long positionMs) {
+                // Short of the end: a preview that ends the short would page to the next one.
+                mScrubTarget = Math.max(0, Math.min(positionMs, getDurationMs() - 300));
+            }
+
+            @Override
+            public void endShortScrub(long positionMs) {
+                endScrubPreview(false);
                 if (mExoPlayerController != null) {
                     mExoPlayerController.setPositionMs(positionMs);
                 }
+                playAfterScrub();
             }
 
             @Override
@@ -1573,8 +1821,9 @@ public class MobilePlaybackActivity extends MobileActivity
             }
 
             @Override
-            public boolean shortFillsBox() {
-                return mPlayerView != null && mPlayerView.getResizeMode() == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+            public boolean shortFillsBox(float aspect) {
+                return shortResizeMode(PlayerData.instance(MobilePlaybackActivity.this).getResizeMode(), aspect)
+                        == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
             }
 
             @Override
@@ -1582,7 +1831,8 @@ public class MobilePlaybackActivity extends MobileActivity
                 com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter
                         .instance(MobilePlaybackActivity.this).startSearch(null);
             }
-        }, shortsWatchViews());
+        };
+        mShorts = new ShortsOverlay(getWindow().getDecorView(), mVideoArea, mShortsHost, shortsWatchViews());
         mWatchCommentsCount = findViewById(R.id.mobile_watch_comments_count);
         mCommentTeaser = findViewById(R.id.mobile_watch_comment_teaser);
         mCommentTeaserAvatar = findViewById(R.id.mobile_watch_comment_avatar);
@@ -1594,8 +1844,14 @@ public class MobilePlaybackActivity extends MobileActivity
         mScrubChapterView = findViewById(R.id.mobile_player_scrub_chapter);
         mChapterPill = findViewById(R.id.mobile_player_chapter_pill);
         mSeekFilmstrip = findViewById(R.id.mobile_player_seek_filmstrip);
+        mShortsFilmstrip = findViewById(R.id.mobile_shorts_seek_filmstrip);
         mChapterButton = findViewById(R.id.mobile_player_chapter);
-        mChapterButton.setOnClickListener(v -> showChaptersSheet());
+        mChapterButton.setOnClickListener(v -> {
+            float controlsAlpha = mControlsRoot != null ? mControlsRoot.getAlpha() : 1f;
+            if (canOpenChaptersOnTap(mControlsVisible, mScrubChromeHidden, mScrubbing, controlsAlpha)) {
+                showChaptersSheet();
+            }
+        });
     }
 
     private void setupControls() {
@@ -1878,34 +2134,8 @@ public class MobilePlaybackActivity extends MobileActivity
         mTimeBar.addListener(new TimeBar.OnScrubListener() {
             @Override
             public void onScrubStart(TimeBar timeBar, long position) {
-                mScrubbing = true;
-                // Grabbing the bar definitively ends any double-tap seek burst: make sure the
-                // release seek below resolves with the bounded default, not a leaked directional
-                // NEXT/PREVIOUS_SYNC (see the seek-burst watchdog doc).
-                endUserSeekBurst();
+                startScrubPreview(position);
                 cancelAutoHide();
-                // MEETUBE(seek preview): YouTube pauses while the preview shows; no sound runs under it.
-                // Keep playing while seeking (issue #439, off by default): the video plays on where it was,
-                // the storyboard alone previews the drag, and letting go seeks once.
-                boolean keepPlaying = com.newtube.mobile.ui.settings.PlayerPages.keepPlayingWhileSeeking(MobilePlaybackActivity.this);
-                mPlayAfterScrub = !keepPlaying && mPlayer != null && mPlayer.getPlayWhenReady();
-                if (mPlayAfterScrub) {
-                    mPlayer.setPlayWhenReady(false);
-                }
-                if (mPlayer != null) {
-                    mScrubFrom = mPlayer.getCurrentPosition();
-                    mScrubTarget = position;
-                    mScrubSeekAt = -1;
-                    if (mSeekFilmstrip != null) {
-                        mSeekFilmstrip.setLive(false); // the storyboard until the first frame lands
-                    }
-                    mTimeBar.removeCallbacks(mScrubSeeker);
-                    if (!keepPlaying) {
-                        mPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC); // keyframes: decoded at once
-                        applyScrubQuality();
-                        mTimeBar.post(mScrubSeeker);
-                    }
-                }
                 updateScrubLabel(position);
                 setScrubChrome(true);
             }
@@ -1918,15 +2148,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
             @Override
             public void onScrubStop(TimeBar timeBar, long position, boolean canceled) {
-                mScrubbing = false;
-                mTimeBar.removeCallbacks(mScrubSeeker);
-                if (mPlayer != null) {
-                    mPlayer.setSeekParameters(MOBILE_SEEK_PARAMETERS);
-                    restoreScrubQuality();
-                    if (canceled && mScrubSeekAt >= 0) {
-                        mPlayer.seekTo(mScrubFrom); // the preview moved the playhead: put it back
-                    }
-                }
+                endScrubPreview(canceled);
                 showSeekTime(false); // back into the corner
                 setScrubChrome(false);
                 if (!canceled) {
@@ -1939,10 +2161,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     // measurements this replaces).
                     mExoPlayerController.setPositionMs(position);
                 }
-                if (mPlayAfterScrub && mPlayer != null) {
-                    mPlayer.setPlayWhenReady(true);
-                }
-                mPlayAfterScrub = false;
+                playAfterScrub();
                 armAutoHide();
             }
         });
@@ -1966,6 +2185,9 @@ public class MobilePlaybackActivity extends MobileActivity
                 touchPrefetchMs > 0 ? this::onRelatedPressed : null, touchPrefetchMs);
         mWatchRelated.setNestedScrollingEnabled(false);
         mWatchRelated.setHasFixedSize(false);
+        // MEETUBE: Android 8.1 and older give the first list that takes touch focus the focus when the
+        // page comes back (mini player, full screen), and the page then scrolled down to Up next.
+        mWatchRelated.setFocusableInTouchMode(false);
         // NEWTUBE(watch-jump): no add/remove fade. The rows' first frame was an alpha-0 fade-in
         // start drawn in the same pass that hid the skeleton, and on a busy main thread (binding a
         // dozen rows while the video starts) that empty frame stayed up ~1 s.
@@ -1981,6 +2203,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mQueueAdapter = new RelatedVideoAdapter(this::onRelatedClicked);
         mQueueList.setLayoutManager(new LinearLayoutManager(this));
         mQueueList.setHasFixedSize(false);
+        mQueueList.setFocusableInTouchMode(false); // as mWatchRelated above
         mQueueList.setAdapter(mQueueAdapter);
         mQueueList.setMaxHeight(Math.round(getResources().getDisplayMetrics().heightPixels * 0.5f));
         // MEETUBE(issue #338): the playlist arrives a page at a time; near its last row ask for the next
@@ -2041,6 +2264,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchShare.setOnClickListener(v -> shareCurrentVideo(false));
         mWatchShare.setOnLongClickListener(v -> shareCurrentVideo(true)); // from this second (#68)
         findViewById(R.id.mobile_watch_ask).setOnClickListener(v -> showAskSheet()); // MEETUBE(ask)
+        findViewById(R.id.mobile_watch_party).setOnClickListener(v -> com.newtube.mobile.ui.party.PartyChat.open(this));
         // Save opens the same add/remove-from-playlist sheet as gear -> More -> Save to playlist.
         mWatchSave.setOnClickListener(v -> {
             if (!WatchActionFeedback.blockIfSignedOut(this, R.string.msg_sign_in_to_save)) {
@@ -2134,13 +2358,15 @@ public class MobilePlaybackActivity extends MobileActivity
     private void sizePlayerControls(boolean compact) {
         int icon = compact ? dp(40) : getResources().getDimensionPixelSize(R.dimen.mobile_player_icon_button);
         int pad = compact ? dp(10) : dp(12);
+        // Fullscreen keeps the size of the chevron beside it (issue #598): 40 dp everywhere, as in the layout.
         for (View button : new View[] {mBackButton, mAudioButton, mMeeTuneButton, mSpeedButton, mSubtitlesButton, mMoreButton,
-                mPrevButton, mNextButton, mFullscreenButton}) {
+                mPrevButton, mNextButton}) {
             if (button != null) {
                 ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) button.getLayoutParams();
                 lp.width = icon;
                 lp.height = icon;
-                if (button == mAudioButton) {
+                if (button == mAudioButton
+                        || (button == mSpeedButton && "mobile_player_audio".equals(WatchLook.speedReplaces(this)))) {
                     lp.setMarginStart(dp(4) + icon); // beside the back button
                 }
                 button.setLayoutParams(lp);
@@ -2174,6 +2400,13 @@ public class MobilePlaybackActivity extends MobileActivity
         if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
             if (mPortraitFull) { // the landscape fullscreen takes over; upright again is the page
                 mPortraitFull = false;
+                if (mWatchScroll != null) {
+                    // Cancel the vertical fullscreen exit fade so returning to portrait never leaves the page at alpha 0.
+                    mWatchScroll.animate().cancel();
+                    mWatchScroll.animate().setStartDelay(0);
+                    mWatchScroll.setAlpha(1f);
+                    mWatchScroll.setTranslationY(0f);
+                }
                 setResizeMode(PlayerData.instance(this).getResizeMode()); // the pinch's choice again
             }
             if (mAmbient != null) {
@@ -2185,6 +2418,12 @@ public class MobilePlaybackActivity extends MobileActivity
             mVideoArea.setLayoutParams(lp);
             if (mWatchScroll != null) {
                 mWatchScroll.setVisibility(View.GONE);
+                // The upright fullscreen's fade can end after its own reset (setPortraitFull) and leave
+                // the page at alpha 0: upright again, it was black under the video.
+                mWatchScroll.animate().cancel();
+                mWatchScroll.animate().setStartDelay(0);
+                mWatchScroll.setAlpha(1f);
+                mWatchScroll.setTranslationY(0f);
             }
             if (mWatchFab != null && mCommentsSide) {
                 mWatchFab.setVisibility(View.GONE);
@@ -2297,11 +2536,15 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mRelatedAdapter != null && mWatchRelated != null) {
             // Under the video: a grid of small cards; elsewhere the Up next layout setting, and
             // cards across a whole tablet page are a grid too, not one 800 dp card per row.
-            boolean cards = underVideo || !com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this,
+            int layout = com.newtube.mobile.ui.browse.HomeLayout.layoutOf(this,
                     com.newtube.mobile.ui.browse.HomeLayout.PAGE_UP_NEXT);
+            boolean cards = underVideo || layout != com.newtube.mobile.ui.browse.HomeLayout.LIST;
             mRelatedAdapter.setCards(cards);
+            boolean grid = layout == com.newtube.mobile.ui.browse.HomeLayout.GRID && !mSideApplied; // #575
+            mRelatedAdapter.setGrid(grid && !underVideo);
             mWatchRelated.setLayoutManager(underVideo || cards && !mSideApplied && isTablet()
                     ? new androidx.recyclerview.widget.GridLayoutManager(this, 3)
+                    : grid ? new androidx.recyclerview.widget.GridLayoutManager(this, 2)
                     : new LinearLayoutManager(this));
             mRelatedAdapter.notifyDataSetChanged();
         }
@@ -2569,7 +2812,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 }
             });
         }
-        mPlayer.setPlayWhenReady(true);
+        mPlayer.setPlayWhenReady(!mustStayPaused());
         // MEETUBE(sleep-timer): "End of video" pauses where autoplay would open the next one.
         SleepTimer.attach(mPlayer, this::sleepNow);
         mPlayer.addListener(mSleepEndListener);
@@ -2762,12 +3005,82 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mPlayerView != null && mPlayerView.getKeepScreenOn()) {
             mPlayerView.setKeepScreenOn(false); // never a second, view-level holder
         }
+        updatePauseDim(!on && !mIsStopped && !isInPipModeNow());
+    }
+
+    /**
+     * MEETUBE(issue #641): paused for the minutes set in Settings, the screen dims under a black
+     * layer, for TV boxes and screens that never time out on their own. A touch or a key lifts it
+     * (that touch does nothing else), playing takes it away.
+     */
+    private View mPauseDim;
+    private boolean mPauseDimShown;
+    private boolean mPauseDimPending;
+    private final Runnable mShowPauseDim = () -> {
+        mPauseDimPending = false;
+        if (mIsStopped || isInPipModeNow() || isActivelyPlaying()) {
+            return;
+        }
+        if (mPauseDim == null) {
+            mPauseDim = new View(this);
+            mPauseDim.setBackgroundColor(0xFF000000);
+            ((ViewGroup) getWindow().getDecorView()).addView(mPauseDim,
+                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        mPauseDimShown = true;
+        mPauseDim.bringToFront();
+        mPauseDim.animate().cancel();
+        mPauseDim.setAlpha(0f);
+        mPauseDim.setVisibility(View.VISIBLE);
+        mPauseDim.animate().alpha(0.85f).setDuration(1500).start();
+    };
+
+    private void updatePauseDim(boolean paused) {
+        View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor == null) {
+            return;
+        }
+        if (!paused) {
+            decor.removeCallbacks(mShowPauseDim);
+            mPauseDimPending = false;
+            hidePauseDim();
+            return;
+        }
+        int minutes = com.newtube.mobile.ui.settings.PlayerPages.pauseDimMinutes(this);
+        if (mPauseDimShown || mPauseDimPending || minutes <= 0) {
+            return;
+        }
+        mPauseDimPending = true;
+        decor.postDelayed(mShowPauseDim, minutes * 60_000L);
+    }
+
+    private void hidePauseDim() {
+        if (!mPauseDimShown) {
+            return;
+        }
+        mPauseDimShown = false;
+        View dim = mPauseDim;
+        dim.animate().cancel();
+        dim.animate().alpha(0f).setDuration(200).withEndAction(() -> dim.setVisibility(View.GONE)).start();
+    }
+
+    /** A touch or key on the dimmed screen only lifts the dim, and the wait starts over. */
+    private boolean liftPauseDim(boolean lift) {
+        if (!mPauseDimShown) {
+            return false;
+        }
+        if (lift) {
+            hidePauseDim();
+            updatePauseDim(!isActivelyPlaying() && !mIsStopped && !isInPipModeNow());
+        }
+        return true;
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         mIsStopped = false;
+        if (mLockScreen != null) mLockScreen.setVisible(true);
         if (mShortPausedByLeave) { // MEETUBE(shorts): back in the app - the short plays on
             mShortPausedByLeave = false;
             if (mShorts != null && mShorts.isActive() && mExoPlayerController != null) {
@@ -2796,6 +3109,12 @@ public class MobilePlaybackActivity extends MobileActivity
             // MEETUBE(mini-pip): resumed only because Home under us left for its PiP task; the
             // card is the PiP window, so keep the video there. The system stops us right after.
             logPip("resume-skipped host-entering-pip");
+            if (MiniPip.isHostEnteringFrom(getTaskId())) {
+                // The task Home left showed this watch page full screen until the launcher covered it,
+                // about a second on Android 16: behind at once, the launcher is what Home asked for.
+                logPip("left-task to-back");
+                moveTaskToBack(true);
+            }
             return;
         }
         if (MiniPlayerBridge.isActive() && MiniPip.expandFloating(this)) {
@@ -2809,6 +3128,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
         mIsResumed = true;
         applyAmbientSetting(); // MEETUBE(ambient): the Settings switch, read on every resume
+        if (isShortsMode()) { // MEETUBE(issue #672): back from Settings with edge to edge switched
+            reinsetShorts();
+            setResizeMode(PlayerData.instance(this).getResizeMode());
+        }
         if (mControlsVisible && !isPlayerSheetShown()) {
             // NEWTUBE(sheet-landscape): back from a picker screen (Repeat, Zoom...) that held the
             // controls up. It only paused this screen, so onStart's countdown does not run.
@@ -2858,6 +3181,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mPipToAudio = false;
         mPipLayoutHold = mIsInPip || mPipEnterPending; // the real window's config is in now
         mRoutedInWhileLeaving = false; // NEWTUBE(link-while-playing): the routed-in open is in front
+        mLeavingToAutoPip = false;
         // Re-enable the video track BEFORE any texture reattach below, so the first frame comes
         // back promptly (true background audio-only mode dropped the whole video renderer).
         setBackgroundAudioMode(false);
@@ -2875,6 +3199,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // captured its last frame for us; it covers the 1-2 frames until the texture paints.
         boolean fromMini = MiniPlayerBridge.isActive();
         Rect miniBounds = fromMini ? MiniPlayerBridge.takeMiniBounds() : null;
+        boolean linkedSong = com.newtube.mobile.ui.meetune.MeeTune.takeLinkOpened();
         if (fromMini) {
             Bitmap handoff = MiniPlayerBridge.takeHandoffStill();
             if (mMiniBeforeShorts != null) {
@@ -2919,6 +3244,19 @@ public class MobilePlaybackActivity extends MobileActivity
             // player's first frame is up.
             FrameGate.afterNextFrame(mContainer, HOST_CARD_FOLD_WAIT_MS,
                     () -> MiniPlayerBridge.foldHostCard(null));
+        } else if (fromMini && slideShortIn()) {
+            // The docked card goes with the page as the short rises over both (Browse's pose).
+            overridePendingTransition(0, 0);
+            // The box forgets the docked video's shape, or the short's picture was a strip of that.
+            mVideoAspect = 0f;
+            ((androidx.media3.ui.AspectRatioFrameLayout) mPlayerView.getContentFrame()).setAspectRatio(0f);
+            setResizeMode(PlayerData.instance(this).getResizeMode());
+        } else if (fromMini && linkedSong) {
+            // MEETUNE: a link's song over the docked one: the page fades in. Growing it out of the pill
+            // flung the old song's cover over MeeTune while the names were already changing.
+            overridePendingTransition(R.anim.player_open_enter, R.anim.mobile_stay);
+            resetMorph();
+            MiniPlayerBridge.foldHostCard(null);
         } else if (fromMini && mContainer != null) {
             // Plain mini-card expansion: exact reverse of minimize, from the card rectangle.
             overridePendingTransition(0, 0);
@@ -2926,7 +3264,17 @@ public class MobilePlaybackActivity extends MobileActivity
             mMorphStartPending = true;
             mContainer.post(() -> {
                 mMorphStartPending = false;
-                if (miniBounds != null) {
+                if (miniBounds != null && MiniSize.type(this) == MiniSize.PILL) {
+                    // MEETUBE(issue #543): from the pill's cover, its left square, not the whole pill
+                    int side = MiniSize.height(this);
+                    int width = pillCoverWidth();
+                    int left = miniBounds.left + Math.round(8 * getResources().getDisplayMetrics().density);
+                    int top = miniBounds.centerY() - side / 2;
+                    int[] at = new int[2];
+                    mContainer.getLocationOnScreen(at); // miniBounds are screen px, the morph's container px
+                    computeMorphTarget(miniBounds); // its fields; the cover's target replaces them
+                    morphOntoCover(new Rect(left - at[0], top - at[1], left - at[0] + width, top - at[1] + side));
+                } else if (miniBounds != null) {
                     computeMorphTarget(miniBounds);
                     fitMorphInto(miniBounds);
                 } else {
@@ -2968,6 +3316,12 @@ public class MobilePlaybackActivity extends MobileActivity
         updateOrientationHandBackListener();
     }
 
+    /** MEETUNE(lock screen music): it shows its own passcode question. */
+    @Override
+    protected boolean showsLockScreen() {
+        return mLockScreen != null;
+    }
+
     private void clearBackdropForMorphStart() {
         if (mWatchScroll != null && mWatchScroll.getBackground() != null) {
             mWatchScroll.getBackground().mutate().setAlpha(0);
@@ -2984,7 +3338,21 @@ public class MobilePlaybackActivity extends MobileActivity
             mPresenter.onViewPaused();
         }
 
+        // MEETUBE(link-while-playing): auto-enter armed, so the system is pinning us now
+        mLeavingToAutoPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && shouldAutoEnterPip();
         mIsResumed = false;
+        Video currentVideo = getVideo();
+        if (currentVideo != null && currentVideo.videoId != null && !MiniPlayerBridge.isClosing()) {
+            long posMs = Math.max(0L, getPositionMs());
+            long durMs = mPlayer != null ? Math.max(0L, mPlayer.getDuration()) : 0L;
+            if (com.newtube.mobile.ui.meetune.MeeTune.isMusic(currentVideo)) {
+                com.newtube.mobile.ui.meetune.MeeTune.saveResume(
+                        this, currentVideo, posMs, durMs, false);
+            } else if (!currentVideo.belongsToShorts() && (mPresenter == null || !mPresenter.isIncognito(currentVideo))) {
+                com.newtube.mobile.ui.common.LastSession.saveVideo(
+                        this, currentVideo.videoId, currentVideo.title, currentVideo.author, posMs, true);
+            }
+        }
         if (mAmbient != null) {
             mAmbient.stop();
         }
@@ -2999,9 +3367,11 @@ public class MobilePlaybackActivity extends MobileActivity
         getWindow().getDecorView().setAlpha(1f); // hidden for the short-to-card handoff; behind the host now
 
         mIsStopped = true;
+        if (mLockScreen != null) mLockScreen.setVisible(false);
         MobileSheets.setPlayerShown(false, false); // onResume's bars pass sets it again
         applyKeepScreenOn(false); // a hidden window must not hold the screen; onStart re-applies
         stopProgressUpdates();
+        Utils.removeCallbacks(mInfoPillRunnable);
         cancelAutoHide();
         if (mShorts != null) {
             mShorts.releasePeek(); // MEETUBE(shorts peek): no idle decoder in the background
@@ -3025,15 +3395,24 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
 
+        // MEETUBE(link-while-playing): the link's PiP entry never landed. On vivo the router's
+        // finish hands focus to Home mid-entry and the PiP is dropped, so we stop behind Home with
+        // the new video loaded. Bring our task back instead of going to the background.
+        if (mRoutedInWhileLeaving && !mIsInPip && !isFinishing()) {
+            mRoutedInWhileLeaving = false;
+            logPip("restore reason=routed-in-stopped");
+            SystemPipBridge.restore(this);
+            return;
+        }
+
         // True background audio-only playback: the window is no longer visible AND we're neither in
         // system PiP nor the in-app Browse mini-player (both of which show live video), so the
         // service is keeping only the audio going. Drop the video renderer so VIDEO stops streaming
         // and decoding - onStop is not delivered while a PiP window stays visible, so reaching here
         // uninhibited means a real background (home without PiP, screen off, another screen on top).
         // Re-enabled at the top of onResume, before the texture reattach.
-        boolean videoPausesOnLeave = !com.newtube.mobile.ui.settings.PlayerPages.backgroundPlay(this)
-                && !com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo());
-        if (isShortUp() && !isFinishing() && !com.newtube.mobile.ui.settings.PlayerPages.shortsBackground(this)) {
+        boolean pausesOnLeave = pausesOnLeave();
+        if (isShortUp() && !isFinishing() && pausesOnLeave) {
             // MEETUBE(shorts): no background play for Shorts - leaving pauses, coming back plays.
             // (Home with a short playing opens PiP instead; this is a paused short or the screen off.)
             // In PiP too (#499): a PiP window only stops when the screen goes off, and the short
@@ -3046,13 +3425,13 @@ public class MobilePlaybackActivity extends MobileActivity
                 // MEETUNE(video song): docked in MeeTune's pill, which plays the picture.
                 // ponytail: MeeTune then going Home keeps the video track on; drop it there if data matters.
                 && !(com.newtube.mobile.ui.meetune.MeeTune.isVideoSong(getVideo()) && MiniPlayerBridge.isActive())) {
-            if (!isShortUp() && videoPausesOnLeave && mExoPlayerController != null) {
+            if (!isShortUp() && pausesOnLeave && mExoPlayerController != null) {
                 // Background play off (issue #469): leaving pauses the video; it waits paused for you.
                 // A short here has its own Background play on (#499), so it plays on.
                 mExoPlayerController.setPlayWhenReady(false);
             }
             setBackgroundAudioMode(true);
-        } else if (mIsInPip && !isShortUp() && videoPausesOnLeave && !isFinishing() && mExoPlayerController != null) {
+        } else if (mIsInPip && !isShortUp() && pausesOnLeave && !isFinishing() && mExoPlayerController != null) {
             // #499: a PiP window stops only when the screen goes off; Background play off pauses it there too.
             mExoPlayerController.setPlayWhenReady(false);
         }
@@ -3072,6 +3451,28 @@ public class MobilePlaybackActivity extends MobileActivity
             closeSidePanelsImmediately();
         }
         Utils.removeCallbacks(mPrefetchComments);
+    }
+
+    /** Settings > Player has Background play off for what plays, a video or a short. MeeTune's songs play on. */
+    private boolean pausesOnLeave() {
+        return isShortUp() ? !com.newtube.mobile.ui.settings.PlayerPages.shortsBackground(this)
+                : !com.newtube.mobile.ui.settings.PlayerPages.backgroundPlay(this)
+                        && !com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo());
+    }
+
+    /**
+     * MEETUBE(issue #540): the app was left from another of its screens. A video docked in the mini
+     * player had its onStop long ago, when it was docked, so nothing paused it.
+     */
+    void onScreensLeft() {
+        if (mIsStopped && !isFinishing() && pausesOnLeave() && mExoPlayerController != null) {
+            mExoPlayerController.setPlayWhenReady(false);
+        }
+    }
+
+    /** MEETUBE(issue #540): Background play off and the app left: a video that loads only now waits paused. */
+    private boolean mustStayPaused() {
+        return mIsStopped && SystemPipBridge.noScreenStarted() && pausesOnLeave();
     }
 
     /**
@@ -3113,7 +3514,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        if (mLockScreen != null) mLockScreen.drop();
         mCrossfade.stop();
+        mVoiceOver.release();
         mWatchtime.stop();
         Utils.removeCallbacks(mChaptersListTick);
         if (mShorts != null) {
@@ -3227,6 +3630,10 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mSuppressAutoPip) {
             // Backgrounding into the Browse mini-player, not leaving the app: no system PiP.
             logPip("leave-skip reason=mini-handoff");
+            return;
+        }
+        if (mLockScreen != null) {
+            logPip("leave-skip reason=lock-screen");
             return;
         }
         if (mDismissDragActive) {
@@ -3406,13 +3813,15 @@ public class MobilePlaybackActivity extends MobileActivity
                     mShortsSlidingOut = true;
                     // The tab opens beneath first, then the short gives way straight to the card:
                     // no watch page between them (the player window is hidden until it is behind).
-                    com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsClosing(() -> {
+                    com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsClosing(() -> moveShort(SHORT_LOW, () -> {
                         mShortsSlidingOut = false;
                         if (!isFinishing() && !isDestroyed()) {
                             getWindow().getDecorView().setAlpha(0f);
+                            poseShort(0f);
+                            com.newtube.mobile.ui.browse.MobileBrowseActivity.poseUnderShort(0f);
                             restoreMiniAfterShorts();
                         }
-                    });
+                    }));
                 }
                 return;
             }
@@ -3420,8 +3829,28 @@ public class MobilePlaybackActivity extends MobileActivity
                 return; // already on its way down
             }
             mShortsSlidingOut = true;
-            // the tab opens beneath and pops in as the short fades off it (issue #440)
-            com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsClosing(() -> fadeWindowOut(() -> {
+            final boolean coldRoot = isTaskRoot() || !getViewManager().hasParentView(this);
+            if (coldRoot) {
+                // External /shorts/ link cold start: skip the in-app launch icon splash and open Browse directly.
+                com.newtube.mobile.ui.common.LaunchSplash.skip();
+                if (mPresenter != null) {
+                    mPresenter.onFinish();
+                }
+                int leaveTo = com.newtube.mobile.ui.browse.MobileBrowseActivity.sShortsLeaveTo;
+                com.newtube.mobile.ui.browse.MobileBrowseActivity.sShortsLeaveTo = 0;
+                if (leaveTo != 0) {
+                    startActivity(new android.content.Intent(this,
+                            com.newtube.mobile.ui.browse.MobileBrowseActivity.class)
+                            .putExtra(com.newtube.mobile.ui.browse.MobileBrowseActivity.EXTRA_NAV_TAB, leaveTo));
+                } else {
+                    getViewManager().startView(BrowseView.class);
+                }
+                finishReally(false);
+                overridePendingTransition(0, 0);
+                return;
+            }
+            // the tab opens beneath, then the short sinks off it (issue #440)
+            com.newtube.mobile.ui.browse.MobileBrowseActivity.shortsClosing(() -> moveShort(SHORT_LOW, () -> {
                 if (mPresenter != null) {
                     mPresenter.onFinish();
                 }
@@ -3709,6 +4138,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(content);
         }
+        mSidePanelAlpha = content;
         for (CommentsPanelLayout panel : mSidePanels) {
             panel.setAlpha(content);
         }
@@ -3940,9 +4370,12 @@ public class MobilePlaybackActivity extends MobileActivity
                 && !mLockedChrome && !meeTuneSong() && !isShortsMode();
         mSpeedPill.setVisibility(pills && WatchLook.isShown(this, "mobile_player_speed_pill") ? View.VISIBLE : View.GONE);
         mQualityPill.setVisibility(pills && WatchLook.isShown(this, "mobile_player_quality_pill") ? View.VISIBLE : View.GONE);
+        mPillsAllowed = pills;
+        updateAudioTrackPill();
+        updateVoicePill();
         updateFullscreenPills();
         int pillsWidth = 0; // the skip pill keeps clear of them
-        for (View pill : new View[] {mSpeedPill, mQualityPill}) {
+        for (View pill : new View[] {mSpeedPill, mQualityPill, mAudioTrackPill, mVoicePill}) {
             if (pill.getVisibility() == View.VISIBLE) {
                 pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
                 pillsWidth += pill.getMeasuredWidth() + dp(6);
@@ -3962,6 +4395,8 @@ public class MobilePlaybackActivity extends MobileActivity
         setMargins(mChapterPill, 0, 0, 0,
                 getResources().getDimensionPixelSize(R.dimen.mobile_player_scrub_pill_margin) + bottom + lift);
         setMargins(mTopPill, 0, top + dp(12), 0, 0);
+        int infoSide = Math.max(left, right) + dp(12); // the same on both sides: its middle is the video's
+        setMargins(mInfoPill, infoSide, top + dp(12), infoSide, bottom + dp(12));
         setMargins(mLevelPill, 0, top + dp(12), 0, 0);
         // The playback notice sits just over the row (60 dp in portrait, as in the layout).
         // Sized to its text like the other pills (issue #237), kept off the screen edges.
@@ -4053,9 +4488,12 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             float windowX = down.getX() + mRootAt[0];
             float windowY = down.getY() + mRootAt[1];
-            return !isOn(mFullscreenButton, windowX, windowY) && !isOn(mChapterButton, windowX, windowY)
+            boolean chapterActive = mControlsVisible && !mScrubChromeHidden && !mScrubbing;
+            return !isOn(mFullscreenButton, windowX, windowY)
+                    && !(chapterActive && isOn(mChapterButton, windowX, windowY))
                     && !isOn(mLiveChip, windowX, windowY) && !isOn(mActionsToggle, windowX, windowY)
-                    && !isOn(mSpeedPill, windowX, windowY) && !isOn(mQualityPill, windowX, windowY);
+                    && !isOn(mSpeedPill, windowX, windowY) && !isOn(mQualityPill, windowX, windowY)
+                    && !isOn(mAudioTrackPill, windowX, windowY) && !isOn(mVoicePill, windowX, windowY);
         }
 
         @Override
@@ -4476,6 +4914,7 @@ public class MobilePlaybackActivity extends MobileActivity
             // mIsInPip is still false and the minimize guards would wave a hand-off through into
             // what is already becoming a pinned task. Treat "accepted" as "in PiP" from here.
             mPipEnterPending = true;
+            mPipEnteredAt = android.os.SystemClock.uptimeMillis();
             mPipLayoutHold = true;
             logPip("enter-accepted");
         }
@@ -4601,6 +5040,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 && mExoPlayerController != null
                 && mExoPlayerController.getPlayWhenReady()
                 && !mAudioOnly // MEETUBE(audio-only): Home keeps the sound going, no PiP window
+                && mLockScreen == null // MEETUNE: a lock screen is no video to shrink
                 && autoPip(); // MEETUBE(issue #103)
     }
 
@@ -4664,17 +5104,27 @@ public class MobilePlaybackActivity extends MobileActivity
                     ? com.newtube.mobile.ui.meetune.MeeTune.maxAudioBitrate(this) : Integer.MAX_VALUE);
         }
         if (!music) {
+            if (mLockScreen != null) { // MEETUNE: a video took the song's place
+                mLockScreen.drop();
+                MeeTuneLockScreen.guard(this, false);
+            }
+            if (mContainer != null) {
+                mContainer.setDragStartBoundView(mVideoArea); // videos: drag starts on the video area only
+            }
             if (mMeeTune != null) {
                 mMeeTune.dropVideo(); // a MeeTube video gets its picture back
                 mMeeTune.hide();
                 ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
+            }
+            if (mRelatedStale && item != null) {
+                renderRelatedList(); // MEETUBE: held while the song played
             }
             if (item != null && mMeeTuneAudioOnly && mAudioOnly) {
                 setAudioOnly(false, false); // MeeTune turned it on; the video gets its picture back
             }
             return;
         }
-        if (mMeeTune != null && mMeeTune.stale(this)) {
+        if (mMeeTune != null && mMeeTune.stale(this) && mLockScreen == null) {
             mMeeTune.release(); // Customize's Player style changed: the page is built again in it
             mMeeTune = null;
         }
@@ -4682,10 +5132,16 @@ public class MobilePlaybackActivity extends MobileActivity
             mMeeTune = new MeeTunePlayerSkin(findViewById(R.id.mobile_player_container), meeTuneControls());
         }
         mMeeTune.bind(item);
+        if (mIsInPip || mPipEnterPending) {
+            return; // a song took a floating video's place: only the picture fits there, the page comes on the way out
+        }
         // Back from the video's full screen: the song player keeps the status bar (it stayed hidden).
         setPortraitFull(false);
         if (!isLandscape()) applySystemBarsForOrientation(Configuration.ORIENTATION_PORTRAIT);
         mMeeTune.show();
+        if (mContainer != null) {
+            mContainer.setDragStartBoundView(null); // MeeTune: onSwipeStart checks where, by its setting
+        }
         ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
         if (com.newtube.mobile.ui.meetune.MeeTune.isVideoSong(item)) {
             if (mAudioOnly) setAudioOnly(false, false); // a video song is watched
@@ -4700,11 +5156,18 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override public long position() {
                 return mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0;
             }
+            @Override public void sheet(BottomSheetDialog dialog) {
+                showPlayerSheet(dialog);
+            }
             @Override public androidx.media3.exoplayer.ExoPlayer player() {
                 return mPlayer;
             }
             @Override public void videoBack() {
-                if (mPlayer != null && mSessionSurface != null) mPlayer.setVideoSurface(mSessionSurface);
+                if (mPlayer != null && mHdrOutput && mHdrSurface != null) {
+                    mPlayer.setVideoSurfaceView(mHdrSurface); // the texture is hidden over it
+                } else if (mPlayer != null && mSessionSurface != null) {
+                    mPlayer.setVideoSurface(mSessionSurface);
+                }
             }
             @Override public long duration() {
                 return mExoPlayerController != null ? mExoPlayerController.getDurationMs() : 0;
@@ -4713,10 +5176,20 @@ public class MobilePlaybackActivity extends MobileActivity
                 return mPlayer != null && mPlayer.isCurrentMediaItemLive();
             }
             @Override public boolean playing() {
-                return mExoPlayerController != null && mExoPlayerController.getPlayWhenReady();
+                // Ended with Autoplay off is stopped; in the other modes the next song is on its way,
+                // and a Play icon would blink between the two.
+                return mExoPlayerController != null && mExoPlayerController.getPlayWhenReady()
+                        && (mPlayer == null || mPlayer.getPlaybackState() != Player.STATE_ENDED
+                        || com.newtube.mobile.ui.meetune.MeeTune.playMode(MobilePlaybackActivity.this)
+                        != PlayerConstants.PLAYBACK_MODE_PAUSE);
             }
             @Override public void playPause() {
                 if (mExoPlayerController != null) {
+                    if (!playing() && mPlayer != null && mPlayer.getPlaybackState() == Player.STATE_ENDED) {
+                        mExoPlayerController.setPositionMs(0); // the song is over: Play starts it again
+                        mExoPlayerController.setPlayWhenReady(true);
+                        return;
+                    }
                     mExoPlayerController.setPlayWhenReady(!mExoPlayerController.getPlayWhenReady());
                 }
             }
@@ -4766,6 +5239,15 @@ public class MobilePlaybackActivity extends MobileActivity
             @Override public void more() {
                 showMeeTuneMenu();
             }
+            @Override public void lockScreen() {
+                openLockScreen();
+            }
+            @Override public void openArtist() {
+                if (getVideo() != null) {
+                    com.newtube.mobile.ui.meetune.MeeTuneSongMenu.openArtist(MobilePlaybackActivity.this, getVideo(),
+                            () -> getOnBackPressedDispatcher().onBackPressed());
+                }
+            }
             @Nullable @Override public androidx.media3.common.Format audioFormat() {
                 return mExoPlayerController != null ? mExoPlayerController.getPlayingAudioFormat() : null;
             }
@@ -4791,6 +5273,17 @@ public class MobilePlaybackActivity extends MobileActivity
         return com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo());
     }
 
+    /** MEETUNE(lock screen music): the audio pill's long press and the menu's row. */
+    private void openLockScreen() {
+        if (mMeeTune == null || !mMeeTune.isShown() || mLockScreen != null || mIsInPip || isFinishing()) return;
+        mLockScreen = new MeeTuneLockScreen(this, mMeeTune, meeTuneControls(), this::showSleepTimerSheet, () -> {
+            mLockScreen = null;
+            updatePipActions(); // Home may open PiP again
+        });
+        mLockScreen.show();
+        updatePipActions();
+    }
+
     private void showMeeTuneMenu() {
         Video video = getVideo();
         if (video == null || isFinishing()) {
@@ -4812,21 +5305,31 @@ public class MobilePlaybackActivity extends MobileActivity
                         R.string.mobile_player_sleep_timer, this::showSleepTimerSheet),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_mobile_cast,
                         R.string.meetune_cast, this::openCastPicker),
-                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_volume_up,
-                        R.string.meetune_volume, this::playerVolumeLabel, this::showVolumeSheet),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_about_groups,
+                        R.string.party_title, () -> com.newtube.mobile.ui.party.PartyChat.open(this)),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_speed,
+                        R.string.mobile_player_speed, this::showSpeedSheet),
                 com.newtube.mobile.ui.meetune.MeeTuneSongMenu.karaoke(this),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_bar_lock, R.string.meetune_lock_title,
+                        () -> getString(R.string.meetune_lock_hold), this::openLockScreen).onLongPress(() -> com.newtube.mobile.ui.meetune.MeeTuneLockSettings.open(this)),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_meetune_video, R.string.meetune_canvas,
                         () -> com.newtube.mobile.ui.meetune.MeeTuneSongMenu.canvas(this, video, mMeeTune.canvasIsLoop(),
                                 () -> mMeeTune.reloadCanvas(video))),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_meetune_appearance, R.string.meetune_player_appearance,
+                        () -> getString(R.string.meetune_player_appearance_summary),
+                        () -> com.newtube.mobile.ui.meetune.MeeTuneSongMenu.appearance(this,
+                                () -> updateMeeTune(getVideo()), this::showMeeTuneMenu)),
+                new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_player_volume_up, R.string.mobile_settings_volume_boost,
+                        this::toggleVolumeBoost).switchOn(() -> com.newtube.mobile.player.AudioPreferences.isVolumeBoostEnabled(this)),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_meetune_ambient, R.string.meetune_ambient,
-                        () -> getString(com.newtube.mobile.ui.meetune.MeeTune.ambient(this) ? R.string.mobile_menu_on : R.string.mobile_menu_off),
                         () -> {
                             com.newtube.mobile.ui.meetune.MeeTune.setAmbient(this, !com.newtube.mobile.ui.meetune.MeeTune.ambient(this));
                             mMeeTune.applyAmbient();
-                        }).onLongPress(() -> showGlowSpeedSheet(true)),
+                        }).onLongPress(() -> showGlowSpeedSheet(true))
+                        .switchOn(() -> com.newtube.mobile.ui.meetune.MeeTune.ambient(this)),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_meetune_pulse, R.string.meetune_beat_pulse,
-                        () -> getString(com.newtube.mobile.ui.meetune.MeeTune.beatPulse(this) ? R.string.mobile_menu_on : R.string.mobile_menu_off),
-                        () -> com.newtube.mobile.ui.meetune.MeeTune.setBeatPulse(this, !com.newtube.mobile.ui.meetune.MeeTune.beatPulse(this))),
+                        () -> com.newtube.mobile.ui.meetune.MeeTune.setBeatPulse(this, !com.newtube.mobile.ui.meetune.MeeTune.beatPulse(this)))
+                        .switchOn(() -> com.newtube.mobile.ui.meetune.MeeTune.beatPulse(this)),
                 new com.newtube.mobile.ui.meetune.MeeTuneSongMenu.Row(R.drawable.ic_mobile_tune, R.string.meetune_lyrics_offset,
                         () -> com.newtube.mobile.ui.meetune.MeeTuneSongMenu.lyricsOffset(this,
                                 mMeeTune::lyricsOffset, mMeeTune::setLyricsOffset)),
@@ -5042,13 +5545,14 @@ public class MobilePlaybackActivity extends MobileActivity
 
         mIsInPip = isInPictureInPictureMode;
         // MEETUBE(shorts-pip): drop the nav band and top pin, or the short sat in the window's top part over its blur.
-        ViewCompat.requestApplyInsets(findViewById(R.id.mobile_shorts_overlay));
+        reinsetShorts();
         if (isInPictureInPictureMode && mMoreVideos != null) {
             mMoreVideos.hide(); // the PiP window shows only the video
         }
         mPipStateStale = false;
         mPipLayoutHold = true; // entering, or on the way out until onResume
         mPipEnterPending = false;
+        mLeavingToAutoPip = false;
         logPip("mode-changed inPip=" + (isInPictureInPictureMode ? "y" : "n")
                 + " stopped=" + (mIsStopped ? "y" : "n"));
 
@@ -5069,6 +5573,7 @@ public class MobilePlaybackActivity extends MobileActivity
             updateSwipeBrightness(); // NEWTUBE(gestures): only fullscreen in front keeps it
         }
         if (isInPictureInPictureMode) {
+            mPipEnteredAt = android.os.SystemClock.uptimeMillis();
             mPipDismissPending = false;
             MobileSheets.setPlayerShown(false, false); // the screen under PiP keeps its bars
             // A forced orientation must not survive into the pinned task - it wedges the window
@@ -5147,6 +5652,9 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mControlsRoot != null) {
                 showControlsInternal(false);
             }
+            if (com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo())) {
+                updateMeeTune(getVideo()); // MEETUNE: a song that started in the floating window gets its page
+            }
         }
     }
 
@@ -5160,8 +5668,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private void releaseOrientationLockForPip() {
         int requested = getRequestedOrientation();
         if (requested == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-            mPrePipOrientation = ORIENTATION_NONE;
-            return;
+            return; // back in PiP before the restore ran: the one still waiting stays
         }
 
         mPrePipOrientation = requested;
@@ -5171,30 +5678,31 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /**
      * Put the pre-PiP orientation back once the watch UI returns, so expanding a video that was
-     * left in fullscreen lands back in fullscreen. Deliberately posted: re-asserting the lock while
-     * the PiP-to-fullscreen transition is still running makes the window rotate mid-animation.
+     * left in fullscreen lands back in fullscreen. MEETUBE(issue #593): only once the expand
+     * animation is over. Asked for in the middle of it (the next frame), OxygenOS kept the task's
+     * half-turned size and drew the window sideways beside Browse.
      */
     private void restoreOrientationLockAfterPip() {
-        if (mPrePipOrientation == ORIENTATION_NONE) {
-            return;
+        Utils.removeCallbacks(mOrientationRestore);
+        if (mPrePipOrientation != ORIENTATION_NONE) {
+            Utils.postDelayed(mOrientationRestore, PIP_EXPAND_MS);
         }
-
-        final int restore = mPrePipOrientation;
-        mPrePipOrientation = ORIENTATION_NONE;
-
-        if (mVideoArea == null) {
-            setRequestedOrientation(restore);
-            return;
-        }
-        mVideoArea.post(() -> {
-            // A second PiP entry (or a finish) may have overtaken this post.
-            if (mIsInPip || isFinishing()) {
-                return;
-            }
-            setRequestedOrientation(restore);
-            logPip("orientation-restored requested=" + restore);
-        });
     }
+
+    private static final long PIP_EXPAND_MS = 800;
+    private final Runnable mOrientationRestore = () -> {
+        // A second PiP entry (or a finish) may have overtaken this post.
+        if (mIsInPip || isFinishing() || mPrePipOrientation == ORIENTATION_NONE) {
+            return;
+        }
+        int restore = mPrePipOrientation;
+        mPrePipOrientation = ORIENTATION_NONE;
+        if (getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            return; // the fullscreen button was faster
+        }
+        setRequestedOrientation(restore);
+        logPip("orientation-restored requested=" + restore);
+    };
 
     /** Sparse, credential-free PiP/surface snapshot for OEM/system transition bug reports. */
     private void logPip(String event) {
@@ -5315,6 +5823,11 @@ public class MobilePlaybackActivity extends MobileActivity
         if (CastVolumeKeys.onDispatchKeyEvent(this, event)) {
             return true;
         }
+        int code = event.getKeyCode();
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN && code != KeyEvent.KEYCODE_VOLUME_MUTE
+                && liftPauseDim(event.getAction() == KeyEvent.ACTION_UP)) {
+            return true; // MEETUBE(issue #641)
+        }
         if (com.newtube.mobile.ui.common.FocusRing.isTv(this) && onRemoteKey(event)) {
             return true;
         }
@@ -5370,6 +5883,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (horizontal) {
                 // The double tap's jump (Settings > Player), not the bar's default 1/20 of the video.
                 mTimeBar.setKeyTimeIncrement(PlayerData.instance(this).getSeekIncrementMs());
+                syncTimeBar(getDurationMs()); // issue #561: it jumped from where the controls were last up
                 mTimeBar.requestFocus();
                 mTimeBar.onKeyDown(code, event);
             } else {
@@ -5867,7 +6381,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // MEETUBE(shorts): a short above its comments keeps only play / pause, the time and the bar;
         // minimize, audio, cast, captions, settings, previous / next and fullscreen are a video's.
         int videoOnly = mShorts != null && mShorts.isCommentsOpen() ? View.INVISIBLE : View.VISIBLE;
-        for (View control : new View[] {mBackButton, mAudioButton, mOptionsRow, mPrevButton, mNextButton, mFullscreenButton}) {
+        for (View control : new View[] {mBackButton, mAudioButton, mSpeedButton, mOptionsRow, mPrevButton, mNextButton, mFullscreenButton}) {
             if (control != null) {
                 control.setVisibility(videoOnly);
             }
@@ -5882,6 +6396,9 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (mScrubChromeHidden && !mScrubbing) {
             setScrubChrome(false); // a drag that ended while hidden must not leave them invisible
+        }
+        if (mChapterButton != null) {
+            mChapterButton.setClickable(!mScrubChromeHidden && !mScrubbing);
         }
         setLockedChrome(mPlayerLocked);
         mTimeBar.setShown(true, animate);
@@ -5906,6 +6423,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
         mControlsVisible = false;
         cancelAutoHide();
+        if (mChapterButton != null) {
+            mChapterButton.setClickable(false);
+        }
         // NEWTUBE(perf): controls hidden -> the progress loop stops; in portrait the seek bar's line
         // keeps a slower one (startProgressUpdates picks).
         startProgressUpdates();
@@ -6091,7 +6611,16 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         mVideoShapePending = false;
-        boolean upright = mLayoutOverride == Configuration.ORIENTATION_LANDSCAPE
+        // Settings > Gestures "Open videos in full screen": a wide video opened upright goes to
+        // landscape full screen at its first frame, as its button would (not Shorts, PiP or the mini).
+        if (PlayerGesturePrefs.isAutoFullscreenOn(this) && !isShortsMode() && !isVerticalVideo()
+                && mPlayer != null && mPlayer.getVideoSize().height > 0
+                && mPlayer.getVideoSize().width >= mPlayer.getVideoSize().height && !mPortraitFull && !mIsInPip && !mPipEnterPending && !isFinishing()
+                && !MiniPlayerBridge.isActive() && layoutOrientation() == Configuration.ORIENTATION_PORTRAIT) {
+            toggleFullscreen();
+            return;
+        }
+        boolean upright =mLayoutOverride == Configuration.ORIENTATION_LANDSCAPE
                 && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         if (!upright || isVerticalVideo() || mIsInPip || mPipEnterPending || isFinishing()
                 || areOrientationRequestsIgnored()) {
@@ -6433,60 +6962,66 @@ public class MobilePlaybackActivity extends MobileActivity
         // current value on every everyday action; the long tail nests behind "More". Quality opens
         // the simple YouTube-style picker (Auto + resolutions) - the exhaustive TV HQ dialog stays
         // reachable for power users deeper in that sheet.
-        addMenuRow(content, sheet, R.drawable.ic_player_quality, R.string.mobile_player_quality,
+        addGearRow(content, sheet, R.drawable.ic_player_quality, R.string.mobile_player_quality,
                 currentQualityLabel(), true, this::showQualitySheet);
         // Audio track, like YouTube: only on videos that ship more than one language (dubs).
         List<AudioTrackChoices.Choice> audioChoices = audioTrackChoices();
         if (audioChoices.size() > 1) {
             AudioTrackChoices.Choice playing = AudioTrackChoices.selected(audioChoices);
-            addMenuRow(content, sheet, R.drawable.ic_player_audio_track,
+            addGearRow(content, sheet, R.drawable.ic_player_audio_track,
                     R.string.mobile_player_audio_track, playing != null ? playing.label : null,
                     true, this::showAudioTrackSheet);
         }
         // Captions: the native captions sheet (same target as long-pressing the overlay CC button).
-        addMenuRow(content, sheet, R.drawable.ic_player_cc, R.string.mobile_player_subtitles,
+        addGearRow(content, sheet, R.drawable.ic_player_cc, R.string.mobile_player_subtitles,
                 currentCaptionsLabel(), true, this::showCaptionsSheet);
         if (transcriptTrack() != null) {
-            addMenuRow(content, sheet, R.drawable.ic_player_transcript, R.string.mobile_transcript,
+            addGearRow(content, sheet, R.drawable.ic_player_transcript, R.string.mobile_transcript,
                     null, true, this::showTranscriptSheet);
         }
         // MEETUBE(ask): Ask about this video, here for Shorts too (their ⋮ opens this sheet).
-        addMenuRow(content, sheet, R.drawable.ic_watch_ask, R.string.mobile_ask_title, null, true, this::showAskSheet);
+        addGearRow(content, sheet, R.drawable.ic_watch_ask, R.string.mobile_ask_title, null, true, this::showAskSheet);
         // MEETUBE(fork): Cast moved out of the top-right trio into the gear menu; Speed lives there in its place.
-        addMenuRow(content, sheet, R.drawable.ic_mobile_cast, R.string.mobile_cast_button,
+        addGearRow(content, sheet, R.drawable.ic_mobile_cast, R.string.mobile_cast_button,
                 null, true, this::openCastPicker);
         // MEETUBE(issue #236): Settings > Player's equalizer, here so a preset fits the video playing.
-        addMenuRow(content, sheet, R.drawable.ic_player_equalizer, R.string.mobile_settings_equalizer,
+        addGearRow(content, sheet, R.drawable.ic_player_equalizer, R.string.mobile_settings_equalizer,
                 com.newtube.mobile.ui.settings.EqualizerSheet.summary(this).toString(), true,
                 () -> showPlayerSheet(com.newtube.mobile.ui.settings.EqualizerSheet.create(this)));
-        addMenuRow(content, sheet, R.drawable.ic_player_volume_up, R.string.mobile_settings_player_volume,
-                playerVolumeLabel(), true, this::showVolumeSheet);
-        addMenuRow(content, sheet, R.drawable.ic_player_autoplay, R.string.mobile_player_autoplay,
-                stateLabel(isAutoplayOn()), false, this::toggleAutoplay);
-        addMenuRow(content, sheet, R.drawable.ic_player_sleep_timer, R.string.mobile_player_sleep_timer,
+        // Settings > Audio's Volume boost, here too: louder than recorded, or as recorded.
+        addGearSwitchRow(content, sheet, R.drawable.ic_player_volume_up, R.string.mobile_settings_volume_boost,
+                com.newtube.mobile.player.AudioPreferences.isVolumeBoostEnabled(this), this::toggleVolumeBoost);
+        addGearSwitchRow(content, sheet, R.drawable.ic_player_autoplay, R.string.mobile_player_autoplay,
+                isAutoplayOn(), this::toggleAutoplay);
+        addGearRow(content, sheet, R.drawable.ic_player_sleep_timer, R.string.mobile_player_sleep_timer,
                 sleepTimerLabel(), true, this::showSleepTimerSheet);
+        addGearRow(content, sheet, R.drawable.ic_about_groups, R.string.party_title, null, true,
+                () -> com.newtube.mobile.ui.party.PartyChat.open(this));
         if (Helpers.isPictureInPictureSupported(this) && !noShortsPip()) {
-            addMenuRow(content, sheet, R.drawable.ic_player_pip, R.string.mobile_player_pip,
+            addGearRow(content, sheet, R.drawable.ic_player_pip, R.string.mobile_player_pip,
                     null, false, this::enterPipFromMenu);
         }
         // MEETUBE(ambient): the video's colours around it - on unless turned off here or in Settings.
         // Long press: how fast the glow follows the picture (issue #367).
-        addMenuRow(content, sheet, R.drawable.ic_player_brightness_high, R.string.mobile_settings_ambient,
-                stateLabel(AmbientGlow.isOn(this, isShortsMode())), false, this::toggleAmbient).setOnLongClickListener(v -> {
-                    Haptics.longPress(v);
-                    if (mSheetHandingOff != sheet) {
-                        showGlowSpeedSheet(false);
-                        handOffSheet(sheet);
-                    }
-                    return true;
-                });
+        View ambient = com.newtube.mobile.ui.common.BatterySaver.isManual(this) ? null : addGearSwitchRow(content, sheet, R.drawable.ic_player_brightness_high, R.string.mobile_settings_ambient,
+                AmbientGlow.isOn(this, isShortsMode()), this::toggleAmbient);
+        if (ambient != null) {
+            ambient.setOnLongClickListener(v -> {
+                Haptics.longPress(v);
+                if (mSheetHandingOff != sheet) {
+                    showGlowSpeedSheet(false);
+                    handOffSheet(sheet);
+                }
+                return true;
+            });
+        }
         // MEETUBE(issue #108): this Short, out of the Shorts player into the regular one.
         if (mShorts != null && mShorts.isActive()) {
-            addMenuRow(content, sheet, R.drawable.ic_player_fullscreen, R.string.mobile_menu_watch_regular,
+            addGearRow(content, sheet, R.drawable.ic_player_fullscreen, R.string.mobile_menu_watch_regular,
                     null, false, this::openShortAsVideo);
             // MEETUBE(issue #134): Settings > Playback > When a short ends, here too.
-            addMenuRow(content, sheet, R.drawable.ic_player_autoplay, R.string.mobile_shorts_autoscroll,
-                    stateLabel(!PlayerTweaksData.instance(this).isLoopShortsEnabled()), false, this::toggleShortsAutoscroll);
+            addGearSwitchRow(content, sheet, R.drawable.ic_player_autoplay, R.string.mobile_shorts_autoscroll,
+                    !PlayerTweaksData.instance(this).isLoopShortsEnabled(), this::toggleShortsAutoscroll);
             // MEETUBE(issue #496): the feeds' Not interested / Don't recommend channel, for the playing Short.
             addShortFeedbackRow(content, sheet, false, R.drawable.ic_menu_block, R.string.not_interested);
             addShortFeedbackRow(content, sheet, true, R.drawable.ic_menu_remove, R.string.not_recommend_channel);
@@ -6503,7 +7038,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * mode switch says - Settings, or the gear sheet's own row.
      */
     private void applyAmbientSetting() {
-        boolean ambient = AmbientGlow.isOn(this, isShortsMode()); // MEETUBE(issue #446): Shorts have their own
+        boolean ambient = AmbientGlow.runs(this, isShortsMode()); // MEETUBE(issue #446): Shorts have their own
         if (ambient && mAmbient == null && mVideoTexture != null && mWatchContent != null) {
             mAmbient = new AmbientGlow(mWatchContent, mVideoTexture, ambientPageColor());
             mAmbient.setBar(findViewById(android.R.id.content)); // the status bar glows too
@@ -6576,7 +7111,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (!menu.canSendFeedback(item, channel)) {
             return;
         }
-        addMenuRow(content, sheet, icon, label, null, false, () -> menu.sendFeedback(item, channel, (video, action) -> runOnUiThread(() -> {
+        addGearRow(content, sheet, icon, label, null, false, () -> menu.sendFeedback(item, channel, (video, action) -> runOnUiThread(() -> {
             if (mShorts != null && mShorts.isActive() && video == getVideo()) {
                 mShorts.pageNext();
             }
@@ -6586,6 +7121,20 @@ public class MobilePlaybackActivity extends MobileActivity
     private void toggleShortsAutoscroll() {
         PlayerTweaksData tweaks = PlayerTweaksData.instance(this);
         tweaks.setLoopShortsEnabled(!tweaks.isLoopShortsEnabled());
+    }
+
+    /**
+     * MEETUBE: Volume boost from a player menu. The playing sound follows at once: the player's volume
+     * goes to what it would start at now (a song's own, like bit-perfect's, wins as it does there).
+     */
+    private void toggleVolumeBoost() {
+        com.newtube.mobile.player.AudioPreferences.setVolumeBoostEnabled(this,
+                !com.newtube.mobile.player.AudioPreferences.isVolumeBoostEnabled(this));
+        if (mExoPlayerController == null) {
+            return;
+        }
+        Float own = VideoStateController.sOwnVolume != null ? VideoStateController.sOwnVolume.apply(this, getVideo()) : null;
+        mExoPlayerController.setVolume(own != null ? own : VideoStateController.fullVolume(this));
     }
 
     private void toggleAmbient() {
@@ -6615,8 +7164,8 @@ public class MobilePlaybackActivity extends MobileActivity
         addMenuRow(content, sheet, R.drawable.ic_player_repeat, R.string.mobile_menu_repeat,
                 null, true, () -> openPlayerOption(R.id.action_repeat, true));
         // Dedicated Shuffle toggle (SHUFFLE <-> ALL) for quick access.
-        addMenuRow(content, sheet, R.drawable.ic_player_shuffle, R.string.mobile_menu_shuffle,
-                stateLabel(shuffleOn), false, this::toggleShuffleMode);
+        addSwitchRow(content, sheet, R.drawable.ic_player_shuffle, R.string.mobile_menu_shuffle,
+                shuffleOn, this::toggleShuffleMode);
         // Video zoom: how the picture fills the player (PlayerUIController.onVideoZoom).
         addMenuRow(content, sheet, R.drawable.ic_player_zoom, R.string.mobile_menu_zoom,
                 zoomLabel(), true, () -> openPlayerOption(R.id.action_video_zoom, false));
@@ -6634,8 +7183,8 @@ public class MobilePlaybackActivity extends MobileActivity
         addMenuRow(content, sheet, R.drawable.ic_player_queue, R.string.mobile_menu_queue,
                 null, true, () -> openPlayerOption(R.id.action_playback_queue, false));
         // Stats for nerds (debug overlay) toggle.
-        addMenuRow(content, sheet, R.drawable.ic_player_stats, R.string.mobile_menu_stats,
-                stateLabel(statsOn), false, () -> openPlayerOption(R.id.action_video_stats, false));
+        addSwitchRow(content, sheet, R.drawable.ic_player_stats, R.string.mobile_menu_stats,
+                statsOn, () -> openPlayerOption(R.id.action_video_stats, false));
 
         sheet.setContentView(sheetRoot(content));
         showPlayerSheet(sheet);
@@ -6718,6 +7267,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** MEETUBE(issue #271): the fullscreen pills' text, "1x" / "1.5x" and the playing rung ("Auto" before one plays). */
     private void updateFullscreenPills() {
+        if (WatchLook.iconPills(this)) {
+            return; // round icons: nothing to write
+        }
         if (mSpeedPill.getVisibility() == View.VISIBLE) {
             float speed = mExoPlayerController != null ? mExoPlayerController.getSpeed() : -1;
             setTextIfChanged(mSpeedPill, speed <= 0 || Helpers.floatEquals(speed, 1f) ? "1x" : speedLabel(speed));
@@ -6727,6 +7279,83 @@ public class MobilePlaybackActivity extends MobileActivity
             setTextIfChanged(mQualityPill, playing != null && playing.getHeight() > 0
                     ? qualityLabel(playing) : getString(R.string.mobile_quality_auto_short));
         }
+    }
+
+    /**
+     * Customize > Player buttons > Look: the speed, quality and audio track buttons as round glass
+     * icons (YouTube-app style), or as text pills ("1x", "1080p", "EN"). Read when the player opens.
+     */
+    private void applyPillLook() {
+        boolean icons = WatchLook.iconPills(this);
+        int[] iconRes = {R.drawable.ic_player_speed, R.drawable.ic_player_quality, R.drawable.ic_player_audio_track};
+        TextView[] pills = {mSpeedPill, mQualityPill, mAudioTrackPill};
+        for (int i = 0; i < pills.length; i++) {
+            TextView pill = pills[i];
+            if (icons) {
+                android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(this, iconRes[i]);
+                if (icon != null) {
+                    icon = icon.mutate();
+                    icon.setTint(0xFFFFFFFF);
+                    icon.setBounds(0, 0, dp(20), dp(20));
+                }
+                pill.setText(null);
+                pill.setCompoundDrawables(icon, null, null, null);
+                pill.setPadding(dp(8), dp(8), dp(8), dp(8)); // a 36dp circle
+            } else {
+                pill.setCompoundDrawables(null, null, null, null);
+            }
+        }
+    }
+
+    /** The audio track button: only with the bottom row's buttons, and only on a video with dubs. */
+    private void updateAudioTrackPill() {
+        if (mAudioTrackPill == null) {
+            return;
+        }
+        List<AudioTrackChoices.Choice> choices = mPillsAllowed
+                && WatchLook.isShown(this, "mobile_player_audio_track_pill") ? audioTrackChoices() : null;
+        boolean show = choices != null && choices.size() > 1;
+        if (show && !WatchLook.iconPills(this)) {
+            AudioTrackChoices.Choice playing = AudioTrackChoices.selected(choices);
+            String language = VoiceOver.baseLanguage(playing != null ? playing.language : null); // "en-US (original)" -> en
+            setTextIfChanged(mAudioTrackPill, language != null ? language.toUpperCase(java.util.Locale.ROOT) : "");
+        }
+        mAudioTrackPill.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * MEETUBE(voice-over): the translate button, with the bottom row's buttons on a recorded video. Off it
+     * is the icon alone; on, the icon and the language it speaks ("RU"), with "…" while Yandex works.
+     */
+    private void updateVoicePill() {
+        if (mVoicePill == null) {
+            return;
+        }
+        mVoiceOver.checkVideo();
+        boolean show = mPillsAllowed && WatchLook.isShown(this, "mobile_player_voice_pill") && mVoiceOver.canTranslate();
+        if (show) {
+            // A bold Y (for Yandex), then the language it speaks once on: "Y RU", "Y RU…" while it works
+            int state = mVoiceOver.state();
+            String label = !mVoiceOver.isOn() ? ""
+                    : mVoiceOver.target().toUpperCase(java.util.Locale.ROOT)
+                            + (state == VoiceOver.PLAYING || state == VoiceOver.PLAYING_PART ? "" : "\u2026");
+            boolean icons = WatchLook.iconPills(this);
+            android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder("Y");
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 1, 0);
+            text.setSpan(new android.text.style.RelativeSizeSpan(icons ? 1.5f : 1.2f), 0, 1, 0);
+            if (!label.isEmpty()) {
+                text.append(' ').append(label);
+            }
+            mVoicePill.setCompoundDrawables(null, null, null, null);
+            mVoicePill.setText(text);
+            mVoicePill.setGravity(android.view.Gravity.CENTER);
+            // the round look: a 36dp circle like its neighbours (a 20dp icon in 8dp of padding)
+            mVoicePill.setMinWidth(icons ? dp(36) : 0);
+            mVoicePill.setMinHeight(icons ? dp(36) : 0);
+            int side = icons && label.isEmpty() ? 0 : dp(10);
+            mVoicePill.setPadding(side, icons ? 0 : dp(4), side, icons ? 0 : dp(4));
+        }
+        mVoicePill.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     /** Trailing value for the Speed row: "Normal", "1.5x", ... */
@@ -6904,6 +7533,40 @@ public class MobilePlaybackActivity extends MobileActivity
         }
     }
 
+    /** MEETUBE(issue #597): a row of the gear sheet's first level, unless Settings > Player menu hides it (then null). */
+    @Nullable
+    private View addGearRow(LinearLayout container, BottomSheetDialog sheet, int iconRes,
+                            int labelRes, String trailing, boolean chevron, Runnable action) {
+        boolean shorts = mShorts != null && mShorts.isActive();
+        return WatchLook.isShown(this, WatchLook.menuKey(this, shorts, labelRes))
+                ? addMenuRow(container, sheet, iconRes, labelRes, trailing, chevron, action) : null;
+    }
+
+    private View addGearSwitchRow(LinearLayout container, BottomSheetDialog sheet, int iconRes,
+                                  int labelRes, boolean on, Runnable toggle) {
+        boolean shorts = mShorts != null && mShorts.isActive();
+        return WatchLook.isShown(this, WatchLook.menuKey(this, shorts, labelRes))
+                ? addSwitchRow(container, sheet, iconRes, labelRes, on, toggle) : null;
+    }
+
+    /**
+     * An on/off gear-sheet row: the app's switch where the other rows' chevrons end, flipped in
+     * place; the sheet stays, so the change is seen and can be undone with a second tap.
+     */
+    private View addSwitchRow(LinearLayout container, BottomSheetDialog sheet, int iconRes,
+                              int labelRes, boolean on, Runnable toggle) {
+        LinearLayout row = (LinearLayout) addMenuRow(container, sheet, iconRes, labelRes, null, false, toggle);
+        com.newtube.mobile.ui.common.GlassSwitch knob = com.newtube.mobile.ui.common.GlassSwitch.addToRow(row, on, dp(23));
+        row.setOnClickListener(v -> {
+            if (mSheetHandingOff == sheet) {
+                return;
+            }
+            toggle.run();
+            knob.setChecked(!knob.isChecked());
+        });
+        return row;
+    }
+
     /**
      * One gear-sheet row, official-app anatomy: leading icon, label, then (optionally) the
      * current value in secondary color and a chevron when the row opens a sub-picker.
@@ -7021,10 +7684,6 @@ public class MobilePlaybackActivity extends MobileActivity
         Utils.postDelayed(leave, SHEET_HAND_OFF_TIMEOUT_MS);
     }
 
-    private String stateLabel(boolean on) {
-        return getString(on ? R.string.mobile_menu_on : R.string.mobile_menu_off);
-    }
-
     private int resolveSelectableItemBackground() {
         TypedValue tv = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
@@ -7075,6 +7734,9 @@ public class MobilePlaybackActivity extends MobileActivity
      * and for replay, the glyph is simply set.
      */
     private void updatePlayPauseIcon() {
+        if (mTimeBar != null) {
+            mTimeBar.setPlaying(!mIsEnded && mExoPlayerController != null && mExoPlayerController.getPlayWhenReady());
+        }
         if (mPlayPauseButton == null) {
             return;
         }
@@ -7117,10 +7779,39 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mIsStopped) {
             return;
         }
+        Utils.postDelayed(mInfoPillRunnable, 0); // shown and hidden with the controls
         if (mControlsVisible) {
             Utils.postDelayed(mProgressUpdateRunnable, 0);
         } else if (mTimeBar != null && (mTimeBar.isLineShownWhenHidden() || isShortsMode())) {
             Utils.postDelayed(mLineUpdateRunnable, 0);
+        }
+    }
+
+    private final Runnable mInfoPillRunnable = this::updateInfoPill;
+
+    /**
+     * MEETUBE(#572): Fullscreen info ({@link InfoPill}) over the fullscreen video while the controls
+     * are hidden; they show the time themselves.
+     * Ticks every second while the player is in front and the setting is on.
+     */
+    private void updateInfoPill() {
+        if (mInfoPill == null) {
+            return;
+        }
+        boolean enabled = !mIsStopped && InfoPill.is(this, InfoPill.ON);
+        boolean show = enabled && !mControlsVisible && !mIsInPip && !isShortsMode() && mExoPlayerController != null
+                && (layoutOrientation() == Configuration.ORIENTATION_LANDSCAPE || isTallMode())
+                && (mMeeTune == null || !mMeeTune.isShown())
+                && (mTopPill == null || mTopPill.getVisibility() != View.VISIBLE)
+                && (mLevelPill == null || mLevelPill.getVisibility() != View.VISIBLE);
+        if (show) {
+            long duration = getDurationMs();
+            boolean timed = duration > 0 && (getVideo() == null || !getVideo().isLive);
+            show = InfoPill.show(mInfoPill, timed ? "-" + formatTime(duration - mExoPlayerController.getPositionMs()) : null, 1f);
+        }
+        mInfoPill.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (enabled) {
+            Utils.postDelayed(mInfoPillRunnable, 1000);
         }
     }
 
@@ -7287,6 +7978,8 @@ public class MobilePlaybackActivity extends MobileActivity
             setInlineAspect(tracksAspect(tracks));
             mHdrTrack = isSurfaceViewTrack(tracks);
             updateHdrOutput();
+            updateAudioTrackPill(); // a dubbed video's tracks are known now
+            updateVoicePill(); // a new video: live or not
         }
 
         @Override
@@ -7295,6 +7988,20 @@ public class MobilePlaybackActivity extends MobileActivity
             // the same state handler so the icon/PiP/screen-on logic sees every combination.
             if (mPlayer != null) {
                 handleUiStateChange(playWhenReady, mPlayer.getPlaybackState());
+            }
+            if (!playWhenReady && mPlayer != null && !MiniPlayerBridge.isClosing()) {
+                Video v = getVideo();
+                if (v != null && v.videoId != null) {
+                    long posMs = Math.max(0L, getPositionMs());
+                    long durMs = Math.max(0L, mPlayer.getDuration());
+                    if (com.newtube.mobile.ui.meetune.MeeTune.isMusic(v)) {
+                        com.newtube.mobile.ui.meetune.MeeTune.saveResume(
+                                MobilePlaybackActivity.this, v, posMs, durMs, false);
+                    } else if (!v.belongsToShorts() && (mPresenter == null || !mPresenter.isIncognito(v))) {
+                        com.newtube.mobile.ui.common.LastSession.saveVideo(
+                                MobilePlaybackActivity.this, v.videoId, v.title, v.author, posMs, true);
+                    }
+                }
             }
             // MEETUBE(issue #101): a pause from outside the screen (earphones pulled, a headset or
             // Bluetooth button, another app's sound) brings the controls up, so the paused state is
@@ -7346,6 +8053,13 @@ public class MobilePlaybackActivity extends MobileActivity
                     // play. Re-pause the moment any (re)load reaches READY.
                     if (mCastSessionManager != null && mCastSessionManager.isConnected()
                             && mPlayer != null && mPlayer.getPlayWhenReady()) {
+                        mPlayer.setPlayWhenReady(false);
+                    }
+                    long restorePausedPos = com.newtube.mobile.ui.common.LastSession.consumeRestoreVideoPaused();
+                    if (restorePausedPos >= 0L && mPlayer != null) {
+                        if (restorePausedPos > 0L) {
+                            mPlayer.seekTo(restorePausedPos);
+                        }
                         mPlayer.setPlayWhenReady(false);
                     }
                     // A stream reached READY = the one-time session setup is complete (whether the
@@ -7428,6 +8142,26 @@ public class MobilePlaybackActivity extends MobileActivity
             maybeLiftStillAtFrame();
             onVideoShapeKnown();
             MiniPlayerBridge.releaseFreeze(); // back from a short: the card may show the video now
+            if (MiniPlayerBridge.getMiniHost() == null) {
+                Utils.removeCallbacks(mWarmHome);
+                Utils.postDelayed(mWarmHome, WARM_HOME_DELAY_MS);
+            }
+        }
+    };
+
+    /**
+     * MEETUBE(link-home): a share link opens this player as the task root, so no Home exists until the
+     * viewer minimizes - then it was created from scratch, behind a skeleton while its first /browse
+     * ran. Once the video plays, Home's load starts in the background (prefetchBootSection, which
+     * skips it when a Home is already on screen, is not the boot section or is still fresh), and
+     * the Home created at the minimize adopts it. Held for ten minutes; a longer watch loads Home
+     * as before. Delayed so it never competes with the video's own start.
+     */
+    private static final long WARM_HOME_DELAY_MS = 1_500;
+    private static final long WARM_HOME_KEEP_MS = 10 * 60_000;
+    private final Runnable mWarmHome = () -> {
+        if (!isFinishing() && MiniPlayerBridge.getMiniHost() == null) {
+            BrowsePresenter.instance(getApplicationContext()).prefetchBootSection(WARM_HOME_KEEP_MS);
         }
     };
 
@@ -7489,14 +8223,20 @@ public class MobilePlaybackActivity extends MobileActivity
     private boolean mHdrTrack;
     /** The codec draws into {@link #mHdrSurface}. */
     private boolean mHdrOutput;
-    private static boolean sFrostOffShown;
+    /** The selected video track is HDR, not just a high frame rate. */
+    private boolean mHdrVideo;
+    /** The frost-off messages already shown in this run. */
+    private static final java.util.Set<Integer> sFrostOffShown = new java.util.HashSet<>();
     /** Switched output, waiting for its first frame to retire the old one. */
     private boolean mHdrSwapPending;
 
     private void updateHdrOutput() {
         // Shorts stay on the texture (SDR): the SurfaceView fought the overlay's glass, peek and paging
         boolean want = mPlayer != null && mHdrTrack && mMorphFraction == 0f && !MiniPlayerBridge.isActive()
-                && (mShorts == null || !mShorts.isActive());
+                && (mShorts == null || !mShorts.isActive())
+                // a video song draws in MeeTune's own card: taking its picture left it, and the next video, black
+                && !(com.newtube.mobile.ui.meetune.MeeTune.isMusic(getVideo())
+                && com.newtube.mobile.ui.meetune.MeeTune.isVideoSong(getVideo()));
         if (want == mHdrOutput) {
             return;
         }
@@ -7514,10 +8254,13 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             mHdrSurface.setVisibility(View.VISIBLE);
             setVideoGlassSampling(false);
-            // MEETUBE(issue #396): the frost can't read a SurfaceView, so say why the buttons went clear. Once a run.
-            if (!sFrostOffShown && com.newtube.mobile.ui.common.Glass.isPlayerFrost(this)) {
-                sFrostOffShown = true;
-                com.newtube.mobile.ui.common.MobileSnackbar.show(this, getString(R.string.mobile_frost_off_toast));
+            // MEETUBE(issue #396): the frost can't read a SurfaceView, so say why the buttons went clear,
+            // and that it's HDR when it is (issue #568). Each message once a run.
+            int why = mHdrVideo ? R.string.mobile_frost_off_hdr_toast : R.string.mobile_frost_off_toast;
+            if (com.newtube.mobile.ui.common.Glass.isPlayerFrost(this)
+                    && com.newtube.mobile.player.VideoRenderer.get(this) != com.newtube.mobile.player.VideoRenderer.SURFACE // picked: known
+                    && sFrostOffShown.add(why)) {
+                com.newtube.mobile.ui.common.MobileSnackbar.show(this, getString(why));
             }
             mPlayer.setVideoSurfaceView(mHdrSurface);
         } else if (mPlayer != null && mSessionSurface != null) {
@@ -7593,7 +8336,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * 60/s: texture frames wait on the UI thread's composition, and only a SurfaceView gets
      * media3's Surface#setFrameRate hint, which locks a 120 Hz panel to an even cadence.
      */
-    private static final String KEY_HIGH_FPS_TEXTURE_SLOW = "high_fps_texture_slow";
+    private static final String KEY_HIGH_FPS_TEXTURE_SLOW = "high_fps_texture_slow_2"; // _2: #568, the first was set by one hiccup
 
     /**
      * MEETUBE(issue #396): with Frosted buttons, high frame rate stays on the texture the frost can
@@ -7605,6 +8348,19 @@ public class MobilePlaybackActivity extends MobileActivity
                 && !getSharedPreferences("meetube_player", MODE_PRIVATE).getBoolean(KEY_HIGH_FPS_TEXTURE_SLOW, false);
     }
 
+    /**
+     * MEETUBE(issue #568): one bad report is no proof of a slow phone: media3 also reports when a
+     * video pauses, and one late moment skips to the next keyframe, 50 frames or more at once. One
+     * such report used to take the frost off 60 fps videos for good. Faster than 1x drops frames anywhere.
+     * ponytail: three bad reports in one video; lower it if slow phones stutter too long before the move.
+     */
+    private static final int SLOW_REPORTS = 3;
+    private int mSlowReports;
+
+    static boolean isSlowReport(int droppedFrames, long elapsedMs, float speed) {
+        return speed <= 1f && droppedFrames >= 10 && droppedFrames * 1000L >= elapsedMs; // one a second or more
+    }
+
     /** A high frame rate video on the texture: true. Too many dropped frames there and it moves to the SurfaceView for good. */
     private boolean mHighFpsOnTexture;
 
@@ -7613,8 +8369,10 @@ public class MobilePlaybackActivity extends MobileActivity
         @Override
         public void onDroppedVideoFrames(@NonNull EventTime eventTime, int droppedFrames, long elapsedMs) {
             // ponytail: dropped frames only; a texture that paces frames late without dropping any goes unseen.
-            if (!mHighFpsOnTexture || droppedFrames < 10 || droppedFrames * 1000L < elapsedMs) {
-                return; // fewer than one a second: a seek or a hiccup, not a phone that can't keep up
+            if (!mHighFpsOnTexture || mPlayer == null
+                    || !isSlowReport(droppedFrames, elapsedMs, mPlayer.getPlaybackParameters().speed)
+                    || ++mSlowReports < SLOW_REPORTS) {
+                return;
             }
             getSharedPreferences("meetube_player", MODE_PRIVATE).edit().putBoolean(KEY_HIGH_FPS_TEXTURE_SLOW, true).apply();
             NetPath.log("high-fps texture slow dropped=" + droppedFrames + " in " + elapsedMs + "ms -> surfaceview");
@@ -7626,6 +8384,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private boolean isSurfaceViewTrack(androidx.media3.common.Tracks tracks) {
         mHighFpsOnTexture = false;
+        mHdrVideo = false;
+        mSlowReports = 0;
+        int renderer = com.newtube.mobile.player.VideoRenderer.get(this); // MEETUBE(issue #740): a pick beats the rules below
         for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
             if (group.getType() != androidx.media3.common.C.TRACK_TYPE_VIDEO) {
                 continue;
@@ -7637,6 +8398,12 @@ public class MobilePlaybackActivity extends MobileActivity
                 }
                 if (com.liskovsoft.smartyoutubetv2.common.exoplayer.selector
                         .TrackSelectorUtil.isHdrFormat(format.id, format.codecs)) {
+                    mHdrVideo = true;
+                }
+                if (renderer != com.newtube.mobile.player.VideoRenderer.AUTO) {
+                    return renderer == com.newtube.mobile.player.VideoRenderer.SURFACE;
+                }
+                if (mHdrVideo) {
                     return true;
                 }
                 if (format.frameRate > 30.5f) {
@@ -7737,6 +8504,16 @@ public class MobilePlaybackActivity extends MobileActivity
     private final TextureView.SurfaceTextureListener mVideoTextureListener = new TextureView.SurfaceTextureListener() {
         @Override
         public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
+            if (mSessionTexture != null && !MiniPlayerBridge.isUsable(mSessionTexture)) {
+                // The session texture was released behind our back. Adopting it would throw and
+                // the codec's surface is dead anyway: start a new session on this texture instead.
+                logPip("surface-available session-released: new session texture");
+                if (mSessionSurface != null) {
+                    mSessionSurface.release();
+                    mSessionSurface = null;
+                }
+                mSessionTexture = null;
+            }
             if (mSessionTexture == null) {
                 // Very first availability: adopt this texture for the whole session.
                 mSessionTexture = texture;
@@ -8025,7 +8802,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mVideoStill.setScaleType(!item.belongsToShorts() ? ImageView.ScaleType.FIT_XY
                 : ShortsOverlay.fillsScreen(this) ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
         if (item.belongsToShorts() && !isFinishing() && !isDestroyed()) {
-            ShortsOverlay.portrait(this, item.videoId).placeholder(seed).error(seed).into(mVideoStill);
+            ShortsOverlay.showStill(ShortsOverlay.portrait(this, item.videoId).placeholder(seed).error(seed), mVideoStill, mShortsHost);
             return;
         }
         String thumb = ClickbaitRemover.updateThumbnail(item, MainUIData.instance(this).getThumbQuality());
@@ -8049,7 +8826,16 @@ public class MobilePlaybackActivity extends MobileActivity
                             .override(mStillW, mStillH)
                             .centerCrop()
                             .placeholder(seed)
-                            .error(seed))
+                            // MEETUBE(up next): what a full-width card drew instead
+                            .error(Glide.with(getApplicationContext())
+                                    .load(com.newtube.mobile.ui.browse.VideoCardAdapter.VideoViewHolder.sharp(this, thumb))
+                                    .onlyRetrieveFromCache(true)
+                                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                                    .format(DecodeFormat.PREFER_RGB_565)
+                                    .override(mStillW, mStillH)
+                                    .centerCrop()
+                                    .placeholder(seed)
+                                    .error(seed)))
                     .into(mVideoStill);
         }
     }
@@ -8533,6 +9319,7 @@ public class MobilePlaybackActivity extends MobileActivity
             mWatchScroll.postDelayed(() -> {
                 if (mPortraitFull && mWatchScroll != null) {
                     mWatchScroll.setVisibility(View.GONE);
+                    mWatchScroll.animate().cancel(); // its last frame may still be due: alpha 0 again
                     mWatchScroll.setAlpha(1f);
                     mWatchScroll.setTranslationY(0f);
                 }
@@ -8577,6 +9364,9 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         int action = event.getActionMasked();
+        if (liftPauseDim(action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL)) {
+            return true; // MEETUBE(issue #641): the whole touch only lifts the dim
+        }
         if (mPlayerLocked) {
             // MEETUBE(lock, issue #98): a locked player answers only its unlock button - no swipe,
             // tap, pinch or double tap reaches it. A tap anywhere else shows the button.
@@ -8745,7 +9535,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     boolean enter = event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                             && pulled > PORTRAIT_FULL_PULL_DP * getResources().getDisplayMetrics().density;
                     if (enter) {
-                        setPortraitFull(true);
+                        runPullDownAction();
                     } else {
                         settlePull();
                     }
@@ -8776,6 +9566,26 @@ public class MobilePlaybackActivity extends MobileActivity
             float scale = 1f + 0.04f * progress;
             mVideoArea.setScaleX(scale);
             mVideoArea.setScaleY(scale);
+        }
+    }
+
+    /** A pull let go past the threshold: what Settings > Gestures says it does. */
+    private void runPullDownAction() {
+        int action = PlayerGesturePrefs.pullDownAction(this);
+        if (action == PlayerGesturePrefs.PULL_DOWN_MINIMIZE) {
+            settlePull();
+            if (canMinimizeByBack()) { // no player yet, or an error: the page only springs back
+                // The minimize moves the box itself, so the pull's lift must not still be settling.
+                mVideoArea.animate().cancel();
+                mVideoArea.setScaleX(1f);
+                mVideoArea.setScaleY(1f);
+                minimizeByBack();
+            }
+        } else if (action == PlayerGesturePrefs.PULL_DOWN_FULLSCREEN && !isVerticalVideo()) {
+            settlePull();
+            toggleFullscreen(); // a wide video turns to landscape
+        } else {
+            setPortraitFull(true);
         }
     }
 
@@ -8875,7 +9685,8 @@ public class MobilePlaybackActivity extends MobileActivity
         com.google.android.material.bottomnavigation.BottomNavigationView bar = findViewById(R.id.mobile_shorts_bottom_nav);
         View pill = findViewById(R.id.mobile_shorts_nav_glass);
         if (!com.newtube.mobile.ui.browse.NavTabs.shortsNav(this) // turned off: full screen, as before
-                || !com.newtube.mobile.ui.browse.MobileBrowseActivity.copyNavTabs(this, bar, false, () -> { })) {
+                || (!com.newtube.mobile.ui.browse.MobileBrowseActivity.copyNavTabs(this, bar, false, () -> { })
+                && !com.newtube.mobile.ui.browse.MobileBrowseActivity.populateColdStartShortsNav(this, bar))) {
             mShortsNav = null;
             pill.setVisibility(View.GONE);
             return;
@@ -8895,7 +9706,8 @@ public class MobilePlaybackActivity extends MobileActivity
         // Frosted on a flagship; see-through on a mid-range phone (a low-end one has no bar here).
         if (!com.newtube.mobile.ui.common.NavLens.highEnd(this)) {
             ((com.newtube.mobile.ui.common.GlassView) pill).setSeeThrough();
-            if (com.newtube.mobile.ui.common.ThemeMode.isLight(this)) {
+            if (com.newtube.mobile.ui.common.ThemeMode.isLight(this) || com.newtube.mobile.ui.common.NavStyle.style(this)
+                    == com.newtube.mobile.ui.common.NavStyle.LIQUID) { // MEETUBE(liquid nav): no tint of its own
                 // A short is dark under the bar whatever the theme: unfrosted, the light theme's grey
                 // icons vanish on it. Light icons on a dark tint; the lit tab keeps its colour.
                 ((com.newtube.mobile.ui.common.GlassView) pill).setTint(0x66000000);
@@ -8923,9 +9735,17 @@ public class MobilePlaybackActivity extends MobileActivity
             // The pill lives in the video area, which slides with a swipe to the next short: undo
             // that slide on it so the bar stays put, as Browse's does.
             mVideoArea.getViewTreeObserver().addOnPreDrawListener(() -> {
+                float scale = mShortLow > 0f ? mVideoArea.getScaleY() : 1f; // and the shrink of an opening short
                 float y = -mVideoArea.getTranslationY();
-                if (pill.getTranslationY() != y) {
+                if (scale != 1f) {
+                    android.graphics.Rect at = new android.graphics.Rect(0, 0, pill.getWidth(), pill.getHeight());
+                    mVideoArea.offsetDescendantRectToMyCoords(pill, at);
+                    y = (at.exactCenterY() + y) / scale - at.exactCenterY();
+                }
+                if (pill.getTranslationY() != y || pill.getScaleY() != 1f / scale) {
                     pill.setTranslationY(y);
+                    pill.setScaleX(1f / scale);
+                    pill.setScaleY(1f / scale);
                 }
                 return true;
             });
@@ -8933,7 +9753,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mShortsNav == null) { // first layout (or a new height): re-place everything over the real pill
             pill.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 if (b - t != ob - ot) {
-                    ViewCompat.requestApplyInsets((View) v.getParent());
+                    reinsetShorts();
                 }
             });
         }
@@ -8993,6 +9813,26 @@ public class MobilePlaybackActivity extends MobileActivity
         }
     }
 
+    /**
+     * Places the short, its text and the tab bar again. Asking for an insets pass is not enough: up to
+     * Android 10 the fitted window keeps the insets, so the pass never reached the overlay. The tab bar
+     * stayed hidden, or the title and seek line stayed at the clearance guessed before the bar was
+     * measured, too high over it, until opening the comments dispatched them.
+     */
+    private void reinsetShorts() {
+        View overlay = findViewById(R.id.mobile_shorts_overlay);
+        if (overlay == null) {
+            return;
+        }
+        ViewCompat.requestApplyInsets(overlay);
+        overlay.post(() -> {
+            WindowInsetsCompat now = ViewCompat.getRootWindowInsets(overlay);
+            if (now != null) {
+                ViewCompat.dispatchApplyWindowInsets(overlay, now);
+            }
+        });
+    }
+
     /** Re-lays the video box and its fill for the current shorts state. */
     private void applyShortsLayout() {
         refreshContentInsets(); // edge to edge while a short fills the screen
@@ -9003,6 +9843,8 @@ public class MobilePlaybackActivity extends MobileActivity
         WindowInsetsCompat now = overlay != null ? ViewCompat.getRootWindowInsets(overlay) : null;
         if (now != null) {
             ViewCompat.dispatchApplyWindowInsets(overlay, now);
+        } else if (overlay != null) {
+            reinsetShorts(); // not attached yet (a short opening): a post runs once attached
         }
         applyWatchLayoutForOrientation(layoutOrientation());
         setResizeMode(PlayerData.instance(this).getResizeMode());
@@ -9056,7 +9898,10 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         mSwipeDownRawX = downRawX;
         if (mMeeTune != null && mMeeTune.isShown()) { // MEETUNE: the music look only swipes down, to minimize
-            return direction == PlayerContainerLayout.DOWN && canStartDismissDrag() && !mMeeTune.holdsSwipeDown(downRawX, downRawY)
+            boolean here = com.newtube.mobile.ui.meetune.MeeTune.swipeAnywhere(this) // Customize > Player
+                    || (mVideoArea.getVisibility() == View.VISIBLE
+                    && MeeTunePlayerSkin.isOver(mVideoArea, mVideoArea.getHeight(), downRawX, downRawY));
+            return here && direction == PlayerContainerLayout.DOWN && canStartDismissDrag() && !mMeeTune.holdsSwipeDown(downRawX, downRawY)
                     ? SWIPE_MINIMIZE : PlayerContainerLayout.SWIPE_NONE;
         }
         boolean vertical = direction == PlayerContainerLayout.UP || direction == PlayerContainerLayout.DOWN;
@@ -9071,6 +9916,7 @@ public class MobilePlaybackActivity extends MobileActivity
             // MEETUBE(issue #172): a pending tap must not pause a swiped-to short.
             mVideoArea.removeCallbacks(mShortsSingleTap);
             hideControls();
+            mShorts.startDrag(dy);
             return SWIPE_SHORTS;
         }
         if (!isLandscape()) {
@@ -9105,6 +9951,11 @@ public class MobilePlaybackActivity extends MobileActivity
             return SWIPE_MORE_VIDEOS;
         }
         return PlayerContainerLayout.SWIPE_NONE;
+    }
+
+    @Override
+    public boolean isBoundViewSliding() {
+        return mShorts != null && isShortsMode() && mShorts.isSliding();
     }
 
     @Override
@@ -9252,10 +10103,16 @@ public class MobilePlaybackActivity extends MobileActivity
         if (!mControlsVisible) {
             showControlsInternal(true);
         }
-        // The bar only follows playback while the controls are up: bring it to now first.
-        mTimeBar.setDuration(duration);
-        mTimeBar.setPosition(Math.max(mExoPlayerController.getPositionMs(), 0));
+        syncTimeBar(duration);
         return mTimeBar.startSwipeScrub(rawX) ? SWIPE_SEEK : PlayerContainerLayout.SWIPE_NONE;
+    }
+
+    /** The bar only follows playback while the controls are up: brings it to now before a seek starts from it. */
+    private void syncTimeBar(long duration) {
+        if (duration > 0 && mExoPlayerController != null) {
+            mTimeBar.setDuration(duration);
+            mTimeBar.setPosition(Math.max(mExoPlayerController.getPositionMs(), 0));
+        }
     }
 
     /** MEETUBE(fullscreen): the up swipe out of the vertical fullscreen - the box's full height, the finger's start. */
@@ -9572,6 +10429,12 @@ public class MobilePlaybackActivity extends MobileActivity
     private float mMorphScaleY = 1f;
     private float mMorphTx;
     private float mMorphTy;
+    /**
+     * MEETUBE(issue #543): how much of each side of the video box (its own px) is cut off on
+     * landing: the pill's picture is a square cover, so a 16:9 box trims its sides as it shrinks.
+     */
+    private float mMorphCropX;
+    private float mMorphCropY;
     private float mMorphFraction;
     private ValueAnimator mMorphAnimator;
     private static final long MORPH_MAX_STEP_MS = 24;
@@ -9646,7 +10509,10 @@ public class MobilePlaybackActivity extends MobileActivity
     private final android.view.ViewOutlineProvider mMorphOutline = new android.view.ViewOutlineProvider() {
         @Override
         public void getOutline(View view, android.graphics.Outline outline) {
-            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), mMorphCornerLocalPx);
+            float f = Math.min(1f, mMorphFraction);
+            int x = Math.round(mMorphCropX * f);
+            int y = Math.round(mMorphCropY * f);
+            outline.setRoundRect(x, y, view.getWidth() - x, view.getHeight() - y, mMorphCornerLocalPx);
         }
     };
 
@@ -9656,6 +10522,7 @@ public class MobilePlaybackActivity extends MobileActivity
         float picW = MiniSize.width(this); // a tablet's is bigger, the setting scales it
         float cardW = MiniSize.cardWidth(this);
         float picLeft = MiniSize.pictureOffset(this);
+        float endMargin = MiniSize.endMargin(this);
         float margin = 12 * density;
         // Card bottom offset comes from the DESTINATION host: Browse's card floats above its
         // 56dp bottom-nav row, Search/Channel overlay cards sit flush at the content bottom.
@@ -9673,8 +10540,15 @@ public class MobilePlaybackActivity extends MobileActivity
         float scale = video.width() > 0 && video.height() > 0
                 ? Math.min(picW / video.width(), cardH / video.height()) : 0.44f;
         // MEETUBE(issue #273): the card's own end margin (8dp for Default); 12dp landed it 4dp short and it jumped right.
-        float targetX = mContainer.getWidth() - MiniSize.endMargin(this) - cardW + picLeft + (picW - video.width() * scale) / 2f;
-        float targetY = hostBottom(host) - bottomNav - margin - (cardH + video.height() * scale) / 2f;
+        // MEETUBE(issue #543): the pill may be narrowed between the nav bubbles; land where it is
+        View card = MiniSize.type(this) == MiniSize.PILL && host instanceof android.app.Activity
+                ? ((android.app.Activity) host).findViewById(R.id.mobile_mini_player) : null;
+        if (card != null && Boolean.TRUE.equals(card.getTag())) {
+            cardW = card.getLayoutParams().width;
+            endMargin = ((ViewGroup.MarginLayoutParams) card.getLayoutParams()).getMarginEnd();
+        }
+        float targetX = mContainer.getWidth() - endMargin - cardW + picLeft + (picW - video.width() * scale) / 2f;
+        float targetY = hostBottom(host) - bottomNav - margin - (MiniSize.cardHeight(this) + video.height() * scale) / 2f;
 
         mMorphScaleX = scale;
         mMorphScaleY = scale;
@@ -9682,6 +10556,43 @@ public class MobilePlaybackActivity extends MobileActivity
         // top-left pivot its rendered origin is layoutOrigin + translation, independent of scale.
         mMorphTx = targetX - video.left;
         mMorphTy = targetY - video.top;
+        mMorphCropX = 0f;
+        mMorphCropY = 0f;
+        if (MiniSize.type(this) == MiniSize.PILL) {
+            int side = MiniSize.height(this);
+            int left = Math.round(mContainer.getWidth() - endMargin - cardW + 8 * density);
+            int top = Math.round(hostBottom(host) - bottomNav - margin - (MiniSize.cardHeight(this) + side) / 2f);
+            morphOntoCover(new Rect(left, top, left + pillCoverWidth(), top + side));
+        }
+    }
+
+    /** The pill's cover: 16:9 while the pill is open, square folded between the nav bubbles (MiniSize.pillEnd). */
+    private int pillCoverWidth() {
+        MiniPlayerBridge.MiniHost host = MiniPlayerBridge.getMiniHost();
+        View frame = host instanceof android.app.Activity
+                ? ((android.app.Activity) host).findViewById(R.id.mobile_mini_player_frame) : null;
+        return frame != null && frame.getLayoutParams().width > 0 ? frame.getLayoutParams().width : MiniSize.height(this);
+    }
+
+    /**
+     * MEETUBE(issue #543): the pill shows the video as a square cover (MiniSize.styleFrame, ZOOM):
+     * the box lands filling {@code cover} with its overhang clipped off (applyMorph), so the
+     * shrinking video becomes the cover itself instead of a 16:9 strip hanging over the pill.
+     * ponytail: left-to-right only, an RTL pill has its cover on the right.
+     */
+    private void morphOntoCover(Rect cover) {
+        Rect video = new Rect(0, 0, mVideoArea.getWidth(), mVideoArea.getHeight());
+        mContainer.offsetDescendantRectToMyCoords(mVideoArea, video);
+        if (video.width() <= 0 || video.height() <= 0) {
+            return;
+        }
+        float scale = Math.max((float) cover.width() / video.width(), (float) cover.height() / video.height());
+        mMorphScaleX = scale;
+        mMorphScaleY = scale;
+        mMorphTx = cover.centerX() - video.width() * scale / 2f - video.left;
+        mMorphTy = cover.centerY() - video.height() * scale / 2f - video.top;
+        mMorphCropX = (video.width() - cover.width() / scale) / 2f;
+        mMorphCropY = (video.height() - cover.height() / scale) / 2f;
     }
 
     /**
@@ -9704,6 +10615,8 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Map the watch-page video box onto an arbitrary tapped thumbnail in screen coordinates. */
     private void computeMorphTarget(Rect sourceBounds) {
+        mMorphCropX = 0f;
+        mMorphCropY = 0f;
         Rect video = new Rect(0, 0, mVideoArea.getWidth(), mVideoArea.getHeight());
         mContainer.offsetDescendantRectToMyCoords(mVideoArea, video);
 
@@ -9824,6 +10737,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(contentAlpha);
         }
+        mSidePanelAlpha = contentAlpha;
         for (CommentsPanelLayout panel : mSidePanels) {
             panel.setAlpha(contentAlpha);
         }
@@ -9898,7 +10812,8 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         // MEETUBE(issue #528): never rounder than a Default card set flatter (square lands square).
         float cornerDp = MiniSize.type(this) == MiniSize.DEFAULT
-                ? Math.min(MORPH_CORNER_DP, MiniSize.cornerDp(this)) : MORPH_CORNER_DP;
+                ? Math.min(MORPH_CORNER_DP, MiniSize.cornerDp(this))
+                : MiniSize.type(this) == MiniSize.PILL ? 8f : MORPH_CORNER_DP; // the cover's (COVER_SQUARE)
         mMorphCornerLocalPx = scale > 0f ? cornerDp * density * f / scale : 0f;
         if (mVideoArea.getOutlineProvider() != mMorphOutline) {
             mVideoAreaOutline = mVideoArea.getOutlineProvider();
@@ -9968,6 +10883,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(1f);
         }
+        mSidePanelAlpha = 1f;
         for (CommentsPanelLayout panel : mSidePanels) {
             panel.setAlpha(1f);
         }
@@ -10544,6 +11460,11 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void showPlaybackNotice(String message) {
+        showPlaybackNotice(message, false);
+    }
+
+    @Override
+    public void showPlaybackNotice(String message, boolean openOnYouTube) {
         if (mNoticeView == null) {
             return;
         }
@@ -10551,12 +11472,36 @@ public class MobilePlaybackActivity extends MobileActivity
         boolean show = message != null && !message.isEmpty();
         mNoticeView.setText(show ? message : null);
         mNoticeView.setVisibility(show ? View.VISIBLE : View.GONE);
+        // A video's own denial (payment, age) is sorted out on YouTube; a lost connection is not,
+        // and its taps still reach the video area behind.
+        boolean tappable = show && openOnYouTube;
+        mNoticeView.setOnClickListener(tappable ? v -> openOnYouTube() : null);
+        mNoticeView.setClickable(tappable);
         syncPlayPauseWithSpinner(); // with a notice up, play is the retry: never hide it
         if (show) {
             // The video box is showing a frozen frame (or nothing) behind this - the play button is
             // the way out (it retries), so make sure the controls are up. They stay: the auto-hide
             // only runs during steady playback.
             showControls(true);
+        }
+    }
+
+    /** The notice pill's tap: this video on YouTube, never back into MeeTube (it handles those links too). */
+    private void openOnYouTube() {
+        Video video = getVideo();
+        if (video == null || video.videoId == null) {
+            return;
+        }
+        android.content.Intent view = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://www.youtube.com/watch?v=" + video.videoId));
+        android.content.Intent chooser = android.content.Intent.createChooser(view, null)
+                .putExtra(android.content.Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[] {
+                        new android.content.ComponentName(this,
+                                "com.liskovsoft.smartyoutubetv2.tv.ui.main.IntentRouterActivity")});
+        try {
+            startActivity(chooser);
+        } catch (android.content.ActivityNotFoundException ignored) {
+            // no app can open a link: the notice stays as it was
         }
     }
 
@@ -10887,6 +11832,14 @@ public class MobilePlaybackActivity extends MobileActivity
                                 existing.set(idx, v);
                             }
                         }
+                    }
+                    // A sync carries objects changed in place (DeArrow): the identity diff
+                    // of the rebuild below cannot see that, so repaint their bound rows here.
+                    if (mRelatedAdapter != null) {
+                        mRelatedAdapter.refreshItems(incoming);
+                    }
+                    if (mQueueAdapter != null) {
+                        mQueueAdapter.refreshItems(incoming);
                     }
                     break;
                 }
@@ -11242,21 +12195,131 @@ public class MobilePlaybackActivity extends MobileActivity
      * storyboard up for a whole drag on mobile data.
      */
     private boolean mScrubFrameShown;
+    /** When the last drag seek went out (uptime). */
+    private long mScrubSeekSentAt;
+    /** The drag's own frames show (else the storyboard): from the first frame on, or at once on a Short. */
+    private boolean mScrubLive;
+    /**
+     * The last seek is still loading after {@link #SCRUB_STALL_MS} (mobile data, a spot past the
+     * buffer): the storyboard follows the finger instead of a frozen picture, until the next frame
+     * lands. Without it a Short's drag showed nothing new for seconds. Not shorter: an exact seek on
+     * a 1080p short takes a few hundred ms to decode, and the storyboard then covered every drag.
+     */
+    private boolean mScrubStalled;
+    private static final long SCRUB_STALL_MS = 1000;
+
+    /** The seek bar is grabbed, the player's or a Short's: pause, and show the finger's frame until let go. */
+    private void startScrubPreview(long position) {
+        mScrubbing = true;
+        // Grabbing the bar definitively ends any double-tap seek burst: make sure the
+        // release seek resolves with the bounded default, not a leaked directional
+        // NEXT/PREVIOUS_SYNC (see the seek-burst watchdog doc).
+        endUserSeekBurst();
+        // MEETUBE(seek preview): YouTube pauses while the preview shows; no sound runs under it.
+        // Keep playing while seeking (issue #439, off by default): the video plays on where it was,
+        // the storyboard alone previews the drag, and letting go seeks once. Not on a Short: its
+        // preview is its own picture, so with the switch on a Short's drag showed no preview at all.
+        boolean keepPlaying = !isShortsMode()
+                && com.newtube.mobile.ui.settings.PlayerPages.keepPlayingWhileSeeking(this);
+        mPlayAfterScrub = !keepPlaying && mPlayer != null && mPlayer.getPlayWhenReady();
+        if (mPlayAfterScrub) {
+            mPlayer.setPlayWhenReady(false);
+        }
+        if (mPlayer == null) {
+            return;
+        }
+        mScrubFrom = mPlayer.getCurrentPosition();
+        mScrubTarget = position;
+        mScrubSeekAt = -1;
+        mScrubStalled = false;
+        // The storyboard until the first frame lands. Not on a Short: the picture on screen is
+        // the finger's spot already; its storyboard (in the short's own box) only covers a stall.
+        mScrubLive = !keepPlaying && isShortsMode();
+        if (mSeekFilmstrip != null) {
+            mSeekFilmstrip.setLive(mScrubLive);
+        }
+        if (mShortsFilmstrip != null && isShortsMode() && !keepPlaying) {
+            Video video = getVideo();
+            mShortsFilmstrip.prepare(video != null ? video.videoId : null);
+            mShortsFilmstrip.setFrame(shortPictureRect());
+            mShortsFilmstrip.update(position);
+        }
+        mTimeBar.removeCallbacks(mScrubSeeker);
+        if (!keepPlaying) {
+            // Keyframes: decoded at once. A Short has only a handful, so there the exact frame.
+            mPlayer.setSeekParameters(isShortsMode() ? SeekParameters.EXACT : SeekParameters.CLOSEST_SYNC);
+            applyScrubQuality();
+            mTimeBar.post(mScrubSeeker);
+        }
+    }
+
+    /** Where the short's picture is drawn, in its box (the content frame, zoom and pinch included). */
+    @Nullable
+    private android.graphics.RectF shortPictureRect() {
+        View frame = mPlayerView != null ? mPlayerView.getContentFrame() : null;
+        if (frame == null || frame.getWidth() == 0 || frame.getHeight() == 0) {
+            return null;
+        }
+        android.graphics.RectF rect = new android.graphics.RectF(0, 0, frame.getWidth(), frame.getHeight());
+        frame.getMatrix().mapRect(rect);
+        rect.offset(frame.getLeft() + mPlayerView.getLeft(), frame.getTop() + mPlayerView.getTop());
+        return rect;
+    }
+
+    private void endScrubPreview(boolean canceled) {
+        mScrubbing = false;
+        mTimeBar.removeCallbacks(mScrubSeeker);
+        if (mShortsFilmstrip != null) {
+            mShortsFilmstrip.setVisibility(View.GONE);
+        }
+        if (mPlayer != null) {
+            mPlayer.setSeekParameters(MOBILE_SEEK_PARAMETERS);
+            restoreScrubQuality();
+            if (canceled && mScrubSeekAt >= 0) {
+                mPlayer.seekTo(mScrubFrom); // the preview moved the playhead: put it back
+            }
+        }
+    }
+
+    private void playAfterScrub() {
+        if (mPlayAfterScrub && mPlayer != null) {
+            mPlayer.setPlayWhenReady(true);
+        }
+        mPlayAfterScrub = false;
+    }
+
     private final Runnable mScrubSeeker = new Runnable() {
         @Override
         public void run() {
             if (!mScrubbing || mPlayer == null || mTimeBar == null) {
                 return;
             }
-            if (mScrubFrameShown || mPlayer.getPlaybackState() == Player.STATE_READY) {
-                if (mScrubSeekAt >= 0 && mSeekFilmstrip != null) {
-                    mSeekFilmstrip.setLive(true); // a real frame is up: the storyboard steps aside
+            long now = android.os.SystemClock.uptimeMillis();
+            boolean landed = mScrubFrameShown || mPlayer.getPlaybackState() == Player.STATE_READY;
+            if (!landed && mScrubSeekAt >= 0 && now - mScrubSeekSentAt > SCRUB_STALL_MS) {
+                mScrubStalled = true;
+            } else if (landed) {
+                mScrubStalled = false; // a real frame is in again
+            }
+            if (landed) {
+                if (mScrubSeekAt >= 0) {
+                    mScrubLive = true; // a real frame is up: the storyboard steps aside
                 }
                 if (mScrubTarget != mScrubSeekAt) {
                     mScrubSeekAt = mScrubTarget;
+                    mScrubSeekSentAt = now;
                     mScrubFrameShown = false;
                     mPlayer.seekTo(mScrubTarget);
                 }
+            }
+            boolean live = mScrubLive && !mScrubStalled;
+            if (isShortsMode()) {
+                if (mShortsFilmstrip != null) {
+                    mShortsFilmstrip.update(mScrubTarget);
+                    mShortsFilmstrip.setVisibility(live ? View.GONE : View.VISIBLE);
+                }
+            } else if (mSeekFilmstrip != null) {
+                mSeekFilmstrip.setLive(live);
             }
             mTimeBar.postDelayed(this, 60);
         }
@@ -11268,9 +12331,10 @@ public class MobilePlaybackActivity extends MobileActivity
      * Not on HDR: an SDR stream would swap the HDR surface back and forth.
      */
     private void applyScrubQuality() {
-        int height = com.newtube.mobile.ui.settings.PlayerPages.seekPreviewQuality(this);
+        int height = com.newtube.mobile.ui.settings.PlayerPages.seekPreviewQuality(this, isShortsMode());
         androidx.media3.common.Format format = mPlayer.getVideoFormat();
-        if (height > 0 && mExoPlayerController != null && !mHdrOutput
+        if (height > 0 && mExoPlayerController != null
+                && (!mHdrOutput || com.newtube.mobile.player.VideoRenderer.get(this) == com.newtube.mobile.player.VideoRenderer.SURFACE)
                 && (format == null || !androidx.media3.common.ColorInfo.isTransferHdr(format.colorInfo))) {
             mExoPlayerController.holdVideoQuality(height);
         }
@@ -11386,10 +12450,18 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         runOnUiThread(() -> {
-            if (item.getId() != null && mSentChatIds.contains(item.getId())) return;
-            mChatItems.add(item);
-            while (mChatItems.size() > MAX_CHAT_ITEMS) {
-                mChatItems.remove(0);
+            int type = item.getType();
+            // Pins and the Super Chat strip are not rows: only the open sheet shows them.
+            if (type != ChatItem.TYPE_PINNED && type != ChatItem.TYPE_UNPINNED && type != ChatItem.TYPE_TICKER) {
+                if (item.getId() != null && mSentChatIds.contains(item.getId())) return;
+                // A stream opened again starts with the messages already here.
+                for (ChatItem existing : mChatItems) {
+                    if (item.getId() != null && item.getId().equals(existing.getId())) return;
+                }
+                mChatItems.add(item);
+                while (mChatItems.size() > MAX_CHAT_ITEMS) {
+                    mChatItems.remove(0);
+                }
             }
             if (mChatObserver != null) {
                 mChatObserver.onChatItem(item);
@@ -11637,7 +12709,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mScrubChromeHidden = scrubbing;
         float alpha = scrubbing ? 0f : 1f;
         long duration = scrubbing ? Motion.FADE_OUT_MS : Motion.FADE_IN_MS;
-        for (View view : new View[] {mBackButton, mAudioButton, mTitleView, mPlayerAuthor, mOptionsRow, mTransport,
+        for (View view : new View[] {mBackButton, mAudioButton, mSpeedButton, mTitleView, mPlayerAuthor, mOptionsRow, mTransport,
                 mBottomRow, mActionsRow, mTopScrim}) {
             if (view != null) {
                 view.animate().cancel();
@@ -11652,6 +12724,15 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             fadePill(mSeekFilmstrip, scrubbing);
         }
+        if (mChapterButton != null) {
+            mChapterButton.setClickable(!scrubbing && mControlsVisible);
+        }
+    }
+
+    /** Only allow chapter sheet opens while controls are visibly settled and not hidden for scrub. */
+    static boolean canOpenChaptersOnTap(boolean controlsVisible, boolean scrubChromeHidden,
+            boolean scrubbing, float controlsAlpha) {
+        return controlsVisible && !scrubChromeHidden && !scrubbing && controlsAlpha >= 0.9f;
     }
 
     /** The pill over the top of the video ({@code null} hides it). */
@@ -11677,14 +12758,17 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /**
      * A still finger on the video passed the long-press timeout: play at 2x until it lifts. Only
-     * over local, non-live playback that is playing and slower than that; the controls step aside
+     * over local playback (live only behind its edge) that is playing and slower than that; the controls step aside
      * like YouTube's and a pill says what is happening.
      */
     private boolean beginHoldSpeed() {
         Video video = getVideo();
         if (mExoPlayerController == null || mPlayer == null || mIsEnded || mIsInPip || mScrubbing
+                || !PlayerGesturePrefs.isHoldSpeedOn(this) // Settings > Gestures can turn it off
                 || (mCastSessionManager != null && mCastSessionManager.isConnected())
-                || (video != null && video.isLive)
+                // Issue #687: a live stream too once rewound; at its edge there is nothing ahead.
+                || (video != null && video.isLive
+                        && getDurationMs() - mExoPlayerController.getPositionMs() <= LIVE_EDGE_THRESHOLD_MS)
                 || !mExoPlayerController.getPlayWhenReady()
                 || mExoPlayerController.getSpeed() >= HOLD_SPEED) {
             return false;
@@ -11767,7 +12851,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // MEETUBE(issue #238): upright in the panel under the video, as the transcript: the video
         // keeps its taps (the controls hide as usual) and the seek dot draws over the panel's edge.
         if (canShowSidePanel()) {
-            if (!prepareSidePanel(mChaptersPanel)) {
+            if (!prepareSidePanel(chaptersPanel())) {
                 return;
             }
             mSidePanelBindings.put(mChaptersPanel, ChaptersSheet.bindPanel(mChaptersPanel, mChapterVideos,
@@ -12081,6 +13165,121 @@ public class MobilePlaybackActivity extends MobileActivity
         showPlayerSheet(dialog);
     }
 
+    /**
+     * MEETUBE(voice-over): the translate button's sheet: what Yandex is doing, on/off, the two languages,
+     * and the levels of the voice and of the video's own sound (both kept for every video).
+     */
+    private void showVoiceSheet() {
+        cancelAutoHide();
+        BottomSheetDialog dialog = Haptics.watch(new BottomSheetDialog(this));
+        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_quality, null);
+        dialog.setContentView(content);
+        ((TextView) content.findViewById(R.id.quality_sheet_quality_title)).setText(R.string.mobile_player_voice);
+        LinearLayout list = content.findViewById(R.id.quality_sheet_quality_list);
+        int secondary = androidx.core.content.ContextCompat.getColor(this, R.color.mobile_color_on_surface_secondary);
+
+        TextView status = new TextView(this);
+        status.setPadding(dp(20), dp(4), dp(20), dp(8));
+        status.setTextColor(secondary);
+        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        list.addView(status);
+
+        View toggle = getLayoutInflater().inflate(R.layout.item_mobile_quality_row, list, false);
+        toggle.setOnClickListener(v -> mVoiceOver.toggle());
+        list.addView(toggle);
+
+        String detected = mVoiceOver.detectedSource();
+        String source = mVoiceOver.sourcePref();
+        String sourceName = "auto".equals(source) && !"auto".equals(detected)
+                ? getString(R.string.mobile_voice_language_auto_found, VoiceOver.languageName(this, detected))
+                : VoiceOver.languageName(this, source);
+        addQualityRow(list, getString(R.string.mobile_voice_from) + ": " + sourceName, false, () -> {
+            dialog.dismiss();
+            showVoiceLanguageSheet(VoiceTranslator.SOURCE_LANGUAGES, source, detected, R.string.mobile_voice_from,
+                    mVoiceOver::setSourcePref);
+        });
+        String target = mVoiceOver.target();
+        addQualityRow(list, getString(R.string.mobile_voice_to) + ": " + VoiceOver.languageName(this, target), false, () -> {
+            dialog.dismiss();
+            showVoiceLanguageSheet(VoiceTranslator.TARGET_LANGUAGES, target, null, R.string.mobile_voice_to,
+                    mVoiceOver::setTarget);
+        });
+
+        addVoiceSlider(list, R.string.mobile_voice_volume, mVoiceOver.voiceVolume(), mVoiceOver::setVoiceVolume);
+        addVoiceSlider(list, R.string.mobile_voice_original_volume, mVoiceOver.originalVolume(), mVoiceOver::setOriginalVolume);
+
+        TextView note = new TextView(this);
+        note.setPadding(dp(20), dp(8), dp(20), dp(4));
+        note.setTextColor(secondary);
+        note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        note.setText(R.string.mobile_voice_note);
+        list.addView(note);
+
+        Runnable refresh = () -> {
+            status.setText(mVoiceOver.status());
+            boolean on = mVoiceOver.isOn();
+            ((TextView) toggle.findViewById(R.id.quality_row_label))
+                    .setText(on ? R.string.mobile_voice_stop : R.string.mobile_voice_translate);
+            toggle.findViewById(R.id.quality_row_check).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        };
+        refresh.run();
+        mVoiceSheetRefresh = refresh;
+        dialog.setOnDismissListener(d -> {
+            if (mVoiceSheetRefresh == refresh) {
+                mVoiceSheetRefresh = null;
+            }
+        });
+        showPlayerSheet(dialog);
+    }
+
+    private void showVoiceLanguageSheet(String[] languages, String current, @Nullable String detected, int title,
+                                        java.util.function.Consumer<String> pick) {
+        BottomSheetDialog dialog = Haptics.watch(new BottomSheetDialog(this));
+        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_quality, null);
+        dialog.setContentView(content);
+        ((TextView) content.findViewById(R.id.quality_sheet_quality_title)).setText(title);
+        LinearLayout list = content.findViewById(R.id.quality_sheet_quality_list);
+        for (String language : languages) {
+            String name = "auto".equals(language) && detected != null && !"auto".equals(detected)
+                    ? getString(R.string.mobile_voice_language_auto_found, VoiceOver.languageName(this, detected))
+                    : VoiceOver.languageName(this, language);
+            addQualityRow(list, name, language.equals(current), () -> {
+                dialog.dismiss();
+                pick.accept(language);
+                showVoiceSheet();
+            });
+        }
+        showPlayerSheet(dialog);
+    }
+
+    /** A level from 0 to 100%, applied as it moves. */
+    private void addVoiceSlider(LinearLayout list, int label, float value, java.util.function.Consumer<Float> apply) {
+        TextView title = new TextView(this);
+        title.setPadding(dp(20), dp(10), dp(20), 0);
+        title.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.mobile_color_on_surface));
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        list.addView(title);
+        com.google.android.material.slider.Slider slider = new com.google.android.material.slider.Slider(this);
+        slider.setValueFrom(0);
+        slider.setValueTo(100);
+        slider.setStepSize(1);
+        slider.setValue(Math.max(0, Math.min(100, Math.round(value * 100))));
+        slider.setLabelBehavior(com.google.android.material.slider.LabelFormatter.LABEL_GONE);
+        Runnable show = () -> title.setText(getString(label) + " · " + Math.round(slider.getValue()) + "%");
+        show.run();
+        slider.addOnChangeListener((s, v, fromUser) -> {
+            show.run();
+            if (fromUser) {
+                apply.accept(v / 100f);
+            }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMarginStart(dp(8));
+        params.setMarginEnd(dp(8));
+        list.addView(slider, params);
+    }
+
     private void addQualityRow(LinearLayout parent, CharSequence label, boolean selected, Runnable onClick) {
         View row = getLayoutInflater().inflate(R.layout.item_mobile_quality_row, parent, false);
         TextView labelView = row.findViewById(R.id.quality_row_label);
@@ -12173,6 +13372,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         if (match != null) {
+            Media3TrackAdapter.noteTappedCaption(match);
             applyCaptionFormat(match);
             armAutoHide();
         } else {
@@ -12186,10 +13386,15 @@ public class MobilePlaybackActivity extends MobileActivity
      * (which also feeds the last-used toggle list), per-channel memory - plus the CC button state
      * and the official app's confirmation snackbar ("Subtitles on (English)" / "Subtitles off").
      */
+    /** MEETUBE(#596): the next setFormat is the user's own caption pick, not a restore. */
+    private boolean mUserCaptionPick;
+
     private void applyCaptionFormat(FormatItem format) {
         boolean on = isCaptionTrack(format);
 
+        mUserCaptionPick = true;
         setFormat(format);
+        mUserCaptionPick = false;
         PlayerData playerData = PlayerData.instance(this);
         playerData.setFormat(format);
 
@@ -12260,6 +13465,7 @@ public class MobilePlaybackActivity extends MobileActivity
         tracks.addAll(autoTracks);
         for (FormatItem item : tracks) {
             addQualityRow(trackList, captionLabel(item), item.isSelected(), () -> {
+                Media3TrackAdapter.noteManualCaption(item); // #596: this exact track, not the setting's language
                 applyCaptionFormat(item);
                 dialog.dismiss();
             });
@@ -12362,88 +13568,6 @@ public class MobilePlaybackActivity extends MobileActivity
                 : getResources().getQuantityString(R.plurals.mobile_settings_minutes, minutes, minutes);
     }
 
-    /** The volume this player plays at: a song's MeeTune Volume, or a video's Player volume, 0.1 to 2. */
-    private float playerVolume() {
-        return meeTuneSong() ? com.newtube.mobile.ui.meetune.MeeTune.volume(this)
-                : PlayerData.instance(this).getPlayerVolume();
-    }
-
-    private String playerVolumeLabel() {
-        return Math.round(playerVolume() * 100) + "%";
-    }
-
-    /**
-     * Volume boost from the player's menu (MeeTube's gear and MeeTune's More), the same 10%..200%
-     * slider as Settings > Player volume and MeeTune's Volume, so it's not three pages deep.
-     */
-    private void showVolumeSheet() {
-        cancelAutoHide();
-        boolean song = meeTuneSong();
-        BottomSheetDialog dialog = Haptics.watch(new BottomSheetDialog(this));
-        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_speed, null);
-        dialog.setContentView(content);
-        ((TextView) content.findViewById(R.id.speed_sheet_title))
-                .setText(song ? R.string.meetune_volume : R.string.mobile_settings_player_volume);
-        content.findViewById(R.id.speed_sheet_more).setVisibility(View.GONE);
-
-        LinearLayout list = content.findViewById(R.id.speed_sheet_list);
-        list.setPadding(dp(24), dp(8), dp(24), dp(8));
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView value = new TextView(this);
-        value.setTextSize(17);
-        value.setTextColor(ContextCompat.getColor(this, R.color.mobile_color_on_surface));
-        top.addView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        com.newtube.mobile.ui.common.VolumeFace face = com.newtube.mobile.ui.common.VolumeFace.create(this);
-        top.addView(face);
-        list.addView(top);
-        com.newtube.mobile.ui.common.GlassSlider slider = new com.newtube.mobile.ui.common.GlassSlider(this);
-        slider.setMax(38); // (p + 2) * 5 percent: 10..200
-        slider.setProgress(Math.max(0, Math.min(38, Math.round(playerVolume() * 20) - 2)));
-        slider.setContentDescription(getString(R.string.mobile_settings_player_volume));
-        list.addView(slider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView warning = new TextView(this); // keeps its room and only fades, so the slider never jumps
-        warning.setText(R.string.volume_boost_warning);
-        warning.setTextColor(ContextCompat.getColor(this, R.color.mobile_color_on_surface_secondary));
-        warning.setTextSize(13);
-        list.addView(warning);
-        Runnable show = () -> {
-            int percent = (slider.getProgress() + 2) * 5;
-            value.setText(percent + "%");
-            float alpha = percent > 100 ? 1f : 0f;
-            if (warning.getAlpha() != alpha) warning.animate().alpha(alpha).setDuration(180).start();
-        };
-        warning.setAlpha((slider.getProgress() + 2) * 5 > 100 ? 1f : 0f);
-        show.run();
-        face.set((slider.getProgress() + 2) * 5, false);
-        slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(android.widget.SeekBar s, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                Haptics.tick(s);
-                show.run();
-                face.set((progress + 2) * 5, true);
-                com.newtube.mobile.player.AudioEffects.applyPlayerVolume((progress + 2) * 0.05f); // live
-            }
-
-            @Override
-            public void onStartTrackingTouch(android.widget.SeekBar s) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(android.widget.SeekBar s) {
-                face.release();
-                float volume = (s.getProgress() + 2) * 0.05f;
-                if (song) com.newtube.mobile.ui.meetune.MeeTune.setVolume(MobilePlaybackActivity.this, volume);
-                else PlayerData.instance(MobilePlaybackActivity.this).setPlayerVolume(volume);
-            }
-        });
-
-        dialog.setOnDismissListener(d -> armAutoHide());
-        showPlayerSheet(dialog);
-    }
-
     private void showSleepTimerSheet() {
         cancelAutoHide();
 
@@ -12503,6 +13627,28 @@ public class MobilePlaybackActivity extends MobileActivity
         showPlayerSheet(dialog);
     }
 
+    /** Settings > Player buttons > Speed button: the speed button moves into the spot of the button it
+     *  replaces (that one stays gone, PlayerButton), with its layout, so the bar reads the same. */
+    private View placeSpeedButton() {
+        View speed = findViewById(R.id.mobile_player_speed);
+        speed.setOnClickListener(v -> showSpeedSheet());
+        String speedFor = WatchLook.speedReplaces(this);
+        View replaced = speedFor.isEmpty() ? null
+                : findViewById(getResources().getIdentifier(speedFor, "id", getPackageName()));
+        if (replaced != null && replaced.getParent() instanceof ViewGroup && speed.getParent() instanceof ViewGroup) {
+            ViewGroup.LayoutParams lp = replaced.getLayoutParams();
+            ViewGroup.LayoutParams copy = lp instanceof android.widget.FrameLayout.LayoutParams
+                    ? new android.widget.FrameLayout.LayoutParams((android.widget.FrameLayout.LayoutParams) lp)
+                    : lp instanceof android.widget.LinearLayout.LayoutParams
+                    ? new android.widget.LinearLayout.LayoutParams((android.widget.LinearLayout.LayoutParams) lp)
+                    : new ViewGroup.MarginLayoutParams(lp);
+            ViewGroup parent = (ViewGroup) replaced.getParent();
+            ((ViewGroup) speed.getParent()).removeView(speed);
+            parent.addView(speed, parent.indexOfChild(replaced), copy);
+        }
+        return speed;
+    }
+
     private void showSpeedSheet() {
         cancelAutoHide();
 
@@ -12524,7 +13670,8 @@ public class MobilePlaybackActivity extends MobileActivity
                 dialog.dismiss();
             });
         }
-        addFineSpeed(list, current, meeTuneSong());
+        addFineSpeed(list, current);
+        addFinePitch(list);
         if (meeTuneSong()) { // the TV list sets the videos' speed memory; a song keeps its own
             content.findViewById(R.id.speed_sheet_more).setVisibility(View.GONE);
         }
@@ -12578,10 +13725,30 @@ public class MobilePlaybackActivity extends MobileActivity
      * MEETUBE(issue #265): any speed from 0.25x to 4x in 0.01 steps, over the presets: the speed in
      * large type, a slider, and - / + for one hundredth at a time. Each change applies at once.
      */
-    private void addFineSpeed(LinearLayout list, float current, boolean music) {
-        // Music: 0.5x–2x; podcasts/video: 0.5x–4x.
-        float min = music ? 50f : 25f;
-        float max = music ? 200f : 400f;
+    private void addFineSpeed(LinearLayout list, float current) {
+        list.addView(fineSlider(25, 400, current, "%.2fx", v -> applySpeed(v, false)), 0);
+    }
+
+    /**
+     * MEETUBE(issue #627): pitch from 0.5 to 2, under the speed slider. Kept for every video like the
+     * TV's Pitch effect (VideoStateController.restorePitch); with Natural voice off it follows the speed.
+     */
+    private void addFinePitch(LinearLayout list) {
+        float current = mExoPlayerController != null ? mExoPlayerController.getPitch() : -1;
+        if (current <= 0) {
+            current = PlayerData.instance(this).getPitch();
+        }
+        String format = getString(R.string.mobile_player_pitch) + " %.2f";
+        list.addView(fineSlider(50, 200, current, format, v -> {
+            PlayerData.instance(this).setPitch(v);
+            if (mExoPlayerController != null) {
+                setPitch(v);
+            }
+        }), 1);
+    }
+
+    /** A value in hundredths from {@code from} to {@code to}: large type, a slider, and - / +. */
+    private View fineSlider(int from, int to, float current, String format, java.util.function.Consumer<Float> apply) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(4), dp(16), dp(8));
@@ -12594,12 +13761,12 @@ public class MobilePlaybackActivity extends MobileActivity
         LinearLayout row = new LinearLayout(this);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         com.google.android.material.slider.Slider slider = new com.google.android.material.slider.Slider(this);
-        slider.setValueFrom(min);
-        slider.setValueTo(max);
+        slider.setValueFrom(from);
+        slider.setValueTo(to);
         slider.setStepSize(1);
-        slider.setValue(Math.max(min, Math.min(max, Math.round(current * 100f))));
+        slider.setValue(Math.max(from, Math.min(to, Math.round(current * 100))));
         slider.setLabelBehavior(com.google.android.material.slider.LabelFormatter.LABEL_GONE);
-        Runnable show = () -> value.setText(String.format(java.util.Locale.ROOT, "%.2fx", slider.getValue() / 100f));
+        Runnable show = () -> value.setText(String.format(java.util.Locale.ROOT, format, slider.getValue() / 100f));
         show.run();
         slider.addOnChangeListener((s, v, fromUser) -> show.run());
         slider.addOnSliderTouchListener(new com.google.android.material.slider.Slider.OnSliderTouchListener() {
@@ -12609,17 +13776,17 @@ public class MobilePlaybackActivity extends MobileActivity
 
             @Override
             public void onStopTrackingTouch(@NonNull com.google.android.material.slider.Slider s) {
-                applySpeed(Math.max(min / 100f, Math.min(max / 100f, s.getValue() / 100f)), false);
+                apply.accept(s.getValue() / 100f);
             }
         });
-        row.addView(fineStep(slider, -1, min, max), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        row.addView(fineStep(slider, -1, apply), new LinearLayout.LayoutParams(dp(48), dp(48)));
         row.addView(slider, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(fineStep(slider, 1, min, max), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        row.addView(fineStep(slider, 1, apply), new LinearLayout.LayoutParams(dp(48), dp(48)));
         box.addView(row);
-        list.addView(box, 0);
+        return box;
     }
 
-    private TextView fineStep(com.google.android.material.slider.Slider slider, int step, float min, float max) {
+    private TextView fineStep(com.google.android.material.slider.Slider slider, int step, java.util.function.Consumer<Float> apply) {
         TextView button = new TextView(this);
         button.setText(step < 0 ? "\u2212" : "+");
         button.setGravity(android.view.Gravity.CENTER);
@@ -12628,14 +13795,13 @@ public class MobilePlaybackActivity extends MobileActivity
         android.util.TypedValue ripple = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
         button.setBackgroundResource(ripple.resourceId);
-        button.setContentDescription(step < 0 ? "-0.01x" : "+0.01x");
+        button.setContentDescription(step < 0 ? "-0.01" : "+0.01");
         button.setOnClickListener(v -> {
-            float next = Math.round(slider.getValue() + step);
-            next = Math.max(min, Math.min(max, next));
+            float next = Math.max(slider.getValueFrom(), Math.min(slider.getValueTo(), slider.getValue() + step));
             if (next == slider.getValue()) return;
             Haptics.click(v);
             slider.setValue(next);
-            applySpeed(next / 100f, false);
+            apply.accept(next / 100f);
         });
         return button;
     }
@@ -12868,6 +14034,14 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         @Override
+        public void onCommentAuthor(String handle) {
+            if (!isShortsMode()) { // as openCurrentChannel: a short stays behind the channel
+                MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+            }
+            ChannelPresenter.instance(MobilePlaybackActivity.this).openChannel(handle);
+        }
+
+        @Override
         public void onCommentsPanelMoved(float gone) {
             // MEETUBE(issue #214): beside the video, the card's rim leaves with the panel.
             View area = mCommentsSide ? findViewById(R.id.mobile_watch_area) : null;
@@ -12952,7 +14126,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         RxHelper.disposeActions(mLiveChatAction);
         LiveChatService chatService = YouTubeServiceManager.instance().getLiveChatService();
-        mLiveChatAction = chatService.openLiveChatObserve(mLiveChatKey)
+        mLiveChatAction = chatService.openLiveChatObserve(mLiveChatKey, LiveChatSheet.isAllMessages(this))
                 .subscribe(
                         this::onChatItemReceived,
                         error -> { /* stream error - panel keeps last messages */ },
@@ -13011,6 +14185,12 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mChatObserver == observer) {
             mChatObserver = null;
         }
+    }
+
+    @Override
+    public void onChatFilterChanged() {
+        mChatItems.clear();
+        startLiveChatStream();
     }
 
     @Override
@@ -13186,6 +14366,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mDescriptionViews = null;
         mDescriptionDate = null;
         mLikeCountExact = -1;
+        mViewCountExact = -1;
         mWatchMeta.setText(null);
         mWatchLikeCount.setText(R.string.mobile_watch_count_placeholder);
         mLikeCountRaw = null;
@@ -13352,6 +14533,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (isCountUnset(mWatchLikeCount) && !TextUtils.isEmpty(metadata.getLikeCount())) {
                 mLikeCountRaw = metadata.getLikeCount();
             }
+            mViewCountExact = metadata.getViewCountNumber();
             mLikeCountExact = metadata.getLikeCountNumber(); // counted with mLikedInRaw's like, as below
             // NEWTUBE(ryd-opt-in): metadata's dislike count is only an estimate from the likes.
             if (showsDislikeCount() && isCountUnset(mWatchDislikeCount)
@@ -13395,6 +14577,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 setChatEntryVisible(true);
             }
         }
+        MobilePlaybackService.syncNow();
     }
 
     /**
@@ -13480,7 +14663,8 @@ public class MobilePlaybackActivity extends MobileActivity
             extras.durationMs = getDurationMs();
         }
         // MEETUBE(exact counts): Video details in whole numbers - the likes moved by the person's
-        // own tap like the short count (showLikeCount), the views from this video's /player reply.
+        // own tap like the short count (showLikeCount), the views from this video's /player reply,
+        // or from /next when that has none.
         if (mLikeCountExact > 0 && mLikedInRaw != -1) {
             int likedNow = getButtonState(R.id.action_thumbs_up) == BUTTON_ON ? 1 : 0;
             extras.likes = mLikeCountExact + likedNow - mLikedInRaw;
@@ -13489,9 +14673,10 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mCaptionInfo != null && video != null && Helpers.equals(video.videoId, mCaptionInfo.getVideoId())) {
             extras.views = Helpers.parseLong(mCaptionInfo.getViewCount());
         }
+        if (extras.views <= 0) extras.views = mViewCountExact;
         // MEETUBE(description-panel): portrait lives under the video, so its seek dot draws over the edge.
         if (canShowSidePanel()) {
-            if (!prepareSidePanel(mDescriptionPanel)) {
+            if (!prepareSidePanel(descriptionPanel())) {
                 return;
             }
             DescriptionSheet.bindPanel(mDescriptionPanel, mWatchTitle.getText(), likes, mDescriptionViews,
@@ -13512,12 +14697,6 @@ public class MobilePlaybackActivity extends MobileActivity
 
     // MEETUBE(lyrics-panel): one Back handler for the open panel, ahead of the player's.
     private void setupSidePanels() {
-        mDescriptionPanel = findViewById(R.id.mobile_description_panel);
-        mLyricsPanel = findViewById(R.id.mobile_lyrics_panel);
-        mTranscriptPanel = findViewById(R.id.mobile_transcript_panel);
-        mChaptersPanel = findViewById(R.id.mobile_chapters_panel);
-        mAskPanel = findViewById(R.id.mobile_ask_panel);
-        mSidePanels = new CommentsPanelLayout[]{mDescriptionPanel, mLyricsPanel, mTranscriptPanel, mChaptersPanel, mAskPanel};
         mSidePanelBackCallback = new androidx.activity.OnBackPressedCallback(false) {
             @Nullable private androidx.activity.BackEventCompat mLastBackEvent;
             @Nullable private CommentsPanelLayout mBackPanel;
@@ -13562,41 +14741,90 @@ public class MobilePlaybackActivity extends MobileActivity
             }
         };
         getOnBackPressedDispatcher().addCallback(this, mSidePanelBackCallback);
-        int[] titles = {R.string.mobile_watch_description, R.string.mobile_lyrics, R.string.mobile_transcript,
-                R.string.chapters, R.string.mobile_ask_title};
-        for (int i = 0; i < mSidePanels.length; i++) {
-            CommentsPanelLayout panel = mSidePanels[i];
-            panel.setCallback(new CommentsPanelLayout.Callback() {
-                @Override
-                public void onPanelOpened() {
-                    updateSidePanelsShown();
-                }
+    }
 
-                @Override
-                public void onPanelClosing(long durationMs) {
-                    if (panel == mAskPanel) hideFabForAsk(false);
-                    mSidePanelBackCallback.setEnabled(false);
-                    releaseSidePanelBinding(panel);
-                }
+    private CommentsPanelLayout descriptionPanel() {
+        if (mDescriptionPanel == null) {
+            mDescriptionPanel = sidePanel(R.id.mobile_description_panel_stub, R.string.mobile_watch_description);
+        }
+        return mDescriptionPanel;
+    }
 
-                @Override
-                public void onPanelClosed() {
-                    releaseSidePanelBinding(panel);
-                    updateSidePanelsShown();
-                    if (panel == mDescriptionPanel && mFullAfterDescription) { // MEETUBE(issue #217)
-                        mFullAfterDescription = false;
+    private CommentsPanelLayout lyricsPanel() {
+        if (mLyricsPanel == null) {
+            mLyricsPanel = sidePanel(R.id.mobile_lyrics_panel_stub, R.string.mobile_lyrics);
+        }
+        return mLyricsPanel;
+    }
+
+    private CommentsPanelLayout transcriptPanel() {
+        if (mTranscriptPanel == null) {
+            mTranscriptPanel = sidePanel(R.id.mobile_transcript_panel_stub, R.string.mobile_transcript);
+        }
+        return mTranscriptPanel;
+    }
+
+    private CommentsPanelLayout chaptersPanel() {
+        if (mChaptersPanel == null) {
+            mChaptersPanel = sidePanel(R.id.mobile_chapters_panel_stub, R.string.chapters);
+        }
+        return mChaptersPanel;
+    }
+
+    private CommentsPanelLayout askPanel() {
+        if (mAskPanel == null) {
+            mAskPanel = sidePanel(R.id.mobile_ask_panel_stub, R.string.mobile_ask_title);
+        }
+        return mAskPanel;
+    }
+
+    /**
+     * A side panel's first open inflates it: built with the page, the five hidden sheets cost every
+     * video open their inflation. Until then its field is null, which every close path takes.
+     */
+    private CommentsPanelLayout sidePanel(int stubId, int titleRes) {
+        CommentsPanelLayout panel = (CommentsPanelLayout) ((android.view.ViewStub) findViewById(stubId)).inflate();
+        // The side layout moves these with the comments panel (a tablet's Up next column); Ask stays.
+        View comments = findViewById(R.id.mobile_comments_panel);
+        if (stubId != R.id.mobile_ask_panel_stub && comments != null && comments.getParent() != panel.getParent()) {
+            ((ViewGroup) panel.getParent()).removeView(panel);
+            ((ViewGroup) comments.getParent()).addView(panel);
+        }
+        panel.setAlpha(mSidePanelAlpha);
+        CommentsPanelLayout[] panels = java.util.Arrays.copyOf(mSidePanels, mSidePanels.length + 1);
+        panels[mSidePanels.length] = panel;
+        mSidePanels = panels;
+        panel.setCallback(new CommentsPanelLayout.Callback() {
+            @Override
+            public void onPanelOpened() {
+                updateSidePanelsShown();
+            }
+
+            @Override
+            public void onPanelClosing(long durationMs) {
+                if (panel == mAskPanel) hideFabForAsk(false);
+                mSidePanelBackCallback.setEnabled(false);
+                releaseSidePanelBinding(panel);
+            }
+
+            @Override
+            public void onPanelClosed() {
+                releaseSidePanelBinding(panel);
+                updateSidePanelsShown();
+                if (panel == mDescriptionPanel && mFullAfterDescription) { // MEETUBE(issue #217)
+                    mFullAfterDescription = false;
+                    setPortraitFull(true);
+                }
+                if (panel == mChaptersPanel && mFullAfterChapters) { // MEETUBE(issue #219)
+                    mFullAfterChapters = false;
+                    if (!isFinishing() && mMorphFraction == 0f) {
                         setPortraitFull(true);
                     }
-                    if (panel == mChaptersPanel && mFullAfterChapters) { // MEETUBE(issue #219)
-                        mFullAfterChapters = false;
-                        if (!isFinishing() && mMorphFraction == 0f) {
-                            setPortraitFull(true);
-                        }
-                    }
                 }
-            });
-            ViewCompat.setAccessibilityPaneTitle(panel.getSheet(), getString(titles[i]));
-        }
+            }
+        });
+        ViewCompat.setAccessibilityPaneTitle(panel.getSheet(), getString(titleRes));
+        return panel;
     }
 
     private boolean canShowSidePanel() {
@@ -13739,7 +14967,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         // MEETUBE(transcript-panel): portrait shares the description panel's place and motion.
         if (canShowSidePanel()) {
-            if (!prepareSidePanel(mTranscriptPanel)) {
+            if (!prepareSidePanel(transcriptPanel())) {
                 return mTranscriptPanel.isOpen();
             }
             mSidePanelBindings.put(mTranscriptPanel, TranscriptSheet.bindPanel(mTranscriptPanel, track,
@@ -13761,7 +14989,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         // MEETUBE(ask-panel): portrait, under the video like the comments: same drag, minimize and Back.
         if (canShowSidePanel() && !(mShorts != null && mShorts.isActive())) {
-            if (prepareSidePanel(mAskPanel)) {
+            if (prepareSidePanel(askPanel())) {
                 mSidePanelBindings.put(mAskPanel, AskSheet.bindPanel(this, mAskPanel, video.videoId,
                         mWatchTitle.getText(), mWatchDescription.getText(), transcriptTrack(), transcriptPlayback()));
                 mAskPanel.open();
@@ -14011,6 +15239,9 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             if (mWatchDislike != null) {
                 mWatchDislike.setSelected(on);
+                if (mShorts != null) {
+                    mShorts.setDisliked(on);
+                }
             }
         } else if (buttonId == R.id.lb_control_closed_captioning && mSubtitlesButton != null) {
             // YouTube-style: filled CC glyph while captions are on, outlined while off.
@@ -14219,7 +15450,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         // MEETUBE(lyrics-panel): portrait shares the description panel's place and motion.
         if (canShowSidePanel()) {
-            if (!prepareSidePanel(mLyricsPanel)) {
+            if (!prepareSidePanel(lyricsPanel())) {
                 return;
             }
             mSidePanelBindings.put(mLyricsPanel, LyricsSheet.bindPanel(this, mLyricsPanel,
@@ -14409,6 +15640,13 @@ public class MobilePlaybackActivity extends MobileActivity
             mRelatedStale = true;
             return;
         }
+        Video song = getVideo();
+        if (song != null && com.newtube.mobile.ui.meetune.MeeTune.isMusic(song)
+                && com.newtube.mobile.ui.meetune.MeeTune.musicPlayer(this)) {
+            // MEETUNE: nor under the music player; its cards measured ~800 ms (debug) as a song began.
+            mRelatedStale = true;
+            return;
+        }
         mRelatedStale = false;
         Video current = getVideo();
         String currentId = current != null ? current.videoId : null;
@@ -14511,6 +15749,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 || (!relatedSeen(true).isEmpty() && !relatedSeen(false).isEmpty());
         mNewChip.setVisibility(split ? View.VISIBLE : View.GONE);
         mWatchedChip.setVisibility(split ? View.VISIBLE : View.GONE);
+        com.newtube.mobile.ui.common.Glass.spreadChips(findViewById(R.id.mobile_watch_related_chip_group));
         for (TextView chip : mRelatedChipViews) {
             boolean picked = chip == mPickedChip;
             if (picked) {
@@ -14768,8 +16007,11 @@ public class MobilePlaybackActivity extends MobileActivity
             }
         }
         List<Video> pool = fresh.isEmpty() ? others : fresh;
+        if (pool.isEmpty()) {
+            return null; // the card isn't in yet: not remembered, or this video's next falls back to list order
+        }
         mShuffledFor = current.videoId;
-        mShuffledNext = pool.isEmpty() ? null : pool.get(new java.util.Random().nextInt(pool.size()));
+        mShuffledNext = pool.get(new java.util.Random().nextInt(pool.size()));
         return mShuffledNext;
     }
 
@@ -14999,6 +16241,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void setPlayWhenReady(boolean play) {
+        if (play && mustStayPaused()) {
+            mShortPausedByLeave = isShortUp(); // back in the app, a short plays
+            play = false;
+        }
         mExoPlayerController.setPlayWhenReady(play);
     }
 
@@ -15034,6 +16280,14 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void setFormat(FormatItem option) {
+        // MEETUBE(#596): with Captions on Shorts off, a Short starts without them; the CC button
+        // and the captions sheet still turn them on.
+        if (!mUserCaptionPick && option != null && option.getType() == FormatItem.TYPE_SUBTITLE
+                && isCaptionTrack(option) && !Media3TrackAdapter.isShortsCaptions(this)
+                && (isShortsMode() || getVideo() != null && getVideo().isShorts)) {
+            option = FormatItem.SUBTITLE_NONE;
+            setButtonState(R.id.lb_control_closed_captioning, BUTTON_OFF);
+        }
         mExoPlayerController.selectFormat(option);
     }
 
@@ -15113,7 +16367,12 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void setPitch(float pitch) {
-        if (meeTuneSong()) pitch = com.newtube.mobile.ui.meetune.MeeTuneSlowed.pitch(this, pitch); // MEETUNE: Slowed + reverb, songs only
+        if (meeTuneSong()) {
+            // MEETUNE: with Natural voice off the pitch is the speed (withSpeed). The saved pitch used to play
+            // over a song's first half second, until the next setSpeed dropped it
+            if (!PlayerTweaksData.instance(this).isAudioTimeStretchingEnabled()) pitch = com.newtube.mobile.ui.meetune.MeeTune.speed(this);
+            pitch = com.newtube.mobile.ui.meetune.MeeTuneSlowed.pitch(this, pitch); // Slowed + reverb, songs only
+        }
         mExoPlayerController.setPitch(pitch);
     }
 
@@ -15140,18 +16399,7 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     public void setResizeMode(int mode) {
         if (isShortsMode()) {
-            // A tall short upright follows the zoom setting (whole by default, a pinch or the Zoom
-            // dialog fills): forcing zoom cut a 9:16 short's sides on a taller phone and made the
-            // setting do nothing.
-            if (ShortsOverlay.fillsScreen(this) && mVideoAspect >= SHORTS_FILL_MAX_ASPECT) {
-                // A square or wide "short" zoomed to the screen kept a strip of its middle: whole,
-                // like YouTube, with the ambient glow in the bands.
-                mode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
-            } else if (isLandscape()) {
-                // MEETUBE(issue #265): sideways the zoom setting cropped a short to a band of its
-                // middle; it shows whole, 9:16 in the centre, the ambient glow blurred in the sides.
-                mode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
-            }
+            mode = shortResizeMode(mode, mVideoAspect);
         } else if (mPortraitFull && !isLandscape() || mCommentsSide || mChatSide
                 || mShorts != null && mShorts.isCommentsOpen()) {
             // MEETUBE(fullscreen): the whole picture, upright; ambient mode fills the bands. A pinch's
@@ -15164,6 +16412,30 @@ public class MobilePlaybackActivity extends MobileActivity
             mPlayerView.setResizeMode(mode);
         }
         applyControlsInsets(); // fill/zoom: the controls span the width (controlsStrip)
+    }
+
+    /** How a short of this shape (width / height) is framed under the zoom setting {@code mode}. */
+    private int shortResizeMode(int mode, float aspect) {
+        // A tall short upright follows the zoom setting (whole by default, a pinch or the Zoom
+        // dialog fills): forcing zoom cut a 9:16 short's sides on a taller phone and made the
+        // setting do nothing.
+        if (ShortsOverlay.fillsScreen(this) && aspect >= SHORTS_FILL_MAX_ASPECT) {
+            // A square or wide "short" zoomed to the screen kept a strip of its middle: whole,
+            // like YouTube, with the ambient glow in the bands.
+            return androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        }
+        if (isLandscape()) {
+            // MEETUBE(issue #265): sideways the zoom setting cropped a short to a band of its
+            // middle; it shows whole, 9:16 in the centre, the ambient glow blurred in the sides.
+            return androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        }
+        return shortsEdgeToEdge() ? androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM : mode; // issue #672: fill, cropped
+    }
+
+    /** MEETUBE(issue #672): Settings' edge to edge Shorts, upright on a phone, outside PiP. */
+    private boolean shortsEdgeToEdge() {
+        return isShortsMode() && !isLandscape() && !mIsInPip && ShortsOverlay.fillsScreen(this)
+                && com.newtube.mobile.ui.settings.PlayerPages.shortsEdgeToEdge(this);
     }
 
     /**
@@ -15235,6 +16507,14 @@ public class MobilePlaybackActivity extends MobileActivity
             mMiniQueueShuffled = MiniPlayerBridge.isActive() && QueuePlaybackMode.coversQueueOf(item);
         }
         if (item != null && item.videoId != null) {
+            if (!item.belongsToShorts()) {
+                if (com.newtube.mobile.ui.meetune.MeeTune.isMusic(item)) {
+                    com.newtube.mobile.ui.common.LastSession.markLastMediaSong(this);
+                } else if (mPresenter == null || !mPresenter.isIncognito(item)) {
+                    com.newtube.mobile.ui.common.LastSession.onVideoOpened(
+                            this, item.videoId, item.title, item.author);
+                }
+            }
             SessionWarmup.onPlaybackRequested();
             if (!Helpers.equals(item.videoId, mWatchVideoId)) {
                 cancelClose(); // NEWTUBE(motion): a video picked while Back was closing this player
@@ -15283,6 +16563,7 @@ public class MobilePlaybackActivity extends MobileActivity
             showAudioCover(item); // MEETUBE(audio-only): the next video's thumbnail
             updateMusicPill(item);
             updateMeeTune(item);
+            MobilePlaybackService.syncNow();
         });
 
         // LOADING SKELETON: a new video is being set on the view and its related feed hasn't landed

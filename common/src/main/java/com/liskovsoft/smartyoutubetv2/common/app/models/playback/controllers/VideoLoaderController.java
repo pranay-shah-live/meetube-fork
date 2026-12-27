@@ -148,6 +148,14 @@ public class VideoLoaderController extends BasePlayerController {
             return;
         }
 
+        // A deliberate non-queue open abandons any playlist continuation held behind the
+        // manually queued items. Engine/error reloads and queued transitions keep it.
+        if (!mReloadDispatching && !item.fromQueue && !item.equals(mPlaylist.getCurrent())
+                && !mPlaylist.containsAfterCurrent(item)) {
+            mPlaylist.clearQueueContinuation();
+            item.queuePlaybackPlaylistId = null;
+        }
+
         item.isShuffled = false;
         // Opening something outside the shuffled playlist ends that queue's shuffle.
         QueuePlaybackMode.onNewVideo(item);
@@ -259,7 +267,7 @@ public class VideoLoaderController extends BasePlayerController {
 
     public void loadPrevious() {
         mUnplayableBudget.onUserPick();
-        if (getPlayer() == null) {
+        if (getPlayer() == null || PlaybackPresenter.sPartyGuest) {
             return;
         }
 
@@ -275,7 +283,7 @@ public class VideoLoaderController extends BasePlayerController {
     }
 
     public void loadNext() {
-        if (getPlayer() == null || getVideo() == null) {
+        if (getPlayer() == null || getVideo() == null || PlaybackPresenter.sPartyGuest) {
             return;
         }
 
@@ -296,7 +304,7 @@ public class VideoLoaderController extends BasePlayerController {
     public void onPlayEnd() {
         stopPlayedClock();
         Utils.removeCallbacks(mNextPrefetchDue);
-        if (getPlayer() == null) {
+        if (getPlayer() == null || PlaybackPresenter.sPartyGuest) { // MEETUBE(party): the host's next one comes
             return;
         }
 
@@ -527,6 +535,12 @@ public class VideoLoaderController extends BasePlayerController {
                 && !com.liskovsoft.smartyoutubetv2.common.utils.LoadFailure.hasValidatedNetwork(getContext())) {
             video.localUri = VideoDownloads.localUriFor(video.videoId);
         }
+        // MEETUBE(#551): the user deleted the file to free space. Play the video online instead
+        // of failing on a missing file; its Downloads entry goes with it.
+        if (video.isLocal() && VideoDownloads.dropIfGone(video.localUri)) {
+            video.localUri = null;
+            video.downloadId = null;
+        }
         if (video.isLocal()) {
             mPreMediaRetry.clear();
             getPlayer().showProgressBar(false);
@@ -613,7 +627,7 @@ public class VideoLoaderController extends BasePlayerController {
             // The touch portrait layout hides the legacy overlay title because the normal
             // video title already appears below the player. Put errors in its dedicated,
             // persistent notice so a zero-duration denial cannot look like a frozen player.
-            player.showPlaybackNotice(formatInfo.getPlayabilityReason());
+            player.showPlaybackNotice(formatInfo.getPlayabilityReason(), true);
             player.showProgressBar(false);
             bgImageUrl = getVideo().getBackgroundUrl();
 
@@ -931,7 +945,7 @@ public class VideoLoaderController extends BasePlayerController {
                 break;
             case PlayerConstants.PLAYBACK_MODE_LIST:
                 // if video has a playlist load next or restart playlist
-                if (video.hasNextPlaylist() || mPlaylist.getNext() != null) {
+                if (video.hasNextPlaylist() || mPlaylist.getNext() != null || mPlaylist.getQueueContinuation() != null) {
                     autoNext();
                 } else {
                     //restartPlaylistIfNeeded();
@@ -1015,7 +1029,7 @@ public class VideoLoaderController extends BasePlayerController {
      * Told by the format links, the MPD builder's own live test. A processed VOD's links are
      * plain and keep the generated MPD.
      */
-    private static boolean isPostLiveDvr(MediaItemFormatInfo formatInfo) {
+    public static boolean isPostLiveDvr(MediaItemFormatInfo formatInfo) {
         if (formatInfo.isLive() || !formatInfo.containsDashFormats()) {
             return false;
         }

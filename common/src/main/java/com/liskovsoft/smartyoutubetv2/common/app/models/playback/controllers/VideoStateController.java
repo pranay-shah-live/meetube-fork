@@ -35,6 +35,10 @@ public class VideoStateController extends BasePlayerController {
     private boolean mIsPlayBlocked;
     private int mTickleLeft;
     private boolean mIncognito;
+    /** The video an incognito session ended on: closing the player saves once more after onFinish. */
+    private String mEndedIncognitoId;
+    /** Where the incognito video is, in memory only: a reload picks up here, nothing is kept. */
+    private State mIncognitoState;
     private final Runnable mUpdateHistory = this::saveState;
     private long mNewVideoTimeMs;
     private final PreviousRestartGate mPrevGate = new PreviousRestartGate();
@@ -45,6 +49,10 @@ public class VideoStateController extends BasePlayerController {
      */
     @Override
     public void onNewVideo(Video item) {
+        if (item == null) {
+            return;
+        }
+
         // Ensure that we aren't running on presenter init stage
         if (getPlayer() != null && getPlayer().containsMedia()) {
             //if (!item.equals(getVideo())) { // a video might be opened twice (when remote connection enabled). Fix for that.
@@ -60,14 +68,17 @@ public class VideoStateController extends BasePlayerController {
         if (!item.equals(getVideo())) {
             mNewVideoTimeMs = System.currentTimeMillis();
             mPrevGate.reset(nowMs(), false); // its watch time starts when it plays
+            // NEWTUBE(quality-pin): a genuinely new video ends the per-session quality override
+            // (an explicit rung picked while the Auto default is persisted) and audio session pick.
+            // A reload of the SAME video (error-fix url remint, live poll) keeps them, so the
+            // user's pick survives instead of silently reverting to Auto a few seconds later.
+            getPlayerData().setTempVideoFormat(null);
+            getPlayerData().setTempAudioFormat(null);
         } else {
             mPrevGate.onStopped(nowMs()); // a reload of this video: its loading isn't watching
         }
 
         setPlayEnabled(true); // video just added
-
-        getPlayerData().setTempVideoFormat(null);
-        getPlayerData().setTempAudioFormat(null);
 
         enableIncognitoIfNeeded(item);
 
@@ -364,7 +375,11 @@ public class VideoStateController extends BasePlayerController {
 
     @Override
     public void onFinish() {
+        if (mIncognito && getVideo() != null) {
+            mEndedIncognitoId = getVideo().videoId;
+        }
         mIncognito = false;
+        mIncognitoState = null;
         getPlayerData().setShortsPlaying(false); // Settings reads the videos' quality again
     }
 
@@ -441,12 +456,26 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
+        if (mEndedIncognitoId != null && mEndedIncognitoId.equals(item.videoId)) {
+            mEndedIncognitoId = null; // opened again: the menu decides anew
+        }
+        if (com.liskovsoft.youtubeapi.app.Incognito.sOn) {
+            mEndedIncognitoId = item.videoId; // stays unsaved if the mode goes off while it plays
+        }
+
         // Enable incognito per session
         // Reset to default when player finished
         if (item.incognito) {
             mIncognito = true;
             item.incognito = false;
         }
+    }
+
+    /** True while nothing about this video may be remembered; MeeTune's songs keep their own history. */
+    public boolean isIncognito(Video video) {
+        return video != null && (com.liskovsoft.youtubeapi.app.Incognito.sOn
+                || (mIncognito || (mEndedIncognitoId != null && mEndedIncognitoId.equals(video.videoId)))
+                && (sOwnHistory == null || !sOwnHistory.test(video)));
     }
 
     private void restoreVideoFormat() {
@@ -543,8 +572,19 @@ public class VideoStateController extends BasePlayerController {
     private void savePosition() {
         Video video = getVideo();
 
+        if (video == null || getPlayer() == null || !getPlayer().containsMedia()) {
+            return;
+        }
+
+        if (isIncognito(video)) {
+            long incognitoMs = getPlayer().getHistoryPositionMs();
+            mIncognitoState = (mIncognito || com.liskovsoft.youtubeapi.app.Incognito.sOn) && getPlayer().getDurationMs() - incognitoMs > 1_000
+                    ? new State(video, incognitoMs, getPlayer().getDurationMs(), getPlayer().getSpeed()) : null;
+            return;
+        }
+
         // Issue #340: "Don't save" keeps this phone's list (signed out, it is the History page) as it was.
-        if (video == null || getPlayer() == null || !getPlayer().containsMedia() || !getGeneralData().isHistorySaved()) {
+        if (!getGeneralData().isHistorySaved()) {
             return;
         }
 
@@ -578,7 +618,8 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        State state = getStateService().getByVideoId(item.videoId);
+        State state = mIncognitoState != null && item.videoId != null && item.videoId.equals(mIncognitoState.video.videoId)
+                ? mIncognitoState : getStateService().getByVideoId(item.videoId);
 
         boolean stateIsOutdated = isStateOutdated(state, item);
         if (stateIsOutdated) { // check that the user logged in
@@ -629,7 +670,7 @@ public class VideoStateController extends BasePlayerController {
     private void updateHistory() {
         Video video = getVideo();
 
-        if (video == null || mIncognito || (sOwnHistory != null && sOwnHistory.test(video)) || getPlayer() == null || !getPlayer().containsMedia()
+        if (video == null || isIncognito(video) || (sOwnHistory != null && sOwnHistory.test(video)) || getPlayer() == null || !getPlayer().containsMedia()
                 || (video.isRemote && getRemoteControlData().isRemoteHistoryDisabled())
                 || !getGeneralData().isHistorySaved()) {
             return;
@@ -710,12 +751,28 @@ public class VideoStateController extends BasePlayerController {
         // normalization now, applied by the engine on top of this so it can follow audio track
         // switches (Media3PlayerController). The inherited formula halved every track, and the
         // Shorts halving on top had no YouTube counterpart (issue #15).
-        // MEETUBE(issue #177): the phone player applies values above 1 through its audio effect.
+        // MEETUBE(issue #653): always the full boost. The volume settings are gone, and a level one of
+        // them saved is ignored: nothing could bring it back up.
         Float own = sOwnVolume != null ? sOwnVolume.apply(getContext(), getVideo()) : null;
-        getPlayer().setVolume(own != null ? own : getPlayerData().getPlayerVolume());
+        getPlayer().setVolume(own != null ? own : fullVolume(getContext()));
     }
 
-    /** MEETUNE: a MeeTune song plays at MeeTune's own volume (null: MeeTube's Player volume). */
+    /**
+     * MEETUBE(issue #653): how loud everything plays, what Player volume's 200% was: +16 dB. 1 is the
+     * untouched sound; the phone player applies the rest through its audio effect (AudioEffects).
+     */
+    public static final float FULL_VOLUME = 3f;
+
+    /**
+     * MEETUBE: Settings > Audio > Volume boost (off by default). Off, everything plays as recorded,
+     * so the phone's lowest volume steps stay quiet. Key shared with the phone's AudioPreferences.
+     */
+    public static float fullVolume(android.content.Context context) {
+        return context.getSharedPreferences("meetube_audio", android.content.Context.MODE_PRIVATE)
+                .getBoolean("volume_boost", false) ? FULL_VOLUME : 1f;
+    }
+
+    /** MEETUNE: a song's own volume (null: {@link #FULL_VOLUME}, like everything else). */
     @androidx.annotation.Nullable
     public static java.util.function.BiFunction<android.content.Context, Video, Float> sOwnVolume;
 
@@ -724,7 +781,10 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        getPlayer().setPitch(getPlayerData().getPitch());
+        // MEETUBE: with Natural voice off the pitch is the speed. The saved pitch used to play over a
+        // video's first second, until its setSpeed dropped it: Shorts began with a high-pitched blip.
+        getPlayer().setPitch(getPlayerTweaksData().isAudioTimeStretchingEnabled()
+                ? getPlayerData().getPitch() : getPlayer().getSpeed());
     }
 
     private void restoreFormats() {

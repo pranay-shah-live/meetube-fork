@@ -1,6 +1,7 @@
 package com.newtube.mobile.ui.settings;
 
 import com.newtube.mobile.ui.playback.AmbientGlow;
+import com.newtube.mobile.ui.playback.InfoPill;
 import android.content.Context;
 import android.content.Intent;
 import android.provider.Settings;
@@ -13,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
@@ -34,7 +36,6 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.service.internal.MediaServiceData;
 import com.newtube.mobile.player.SabrSourcePreference;
-import com.newtube.mobile.player.AudioEffects;
 import com.newtube.mobile.player.AudioPreferences;
 import com.newtube.mobile.ui.playback.PlayerGesturePrefs;
 import com.newtube.mobile.ui.common.MobileSnackbar;
@@ -93,6 +94,16 @@ public final class PlayerPages {
                         com.newtube.mobile.ui.browse.HomePreview.ALWAYS)
                 .bind(() -> com.newtube.mobile.ui.browse.HomePreview.feedMode(context),
                         mode -> com.newtube.mobile.ui.browse.HomePreview.setFeedMode(context, mode)));
+        // How long a card waits, once the feed stops, before its preview plays.
+        SettingsRow.Choice<Integer> delay = SettingsRow.<Integer>choice(context.getString(R.string.mobile_settings_preview_delay))
+                .option(context.getString(R.string.mobile_settings_preview_delay_now),
+                        com.newtube.mobile.ui.browse.HomePreview.SETTLE_MS);
+        for (int seconds : new int[] {1, 2, 3, 5}) {
+            delay.option(context.getResources().getQuantityString(R.plurals.mobile_settings_preview_delay_seconds, seconds, seconds),
+                    seconds * 1000);
+        }
+        rows.add(delay.bind(() -> com.newtube.mobile.ui.browse.HomePreview.delayMs(context),
+                ms -> com.newtube.mobile.ui.browse.HomePreview.setDelayMs(context, ms)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_home_preview_continue),
                 context.getString(R.string.mobile_settings_home_preview_continue_summary),
                 () -> com.newtube.mobile.ui.browse.HomePreview.continues(context),
@@ -179,6 +190,7 @@ public final class PlayerPages {
                 tweaks::isAudioTimeStretchingEnabled, tweaks::setAudioTimeStretchingEnabled));
 
         rows.add(sleepTimer(context, playerData));
+        rows.add(pauseDim(context));
         // MEETUBE(background): OEM battery managers kill an optimized app's screen-off audio.
         rows.add(SettingsRow.action(0, context.getString(R.string.mobile_settings_screen_off),
                 () -> context.getString(com.newtube.mobile.ui.playback.BackgroundPlay.isExempt(context)
@@ -188,17 +200,8 @@ public final class PlayerPages {
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_audio_focus),
                 context.getString(R.string.mobile_settings_audio_focus_summary),
                 tweaks::isAudioFocusEnabled, tweaks::setAudioFocusEnabled));
-        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_seek_keep_playing),
-                context.getString(R.string.mobile_settings_seek_keep_playing_summary),
-                () -> keepPlayingWhileSeeking(context), on -> setKeepPlayingWhileSeeking(context, on)));
-        // MEETUBE(issue #491): the quality the seek bar drag loads its frames at; 720p by default.
-        rows.add(SettingsRow.<Integer>choice(context.getString(R.string.mobile_settings_seek_preview_quality))
-                .option("360p", 360)
-                .option("480p", 480)
-                .option("720p", context.getString(R.string.mobile_settings_seek_preview_quality_default), 720)
-                .option("1080p", 1080)
-                .option(context.getString(R.string.mobile_settings_seek_preview_quality_same), 0)
-                .bind(() -> seekPreviewQuality(context), height -> setSeekPreviewQuality(context, height)));
+        rows.add(SettingsRow.page(context.getString(R.string.mobile_settings_fullscreen_info),
+                () -> context.getString(R.string.mobile_settings_fullscreen_info_summary), SettingsPages.FULLSCREEN_INFO));
 
         // MEETUBE(issue #499): PiP and Background play, for videos and for Shorts each.
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_videos)));
@@ -209,14 +212,29 @@ public final class PlayerPages {
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_background_play),
                 context.getString(R.string.mobile_settings_background_play_summary),
                 () -> backgroundPlay(context), on -> setBackgroundPlay(context, on)));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_seek_keep_playing),
+                context.getString(R.string.mobile_settings_seek_keep_playing_summary),
+                () -> keepPlayingWhileSeeking(context), on -> setKeepPlayingWhileSeeking(context, on)));
+        rows.add(seekPreviewRow(context, false));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_shorts)));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_shorts_smooth),
+                context.getString(R.string.mobile_settings_shorts_smooth_summary),
+                () -> smoothShorts(context), on -> setSmoothShorts(context, on)));
+        // MEETUBE(issue #672): a tall short cropped to fill the whole screen, under the status bar too.
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_shorts_edge),
+                context.getString(R.string.mobile_settings_shorts_edge_summary),
+                () -> shortsEdgeToEdge(context), on -> setShortsEdgeToEdge(context, on)));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_shorts_count_up),
+                context.getString(R.string.mobile_settings_shorts_count_up_summary),
+                () -> shortsCountUp(context), on -> setShortsCountUp(context, on)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_shorts_pip),
                 context.getString(R.string.mobile_settings_shorts_pip_summary),
                 () -> shortsPip(context), on -> setShortsPip(context, on)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_shorts_background),
                 context.getString(R.string.mobile_settings_shorts_background_summary),
                 () -> shortsBackground(context), on -> setShortsBackground(context, on)));
+        rows.add(seekPreviewRow(context, true));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_resume)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_resume_short),
@@ -254,8 +272,34 @@ public final class PlayerPages {
             doubleTap.option(context.getString(R.string.seek_interval_sec, String.valueOf(seconds)), seconds * 1000);
         }
         rows.add(doubleTap.bind(playerData::getSeekIncrementMs, playerData::setSeekIncrementMs));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_gesture_hold_speed),
+                context.getString(R.string.mobile_settings_gesture_hold_speed_summary),
+                () -> PlayerGesturePrefs.isHoldSpeedOn(context),
+                on -> PlayerGesturePrefs.setHoldSpeedOn(context, on)));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_auto_fullscreen),
+                context.getString(R.string.mobile_settings_auto_fullscreen_summary),
+                () -> PlayerGesturePrefs.isAutoFullscreenOn(context),
+                on -> PlayerGesturePrefs.setAutoFullscreenOn(context, on)));
+        SettingsRow.Choice<Integer> pullDown = SettingsRow.choice(context.getString(R.string.mobile_settings_pull_down_action));
+        pullDown.option(context, R.string.mobile_settings_pull_down_upright, PlayerGesturePrefs.PULL_DOWN_UPRIGHT);
+        pullDown.option(context.getString(R.string.mobile_settings_pull_down_fullscreen),
+                context.getString(R.string.mobile_settings_pull_down_fullscreen_summary), PlayerGesturePrefs.PULL_DOWN_FULLSCREEN);
+        pullDown.option(context, R.string.mobile_player_minimize, PlayerGesturePrefs.PULL_DOWN_MINIMIZE);
+        rows.add(pullDown.bind(() -> PlayerGesturePrefs.pullDownAction(context),
+                action -> PlayerGesturePrefs.setPullDownAction(context, action)));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_watch_page)));
+        // MEETUBE(threads): the lines that show who answers whom on a replies page.
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_thread_lines),
+                context.getString(R.string.mobile_settings_thread_lines_summary),
+                () -> com.newtube.mobile.ui.playback.ThreadLines.isOn(context),
+                on -> com.newtube.mobile.ui.playback.ThreadLines.setOn(context, on)));
+        if (android.os.Build.VERSION.SDK_INT >= 29) { // MEETUBE(issue #587): Android's own converter, from 10 on
+            rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_romanized_lyrics),
+                    context.getString(R.string.mobile_settings_romanized_lyrics_summary),
+                    () -> com.newtube.mobile.ui.meetune.MeeTune.romanizedLyrics(context),
+                    on -> com.newtube.mobile.ui.meetune.MeeTune.setRomanizedLyrics(context, on)));
+        }
         // MEETUBE(ambient): on by default in the dark theme, off in the light one.
         SettingsRow ambient = SettingsRow.toggle(context.getString(R.string.mobile_settings_ambient),
                 context.getString(R.string.mobile_settings_ambient_summary),
@@ -344,6 +388,26 @@ public final class PlayerPages {
                 });
     }
 
+    private static final String KEY_PAUSE_DIM = "pause_dim_minutes";
+
+    /** MEETUBE(issue #641): minutes paused before the player dims the screen; 0 never. */
+    @SuppressWarnings("deprecation")
+    public static int pauseDimMinutes(Context context) {
+        return android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .getInt(KEY_PAUSE_DIM, 0);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static SettingsRow pauseDim(Context context) {
+        SettingsRow.Choice<Integer> choice = SettingsRow.choice(context.getString(R.string.mobile_settings_pause_dim));
+        for (int minutes : new int[] {0, 1, 3, 5, 10, 15}) {
+            choice.option(minutes == 0 ? context.getString(R.string.mobile_settings_off)
+                    : context.getResources().getQuantityString(R.plurals.mobile_settings_minutes, minutes, minutes), minutes);
+        }
+        return choice.bind(() -> pauseDimMinutes(context), minutes -> android.preference.PreferenceManager
+                .getDefaultSharedPreferences(context.getApplicationContext()).edit().putInt(KEY_PAUSE_DIM, minutes).apply());
+    }
+
     private static String sleepLabel(Context context, float hours) {
         if (hours <= 0) {
             return context.getString(R.string.mobile_settings_off);
@@ -397,6 +461,22 @@ public final class PlayerPages {
         com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setYouTubeChannelTabs(on);
     }
 
+    private static final String KEY_WEB_HOME = "web_home";
+
+    /** MEETUBE(web-home): signed-in Home from YouTube's web feed (on, the default) or the TV app's shelves. */
+    @SuppressWarnings("deprecation")
+    public static boolean webHome(Context context) {
+        return android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .getBoolean(KEY_WEB_HOME, true);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void setWebHome(Context context, boolean on) {
+        android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .edit().putBoolean(KEY_WEB_HOME, on).apply();
+        com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setWebHome(on);
+    }
+
     private static final String KEY_BACKGROUND_PLAY = "background_play";
 
     /** MEETUBE(issue #469): leaving the app (or swiping it away) keeps the sound going. On by default. */
@@ -407,9 +487,52 @@ public final class PlayerPages {
     }
 
     @SuppressWarnings("deprecation")
-    private static void setBackgroundPlay(Context context, boolean on) {
+    static void setBackgroundPlay(Context context, boolean on) {
         android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
                 .edit().putBoolean(KEY_BACKGROUND_PLAY, on).apply();
+    }
+
+    /**
+     * MEETUBE(smooth shorts): one switch for Shorts' lightest look. It turns off what redraws work on
+     * every frame of a short - Ambient mode on Shorts (copies and blurs video frames), the glass behind
+     * its buttons (blurs the moving video under each one) and the faded top and bottom (one more pass
+     * over the whole picture: Sharp top and bottom instead). Off puts back what those were before.
+     */
+    private static final String SMOOTH_PREFS = "meetube_shorts_smooth";
+
+    static boolean smoothShorts(Context context) {
+        return context.getSharedPreferences(SMOOTH_PREFS, Context.MODE_PRIVATE).getBoolean("on", false);
+    }
+
+    static void setSmoothShorts(Context context, boolean on) {
+        android.content.SharedPreferences saved = context.getSharedPreferences(SMOOTH_PREFS, Context.MODE_PRIVATE);
+        if (on == saved.getBoolean("on", false)) {
+            return;
+        }
+        if (on) {
+            android.content.SharedPreferences.Editor edit = saved.edit().clear().putBoolean("on", true)
+                    .putBoolean("ambient", AmbientGlow.isOnShorts(context))
+                    .putBoolean("sharp_ends", AmbientGlow.isShortsSharpEnds(context));
+            for (java.util.Map.Entry<String, Boolean> glass
+                    : com.newtube.mobile.ui.common.Glass.shortsGlass(context).entrySet()) {
+                edit.putBoolean("glass:" + glass.getKey(), glass.getValue());
+            }
+            edit.apply();
+            AmbientGlow.setOnShorts(context, false);
+            AmbientGlow.setShortsSharpEnds(context, true);
+            com.newtube.mobile.ui.common.Glass.setAllBubbles(context, true, false);
+        } else {
+            AmbientGlow.setOnShorts(context, saved.getBoolean("ambient", AmbientGlow.isOnShorts(context)));
+            AmbientGlow.setShortsSharpEnds(context, saved.getBoolean("sharp_ends", false));
+            java.util.Map<String, Boolean> glass = new java.util.HashMap<>();
+            for (java.util.Map.Entry<String, ?> entry : saved.getAll().entrySet()) {
+                if (entry.getKey().startsWith("glass:") && entry.getValue() instanceof Boolean) {
+                    glass.put(entry.getKey().substring(6), (Boolean) entry.getValue());
+                }
+            }
+            com.newtube.mobile.ui.common.Glass.setShortsGlass(context, glass);
+            saved.edit().clear().apply();
+        }
     }
 
     /** The key from #438's one switch, PiP and background together: its value is Shorts' PiP now. */
@@ -418,6 +541,31 @@ public final class PlayerPages {
 
     /** MEETUBE(issue #438): Shorts may float in PiP. On by default. */
     @SuppressWarnings("deprecation")
+    private static final String KEY_SHORTS_EDGE = "shorts_edge_to_edge";
+
+    public static boolean shortsEdgeToEdge(Context context) {
+        return android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .getBoolean(KEY_SHORTS_EDGE, false);
+    }
+
+    private static void setShortsEdgeToEdge(Context context, boolean on) {
+        android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .edit().putBoolean(KEY_SHORTS_EDGE, on).apply();
+    }
+
+    /** A new short's likes, comments and views count up from zero; off, they blur in. */
+    @SuppressWarnings("deprecation")
+    public static boolean shortsCountUp(Context context) {
+        return android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .getBoolean("shorts_count_up", true);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void setShortsCountUp(Context context, boolean on) {
+        android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .edit().putBoolean("shorts_count_up", on).apply();
+    }
+
     public static boolean shortsPip(Context context) {
         return android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
                 .getBoolean(KEY_SHORTS_PIP, true);
@@ -460,19 +608,66 @@ public final class PlayerPages {
                 .edit().putBoolean(KEY_SEEK_KEEP_PLAYING, on).apply();
     }
 
-    private static final String KEY_SEEK_PREVIEW_QUALITY = "seek_preview_quality";
+    /** MEETUBE(issue #599): what the fullscreen info shows, its look, and its place on a small video. */
+    static SettingsPages.Page fullscreenInfo(Context context) {
+        List<SettingsRow> rows = new ArrayList<>();
+        rows.add(infoToggle(context, R.string.mobile_settings_fullscreen_info,
+                context.getString(R.string.mobile_settings_fullscreen_info_summary), InfoPill.ON));
+        rows.add(whenInfo(context, SettingsRow.custom(context.getString(R.string.mobile_settings_info_place),
+                (parent, page) -> InfoPill.preview(parent.getContext()))));
+        rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_segment_show)));
+        rows.add(whenInfo(context, infoToggle(context, R.string.mobile_settings_info_time, null, InfoPill.TIME)));
+        rows.add(whenInfo(context, infoToggle(context, R.string.mobile_settings_info_battery, null, InfoPill.BATTERY)));
+        rows.add(whenInfo(context, infoToggle(context, R.string.mobile_settings_info_clock, null, InfoPill.CLOCK)));
+        rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_customize_look)));
+        rows.add(whenInfo(context, infoToggle(context, R.string.mobile_settings_info_icons, null, InfoPill.ICONS)));
+        rows.add(whenInfo(context, infoToggle(context, R.string.mobile_settings_info_background, null, InfoPill.BACKGROUND)));
+        rows.add(whenInfo(context, infoToggle(context, R.string.mobile_settings_info_stacked, null, InfoPill.STACKED)));
+        SettingsRow.Choice<Integer> size = SettingsRow.choice(context.getString(R.string.mobile_settings_caption_size));
+        for (int percent : new int[] {75, 100, 125, 150, 200}) {
+            size.option(percent + "%", percent);
+        }
+        rows.add(whenInfo(context, size.bind(() -> InfoPill.size(context), percent -> InfoPill.setSize(context, percent))));
+        return new SettingsPages.Page(context.getString(R.string.mobile_settings_fullscreen_info), rows);
+    }
 
-    /** MEETUBE(issue #491): the drag's frames load at this height (0 = the video's own quality). 720p by default. */
+    private static SettingsRow infoToggle(Context context, int title, @Nullable CharSequence summary, String key) {
+        return SettingsRow.toggle(context.getString(title), summary,
+                () -> InfoPill.is(context, key), on -> InfoPill.set(context, key, on));
+    }
+
+    private static SettingsRow whenInfo(Context context, SettingsRow row) {
+        return row.enabledWhen(() -> InfoPill.is(context, InfoPill.ON));
+    }
+
+    private static final String KEY_SEEK_PREVIEW_QUALITY = "seek_preview_quality";
+    private static final String KEY_SEEK_PREVIEW_QUALITY_SHORTS = "seek_preview_quality_shorts";
+
+    /**
+     * MEETUBE(issue #491): the drag's frames load at this height (0 = the video's own quality). 720p
+     * by default; Shorts have their own, the Short's quality: most of it is loaded already.
+     */
     @SuppressWarnings("deprecation")
-    public static int seekPreviewQuality(Context context) {
+    public static int seekPreviewQuality(Context context, boolean shorts) {
         return android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
-                .getInt(KEY_SEEK_PREVIEW_QUALITY, 720);
+                .getInt(shorts ? KEY_SEEK_PREVIEW_QUALITY_SHORTS : KEY_SEEK_PREVIEW_QUALITY, shorts ? 0 : 720);
     }
 
     @SuppressWarnings("deprecation")
-    private static void setSeekPreviewQuality(Context context, int height) {
+    private static void setSeekPreviewQuality(Context context, boolean shorts, int height) {
         android.preference.PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
-                .edit().putInt(KEY_SEEK_PREVIEW_QUALITY, height).apply();
+                .edit().putInt(shorts ? KEY_SEEK_PREVIEW_QUALITY_SHORTS : KEY_SEEK_PREVIEW_QUALITY, height).apply();
+    }
+
+    private static SettingsRow seekPreviewRow(Context context, boolean shorts) {
+        String usual = context.getString(R.string.mobile_settings_seek_preview_quality_default);
+        return SettingsRow.<Integer>choice(context.getString(R.string.mobile_settings_seek_preview_quality))
+                .option("360p", 360)
+                .option("480p", 480)
+                .option("720p", shorts ? null : usual, 720)
+                .option("1080p", 1080)
+                .option(context.getString(R.string.mobile_settings_seek_preview_quality_same), shorts ? usual : null, 0)
+                .bind(() -> seekPreviewQuality(context, shorts), height -> setSeekPreviewQuality(context, shorts, height));
     }
 
     private static final String KEY_FORMAT_INFO = "quality_format_info";
@@ -510,6 +705,14 @@ public final class PlayerPages {
         codec.option("H.264", context.getString(R.string.mobile_settings_codec_h264_desc), com.newtube.mobile.player.VideoCodec.H264);
         rows.add(codec.bind(() -> com.newtube.mobile.player.VideoCodec.get(context),
                 value -> com.newtube.mobile.player.VideoCodec.set(context, value)));
+        // MEETUBE(issue #740)
+        rows.add(SettingsRow.<Integer>choice(context.getString(R.string.mobile_settings_renderer))
+                .option(context.getString(R.string.mobile_settings_codec_auto),
+                        context.getString(R.string.mobile_settings_renderer_auto_desc), com.newtube.mobile.player.VideoRenderer.AUTO)
+                .option("TextureView", context.getString(R.string.mobile_settings_renderer_texture_desc), com.newtube.mobile.player.VideoRenderer.TEXTURE)
+                .option("SurfaceView", context.getString(R.string.mobile_settings_renderer_surface_desc), com.newtube.mobile.player.VideoRenderer.SURFACE)
+                .bind(() -> com.newtube.mobile.player.VideoRenderer.get(context),
+                        value -> com.newtube.mobile.player.VideoRenderer.set(context, value)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_format_info),
                 context.getString(R.string.mobile_settings_format_info_summary),
                 () -> showFormatInfo(context), show -> setShowFormatInfo(context, show)));
@@ -536,6 +739,10 @@ public final class PlayerPages {
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_loudness),
                 context.getString(R.string.mobile_settings_loudness_summary),
                 tweaks::isPlayerAutoVolumeEnabled, tweaks::setPlayerAutoVolumeEnabled));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_volume_boost),
+                context.getString(R.string.mobile_settings_volume_boost_summary),
+                () -> AudioPreferences.isVolumeBoostEnabled(context),
+                enabled -> AudioPreferences.setVolumeBoostEnabled(context, enabled)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_stable_volume),
                 context.getString(R.string.mobile_settings_stable_volume_summary),
                 () -> AudioPreferences.isStableVolumeEnabled(context),
@@ -578,7 +785,6 @@ public final class PlayerPages {
                 () -> AudioPreferences.isAutoDubAllowed(context),
                 allowed -> AudioPreferences.setAutoDubAllowed(context, allowed))
                 .enabledWhen(() -> AudioPreferences.getAudioLanguageMode(context) != AudioPreferences.LANGUAGE_ORIGINAL));
-        rows.add(playerVolume(context, PlayerData.instance(context)).carded()); // on the card, as a row
         rows.add(SettingsRow.action(0, context.getString(R.string.mobile_settings_equalizer),
                 () -> EqualizerSheet.summary(context), EqualizerSheet::show));
 
@@ -738,82 +944,28 @@ public final class PlayerPages {
         return String.format(Locale.US, "%s%s · %s", resolution, fps, codecLabel);
     }
 
-    /** Fraction of full volume the player plays at, on top of the phone's own volume. */
-    private static SettingsRow playerVolume(Context context, PlayerData playerData) {
-        // MEETUBE(issue #177): media3's base volume stops at 100%; the session effect boosts above it.
-        return SettingsRow.custom(context.getString(R.string.mobile_settings_player_volume), (parent, page) -> {
-            android.widget.LinearLayout root = Tiles.column(parent.getContext());
-            android.widget.TextView summary = Tiles.heading(root, context.getString(R.string.mobile_settings_player_volume));
-            summary.setVisibility(android.view.View.VISIBLE);
-            // MEETUBE(issue #272): a speaker beside the value, its waves following the level.
-            int at = root.indexOfChild(summary);
-            root.removeView(summary);
-            android.widget.LinearLayout line = new android.widget.LinearLayout(parent.getContext());
-            line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            line.addView(summary, new android.widget.LinearLayout.LayoutParams(0,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            com.newtube.mobile.ui.common.VolumeFace face = com.newtube.mobile.ui.common.VolumeFace.create(parent.getContext());
-            line.addView(face);
-            root.addView(line, at);
-            // Glass spring slider (as the equalizer's): progress p is (p + 2) * 5 percent, 10..200.
-            com.newtube.mobile.ui.common.GlassSlider slider = new com.newtube.mobile.ui.common.GlassSlider(parent.getContext());
-            slider.setMax(38);
-            slider.setProgress(Math.max(0, Math.min(38, Math.round(playerData.getPlayerVolume() * 20) - 2)));
-            slider.setContentDescription(context.getString(R.string.mobile_settings_player_volume));
-            root.addView(slider, new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-            // MEETUBE(issue #272): the warning keeps its room under the slider and only fades, so
-            // crossing 100% no longer pushes the slider down.
-            android.widget.TextView warning = new android.widget.TextView(parent.getContext());
-            warning.setText(R.string.volume_boost_warning);
-            warning.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.mobile_color_on_surface_secondary));
-            warning.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                    context.getResources().getDimension(R.dimen.mobile_settings_row_summary_size));
-            root.addView(warning);
-            Runnable show = () -> {
-                int percent = (slider.getProgress() + 2) * 5;
-                summary.setText(String.format(Locale.US, "%d%%", percent));
-                float alpha = percent > 100 ? 1f : 0f;
-                if (warning.getAlpha() != alpha) {
-                    warning.animate().alpha(alpha).setDuration(180).start();
-                }
-            };
-            warning.setAlpha((slider.getProgress() + 2) * 5 > 100 ? 1f : 0f);
-            show.run();
-            face.set((slider.getProgress() + 2) * 5, false);
-            slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                @Override
-                public void onProgressChanged(android.widget.SeekBar s, int progress, boolean fromUser) {
-                    if (fromUser) {
-                        com.newtube.mobile.ui.common.Haptics.tick(s);
-                        show.run();
-                        face.set((progress + 2) * 5, true);
-                        AudioEffects.applyPlayerVolume((progress + 2) * 0.05f); // live, to judge by ear
-                    }
-                }
-
-                @Override
-                public void onStartTrackingTouch(android.widget.SeekBar s) {
-                }
-
-                @Override
-                public void onStopTrackingTouch(android.widget.SeekBar s) {
-                    face.release();
-                    playerData.setPlayerVolume((s.getProgress() + 2) * 0.05f);
-                }
-            });
-            return root;
-        });
-    }
-
     // ---------------------------------------------------------------------------------------------
     // Captions
     // ---------------------------------------------------------------------------------------------
 
     /** MEETUBE(dual captions): YouTube's translation of the captions as a second line, to learn by. */
     private static SettingsRow dualCaptions(Context context) {
-        SettingsRow.Choice<String> choice = SettingsRow.<String>choice(context.getString(R.string.mobile_settings_caption_second))
-                .option(context.getString(R.string.mobile_settings_caption_second_off), "");
+        return languageChoice(context, R.string.mobile_settings_caption_second, R.string.mobile_settings_caption_second_off)
+                .bind(() -> com.newtube.mobile.ui.playback.DualCaptions.language(context),
+                        code -> com.newtube.mobile.ui.playback.DualCaptions.setLanguage(context, code));
+    }
+
+    /** MEETUBE(#596): captions always in one language, whatever the video's default. */
+    private static SettingsRow captionLanguage(Context context) {
+        return languageChoice(context, R.string.mobile_settings_caption_language, R.string.mobile_settings_caption_language_last)
+                .bind(() -> com.newtube.mobile.player.Media3TrackAdapter.captionLanguage(context),
+                        code -> com.newtube.mobile.player.Media3TrackAdapter.setCaptionLanguage(context, code));
+    }
+
+    /** A caption language picker: "" first (titled {@code none}), then the languages A to Z. */
+    private static SettingsRow.Choice<String> languageChoice(Context context, int title, int none) {
+        SettingsRow.Choice<String> choice = SettingsRow.<String>choice(context.getString(title))
+                .option(context.getString(none), "");
         java.util.List<String[]> languages = new java.util.ArrayList<>();
         for (String code : new String[] {"en", "hi", "te", "ta", "kn", "ml", "mr", "bn", "gu", "pa", "ur", "ar",
                 "es", "fr", "de", "it", "pt", "ru", "uk", "pl", "nl", "ro", "tr", "fa", "iw", "ja", "ko",
@@ -828,8 +980,7 @@ public final class PlayerPages {
         for (String[] language : languages) {
             choice.option(language[0], language[1], language[2]);
         }
-        return choice.bind(() -> com.newtube.mobile.ui.playback.DualCaptions.language(context),
-                code -> com.newtube.mobile.ui.playback.DualCaptions.setLanguage(context, code));
+        return choice;
     }
 
     static SettingsPages.Page captions(Context context) {
@@ -842,7 +993,12 @@ public final class PlayerPages {
                 context.getString(R.string.mobile_settings_caption_size)));
         rows.add(SettingsRow.fromRadio(AppDialogUtil.createSubtitlePositionCategory(context),
                 context.getString(R.string.mobile_settings_caption_position)));
+        rows.add(captionLanguage(context));
         rows.add(dualCaptions(context));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_caption_shorts),
+                context.getString(R.string.mobile_settings_caption_shorts_summary),
+                () -> com.newtube.mobile.player.Media3TrackAdapter.isShortsCaptions(context),
+                on -> com.newtube.mobile.player.Media3TrackAdapter.setShortsCaptions(context, on)));
 
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_caption_per_channel),
                 context.getString(R.string.mobile_settings_caption_per_channel_summary),
@@ -1130,6 +1286,8 @@ public final class PlayerPages {
                 .option(context.getString(R.string.mobile_settings_dns_ipv4), context.getString(R.string.mobile_settings_dns_ipv4_desc), PlayerTweaksData.DNS_TYPE_IPV4)
                 .option(context.getString(R.string.mobile_settings_dns_system), PlayerTweaksData.DNS_TYPE_SYSTEM)
                 .option(context.getString(R.string.mobile_settings_dns_google), PlayerTweaksData.DNS_TYPE_GOOGLE)
+                .option(context.getString(R.string.mobile_settings_dns_cloudflare), PlayerTweaksData.DNS_TYPE_CLOUDFLARE)
+                .option(context.getString(R.string.mobile_settings_dns_quad9), PlayerTweaksData.DNS_TYPE_QUAD9)
                 .bind(tweaks::getPreferredDnsType, tweaks::setPreferredDnsType).needsRestart());
         // Upstream's "Internet censorship" switch (ByeByeDPI and the like): not a TV leftover.
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_conscrypt),
@@ -1166,6 +1324,9 @@ public final class PlayerPages {
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_channel_tabs),
                 context.getString(R.string.mobile_settings_channel_tabs_summary),
                 () -> youTubeChannelTabs(context), on -> setYouTubeChannelTabs(context, on)));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_web_home),
+                context.getString(R.string.mobile_settings_web_home_summary),
+                () -> webHome(context), on -> setWebHome(context, on)).needsRestart());
 
         // MEETUBE(ask): the key Ask about this video sends to Gemini.
         rows.add(SettingsRow.action(0, context.getString(R.string.mobile_settings_gemini_key),

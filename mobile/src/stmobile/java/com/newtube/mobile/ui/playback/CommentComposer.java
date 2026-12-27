@@ -74,6 +74,9 @@ final class CommentComposer {
     private boolean mPosted;
     private boolean mClosedReported;
     private boolean mImeAnimating;
+    private boolean mImeShown;
+    /** MEETUBE: Back takes the keyboard first; the composer goes with it, so one Back leaves a reply. */
+    private final Runnable mCloseWithKeyboard = this::closeWithKeyboard;
 
     CommentComposer(Activity activity, CharSequence hint, @Nullable CharSequence text, @Nullable String prefill,
                     @Nullable String avatarUrl, Callback callback) {
@@ -182,6 +185,35 @@ final class CommentComposer {
         return this;
     }
 
+    /**
+     * MEETUBE: sideways the panel is a side card, and the bar spans that card, not the whole
+     * screen. A column as wide as the screen (upright) leaves the bar as it is.
+     */
+    CommentComposer alignTo(@Nullable View column) {
+        if (column == null) {
+            return this;
+        }
+        View screen = (View) mRoot.getParent();
+        screen.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (column.getWidth() > v.getWidth() * 0.7f) {
+                return;
+            }
+            int[] at = new int[2];
+            int[] origin = new int[2];
+            column.getLocationOnScreen(at);
+            v.getLocationOnScreen(origin);
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mRoot.getLayoutParams();
+            int left = at[0] - origin[0];
+            if (params.width != column.getWidth() || params.leftMargin != left) {
+                params.width = column.getWidth();
+                params.leftMargin = left;
+                params.gravity = Gravity.BOTTOM | Gravity.LEFT;
+                mRoot.setLayoutParams(params);
+            }
+        });
+        return this;
+    }
+
     boolean isShowing() {
         return mDialog.isShowing();
     }
@@ -246,7 +278,10 @@ final class CommentComposer {
         mInput.post(() -> {
             InputMethodManager imm = (InputMethodManager) mInput.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
-                imm.showSoftInput(mInput, InputMethodManager.SHOW_IMPLICIT);
+                // MEETUBE: an explicit request - the person tapped the field. Sideways a keyboard on
+                // Android's default fullscreen rule refuses SHOW_IMPLICIT, and the bar sat there with
+                // a cursor and no keyboard until Back.
+                imm.showSoftInput(mInput, 0);
             }
         });
     }
@@ -257,6 +292,12 @@ final class CommentComposer {
      */
     private void installImeInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(mRoot, (v, insets) -> {
+            boolean ime = insets.isVisible(WindowInsetsCompat.Type.ime());
+            mRoot.removeCallbacks(mCloseWithKeyboard);
+            if (!ime && mImeShown) {
+                mRoot.postDelayed(mCloseWithKeyboard, 120); // one keyboard giving way to another is back by then
+            }
+            mImeShown |= ime;
             if (!mImeAnimating) {
                 applyInsets(insets);
             }
@@ -289,6 +330,15 @@ final class CommentComposer {
                         }
                     }
                 });
+    }
+
+    /** Not when another app or the keyboard picker took the screen: the text is still being written. */
+    private void closeWithKeyboard() {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(mRoot);
+        if (!mSending && mDialog.isShowing() && mRoot.hasWindowFocus()
+                && insets != null && !insets.isVisible(WindowInsetsCompat.Type.ime())) {
+            mDialog.cancel(); // the text stays a draft
+        }
     }
 
     private void applyInsets(WindowInsetsCompat insets) {

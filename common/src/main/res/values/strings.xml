@@ -145,6 +145,11 @@
     <!-- NEWTUBE(menu): phone card-menu subscribe results (VideoMenuPresenter.toggleSubscribePhone). -->
     <string name="subscribed_to_channel_name">Subscribed to %1$s</string>
     <string name="unsubscribed_from_channel_name">Unsubscribed from %1$s</string>
+    <!-- MEETUBE(phone subs): a subscription kept on this phone only, beside the account's. -->
+    <string name="subscribe_on_phone">Subscribe on this phone</string>
+    <string name="unsubscribe_on_phone">Unsubscribe on this phone</string>
+    <string name="subscribed_on_phone">%1$s is in your subscriptions on this phone</string>
+    <string name="unsubscribed_on_phone">%1$s removed from this phone</string>
     <string name="subscribe_failed">Couldn\'t subscribe. Try again.</string>
     <string name="unsubscribe_failed">Couldn\'t unsubscribe. Try again.</string>
     <string name="action_undo">Undo</string>
@@ -305,6 +310,8 @@
     <string name="app_backup_restore">Backup/Restore</string>
     <string name="app_backup">Backup app data</string>
     <string name="app_restore">Restore app data</string>
+    <string name="backup_import_confirm">Import this backup?</string>
+    <string name="backup_restore_failed">Couldn\'t restore the backup</string>
     <string name="skip_each_segment_once">Don\'t skip segments again</string>
     <string name="disable_ok_long_press">Disable OK button long press</string>
     <string name="disable_ok_long_press_desc">Intended for buggy controllers where OK button does not function properly</string>
@@ -629,7 +636,6 @@
     <string name="old_channel_look">Old look of the Channel page</string>
     <string name="hide_shorts_everywhere">Hide shorts everywhere</string>
     <string name="update_found">Update</string>
-    <string name="volume_boost_warning">Any settings over the limit can potentially damage speakers</string>
     <string name="play_video_incognito">Play incognito</string>
     <string name="play_from_start">Play from start</string>
     <string name="header_kids_home">Kids</string>

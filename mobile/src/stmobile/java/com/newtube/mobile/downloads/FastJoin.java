@@ -8,6 +8,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -49,16 +50,17 @@ final class FastJoin {
 
     /**
      * @param clipStartUs with {@code clipEndUs > clipStartUs}, keeps only that part (stream time)
+     * @param tags {@link #tags}, written into an MP4's header; null for none
      * @return the duration in ms
      */
     static long join(@Nullable File video, @Nullable File audio, boolean webm, long clipStartUs, long clipEndUs,
-                     FileChannel out, Progress progress) throws IOException {
+                     @Nullable byte[] tags, FileChannel out, Progress progress) throws IOException {
         List<FileInputStream> streams = new ArrayList<>();
         try {
             FileChannel v = video != null ? open(video, streams) : null;
             FileChannel a = audio != null ? open(audio, streams) : null;
             return webm ? Webm.join(v, a, clipStartUs, clipEndUs, out, progress)
-                    : Mp4.join(v, a, clipStartUs, clipEndUs, out, progress);
+                    : Mp4.join(v, a, clipStartUs, clipEndUs, tags, out, progress);
         } finally {
             for (FileInputStream stream : streams) {
                 try {
@@ -67,6 +69,67 @@ final class FastJoin {
                 }
             }
         }
+    }
+
+    /**
+     * MEETUBE(issue #556): the header box other music apps read a song's title, artist, album and cover from
+     * (udta/meta/ilst, as iTunes writes it).
+     */
+    static byte[] tags(SongTags tags, @Nullable byte[] jpeg) {
+        Buf b = new Buf();
+        int udta = b.open(0x75647461);
+        int meta = b.full(0x6d657461);
+        int hdlr = b.full(0x68646c72);
+        b.u32(0).u32(0x6d646972).u32(0x6170706c).u32(0).u32(0).u8(0); // 'mdir', 'appl', an empty name
+        b.close(hdlr);
+        int ilst = b.open(0x696c7374);
+        tag(b, 0xa96e616d, 1, utf8(tags.title));
+        tag(b, 0xa9415254, 1, utf8(tags.artist()));
+        tag(b, 0x61415254, 1, utf8(tags.albumArtist)); // 'aART'
+        tag(b, 0xa9616c62, 1, utf8(tags.album));
+        tag(b, 0xa9646179, 1, utf8(tags.year));
+        tag(b, 0x63707274, 1, utf8(tags.copyright)); // 'cprt'
+        if (tags.track > 0) { // 'trkn': the number, of an unknown count
+            tag(b, 0x74726b6e, 0, new byte[] {0, 0, (byte) (tags.track >> 8), (byte) tags.track, 0, 0, 0, 0});
+        }
+        if (tags.label != null) { // no atom of its own: the free-form one taggers read
+            byte[] mean = utf8("com.apple.iTunes");
+            byte[] name = utf8("LABEL");
+            byte[] label = utf8(tags.label);
+            int free = b.open(0x2d2d2d2d);
+            int at = b.full(0x6d65616e);
+            b.write(mean, 0, mean.length);
+            b.close(at);
+            at = b.full(0x6e616d65);
+            b.write(name, 0, name.length);
+            b.close(at);
+            at = b.open(0x64617461);
+            b.u32(1).u32(0).write(label, 0, label.length);
+            b.close(at);
+            b.close(free);
+        }
+        tag(b, 0x636f7672, 13, jpeg); // 'covr'
+        b.close(ilst);
+        b.close(meta);
+        b.close(udta);
+        return b.toByteArray();
+    }
+
+    @Nullable
+    private static byte[] utf8(@Nullable String value) {
+        return value != null ? value.getBytes(StandardCharsets.UTF_8) : null;
+    }
+
+    /** @param kind 1 for UTF-8 text, 13 for a JPEG, 0 for numbers */
+    private static void tag(Buf b, int type, int kind, @Nullable byte[] value) {
+        if (value == null || value.length == 0) {
+            return;
+        }
+        int at = b.open(type);
+        int data = b.open(0x64617461);
+        b.u32(kind).u32(0).write(value, 0, value.length);
+        b.close(data);
+        b.close(at);
     }
 
     private static FileChannel open(File file, List<FileInputStream> streams) throws IOException {
@@ -201,7 +264,7 @@ final class FastJoin {
         }
 
         static long join(@Nullable FileChannel video, @Nullable FileChannel audio, long clipStartUs, long clipEndUs,
-                         FileChannel out, Progress progress) throws IOException {
+                         @Nullable byte[] tags, FileChannel out, Progress progress) throws IOException {
             Track v = video != null ? parse(video) : null;
             Track a = audio != null ? parse(audio) : null;
             if (v == null && a == null) {
@@ -251,13 +314,13 @@ final class FastJoin {
 
             byte[] ftyp = ftyp();
             boolean co64 = false;
-            byte[] moov = moov(tracks, order, 0, co64);
+            byte[] moov = moov(tracks, order, 0, co64, tags);
             long header = ftyp.length + moov.length + 16L;
             if (header + dataBytes > 0xFFFFFFFFL) {
                 co64 = true;
-                header = ftyp.length + moov(tracks, order, 0, true).length + 16L;
+                header = ftyp.length + moov(tracks, order, 0, true, tags).length + 16L;
             }
-            moov = moov(tracks, order, header, co64);
+            moov = moov(tracks, order, header, co64, tags);
 
             Buf head = new Buf();
             head.write(ftyp, 0, ftyp.length);
@@ -576,7 +639,8 @@ final class FastJoin {
             return b.toByteArray();
         }
 
-        static byte[] moov(List<Track> tracks, List<int[]> order, long dataStart, boolean co64) throws IOException {
+        static byte[] moov(List<Track> tracks, List<int[]> order, long dataStart, boolean co64,
+                           @Nullable byte[] tags) throws IOException {
             // Output offset of every run, in the order they are written.
             long offset = dataStart;
             for (Track t : tracks) {
@@ -604,6 +668,9 @@ final class FastJoin {
             b.write(mvhd, 0, mvhd.length);
             byte[] t = traks.toByteArray();
             b.write(t, 0, t.length);
+            if (tags != null) {
+                b.write(tags, 0, tags.length);
+            }
             b.close(at);
             return b.toByteArray();
         }
@@ -840,7 +907,7 @@ final class FastJoin {
 
     // --------------------------------------------------------------------------------------- WebM
 
-    private static final class Webm {
+    static final class Webm {
         static final int EBML = 0x1A45DFA3, SEGMENT = 0x18538067, SEEK_HEAD = 0x114D9B74, SEEK = 0x4DBB,
                 SEEK_ID = 0x53AB, SEEK_POS = 0x53AC, INFO = 0x1549A966, TIMECODE_SCALE = 0x2AD7B1, DURATION = 0x4489,
                 TRACKS = 0x1654AE6B, TRACK_ENTRY = 0xAE, TRACK_NUMBER = 0xD7, CUES = 0x1C53BB6B, CUE_POINT = 0xBB,
@@ -1244,7 +1311,7 @@ final class FastJoin {
     }
 
     /** EBML reads over a file (64 KiB window) or a byte array. */
-    private static final class Reader {
+    static final class Reader {
         final FileChannel channel;
         final byte[] array;
         private final ByteBuffer window = ByteBuffer.allocate(64 * 1024);
@@ -1426,7 +1493,7 @@ final class FastJoin {
         }
     }
 
-    private static final class Ints {
+    static final class Ints {
         int[] values = new int[256];
         int size;
 
@@ -1446,7 +1513,7 @@ final class FastJoin {
         }
     }
 
-    private static final class Longs {
+    static final class Longs {
         long[] values = new long[256];
         int size;
 

@@ -22,6 +22,14 @@ public final class PlayerGesturePrefs {
     private static final String KEY_VOLUME_SWIPE = "volume_swipe";
     private static final String KEY_REMEMBER_BRIGHTNESS = "remember_brightness";
     private static final String KEY_BRIGHTNESS = "brightness";
+    private static final String KEY_HOLD_SPEED = "hold_speed";
+    private static final String KEY_AUTO_FULLSCREEN = "auto_fullscreen";
+    private static final String KEY_PULL_DOWN_ACTION = "pull_down_action";
+    /** Full screen without turning the phone, for every video. */
+    public static final int PULL_DOWN_UPRIGHT = 0;
+    public static final int PULL_DOWN_MINIMIZE = 1;
+    /** Landscape for a wide video, upright for a tall one. */
+    public static final int PULL_DOWN_FULLSCREEN = 2;
 
     private PlayerGesturePrefs() {
     }
@@ -82,5 +90,32 @@ public final class PlayerGesturePrefs {
 
     public static void setSeekSwipeOn(Context context, boolean on) {
         prefs(context).edit().putBoolean(KEY_SEEK_SWIPE, on).apply();
+    }
+
+    /** Press and hold the video for 2x; off, a hold does nothing. */
+    public static boolean isHoldSpeedOn(Context context) {
+        return prefs(context).getBoolean(KEY_HOLD_SPEED, true);
+    }
+
+    public static void setHoldSpeedOn(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_HOLD_SPEED, on).apply();
+    }
+
+    /** A wide video goes straight to landscape full screen when it opens upright; off by default. */
+    public static boolean isAutoFullscreenOn(Context context) {
+        return prefs(context).getBoolean(KEY_AUTO_FULLSCREEN, false);
+    }
+
+    public static void setAutoFullscreenOn(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_AUTO_FULLSCREEN, on).apply();
+    }
+
+    /** What pulling down the page under a video does: one of PULL_DOWN_*, upright full screen by default. */
+    public static int pullDownAction(Context context) {
+        return prefs(context).getInt(KEY_PULL_DOWN_ACTION, PULL_DOWN_UPRIGHT);
+    }
+
+    public static void setPullDownAction(Context context, int action) {
+        prefs(context).edit().putInt(KEY_PULL_DOWN_ACTION, action).apply();
     }
 }

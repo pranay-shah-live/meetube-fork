@@ -27,7 +27,6 @@
     <string name="mobile_settings_search_kw_app_icon">launcher logo home screen old classic fantasy white glass heart ruby play dark blaze fire значок иконка приложения лаунчер логотип главный экран классический фэнтези белый стекло сердце рубин воспроизведение неон огонь</string>
     <string name="mobile_settings_search_kw_quality">resolution 4k 1080p 720p hd data saver mobile data разрешение качество экономия трафика мобильная сеть</string>
     <string name="mobile_settings_search_kw_loudness">volume normalization auto volume quiet loud громкость нормализация выравнивание автоматически тихо громко</string>
-    <string name="mobile_settings_search_kw_player_volume">quiet loud sound boost gain amplify 125 150 175 200 громкость плеера усиление звука прибавить увеличить</string>
     <string name="mobile_settings_search_kw_captions">subtitles cc closed captions субтитры подписи скрытые субтитры</string>
     <string name="mobile_settings_search_kw_sponsorblock">skip sponsors ads segments пропуск спонсоры реклама сегменты вставки</string>
     <string name="mobile_settings_search_kw_dearrow">clickbait titles thumbnails кликбейт заголовки миниатюры обложки</string>
@@ -46,6 +45,7 @@
     <string name="mobile_settings_search_kw_refresh_sound">refresh sound pop audio pull swipe noise mute обновление звук щелчок аудио потянуть свайп шум без звука</string>
     <string name="mobile_settings_search_kw_home_effect">фон анимация анимированный частицы обои зима новый год рождество сакура вишня космос галактика снег звёзды background animation particles</string>
     <string name="mobile_settings_search_kw_short_ends">shorts loop repeat autoscroll auto scroll next swipe shorts короткие видео цикл повтор автопрокрутка прокрутка следующее свайп</string>
+    <string name="mobile_settings_search_kw_spatial">spatial sound surround wide stereo 3d headphones cinema пространственный объёмный объемный звук широкое стерео наушники кино кинотеатр</string>
     <string name="mobile_settings_search_kw_stable_volume">stable volume drc compression dynamic range audio loud quiet стабильная громкость сжатие динамический диапазон звук громко тихо выравнивание</string>
     <string name="mobile_settings_search_kw_equalizer">equalizer eq audio bass treble frequencies bands presets custom sound эквалайзер звук бас высокие частоты полосы пресеты пользовательский</string>
     <!-- Russian translations for the latest MeeTube additions. -->
@@ -53,5 +53,12 @@
     <string name="mobile_settings_search_kw_haptics">haptics vibration vibrate buzz tick feedback touch off tactile response haptic feedback вибрация вибрацию вибрации виброотклик тактильный тактильная отклик отдача обратная связь касание касания нажатие нажатия удержание перетаскивание отключить выключить</string>
     <string name="mobile_settings_search_kw_badge_icons">mix music note icon symbol pill badge duration time микс музыка нота значок иконка плашка длительность время</string>
     <string name="mobile_settings_search_kw_seek_pill">double tap skip seek forward rewind 10 seconds animation ripple pill двойное касание перемотка вперёд назад 10 секунд анимация волна плашка</string>
+    <string name="mobile_settings_search_kw_thread_lines">comments replies thread lines branch reply conversation nested комментарии ответы ответ линии ветка обсуждение переписка вложенные</string>
     <string name="mobile_settings_search_web_signin">chat google login cookies account session send message sign in web youtube browser Вход через сайт YouTube авторизация вход браузер браузере сайт аккаунт аккаунты чат писать отправлять сообщения</string>
+
+    <!-- issue #740 -->
+    <string name="mobile_settings_search_kw_renderer">textureview surfaceview рендер вывод видео hdr рывки</string>
+    <string name="mobile_settings_search_kw_solid">прозрачность прозрачный непрозрачный стекло размытие og</string>
+    <string name="mobile_settings_search_kw_lite">lite лайт лёгкий медленный производительность быстро плавно тормозит батарея энергосбережение</string>
+    <string name="mobile_settings_search_kw_links">url адрес ссылка по умолчанию браузер поделиться whatsapp telegram</string>
 </resources>

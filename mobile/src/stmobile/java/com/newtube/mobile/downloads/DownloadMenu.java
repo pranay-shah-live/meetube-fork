@@ -48,6 +48,20 @@ public final class DownloadMenu {
                         }));
             }
         }
+        if (PartialPlay.canPlay(context, item)) { // MEETUBE(issue #619)
+            dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_download_play_part),
+                    optionItem -> {
+                        dialog.closeDialog();
+                        com.liskovsoft.smartyoutubetv2.common.app.models.data.Video video =
+                                new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
+                        video.videoId = item.videoId;
+                        video.title = item.title;
+                        video.author = item.author;
+                        video.cardImageUrl = DownloadsBridge.instance(context).videoFor(item).cardImageUrl;
+                        video.localUri = PartialPlay.uri(item);
+                        com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(context).openVideo(video);
+                    }));
+        }
         if (item.isFailed() || item.isPaused()) {
             dialog.appendSingleButton(UiOptionItem.from(context.getString(item.isPaused()
                             ? R.string.mobile_download_resume : R.string.mobile_download_retry),
@@ -76,13 +90,6 @@ public final class DownloadMenu {
                         delete(context, item);
                     }));
         }
-        if (deletable(context).size() > 1) { // MEETUBE: free the space in one go, not one by one
-            dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_download_delete_all),
-                    optionItem -> {
-                        dialog.closeDialog();
-                        confirmDeleteAll(context);
-                    }));
-        }
 
         String subtitle = DownloadProgressText.of(context, item);
         dialog.showDialog(item.title + "\n" + subtitle);
@@ -95,7 +102,8 @@ public final class DownloadMenu {
             return;
         }
         Intent intent = new Intent(Intent.ACTION_SEND)
-                .setType(item.isAudioOnly() ? "audio/mp4" : DownloadJob.mimeOf(item.fileName))
+                .setType(item.isAudioOnly() && !DownloadJob.mimeOf(item.fileName).startsWith("audio/")
+                        ? "audio/mp4" : DownloadJob.mimeOf(item.fileName))
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .putExtra(Intent.EXTRA_SUBJECT, item.title)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -125,7 +133,7 @@ public final class DownloadMenu {
     }
 
     /** What Delete all removes: every download not running, but MeeTune's songs (not on this page). */
-    private static List<DownloadItem> deletable(Context context) {
+    public static List<DownloadItem> deletable(Context context) {
         List<DownloadItem> items = new ArrayList<>();
         for (DownloadItem item : DownloadRegistry.instance(context).items()) {
             if (!item.song && !item.isActive()) items.add(item);
@@ -133,7 +141,7 @@ public final class DownloadMenu {
         return items;
     }
 
-    private static void confirmDeleteAll(Context context) {
+    public static void confirmDeleteAll(Context context) {
         List<DownloadItem> items = deletable(context);
         Context app = context.getApplicationContext();
         new MaterialAlertDialogBuilder(context, R.style.MobileAlertDialog)

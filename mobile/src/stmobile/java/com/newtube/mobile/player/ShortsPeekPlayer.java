@@ -35,10 +35,8 @@ public final class ShortsPeekPlayer {
         void onPeekFrame(@NonNull String videoId);
     }
 
-    /** First-frame quality is plenty at this rate; a cap also keeps a cache miss small. */
-    private static final int MAX_VIDEO_BITRATE = 1_500_000;
-
     private final Context mContext;
+    @Nullable private DefaultTrackSelector mSelector;
     private final TextureView mView;
     private final Listener mListener;
     @Nullable private ExoPlayer mPlayer;
@@ -70,6 +68,16 @@ public final class ShortsPeekPlayer {
                 return;
             }
             ExoPlayer player = player();
+            // The main player's quality, at its top rung: a 1.5 Mbps cap showed a soft frame (480p for a
+            // 1080p60 short) that sharpened on the swipe, and missed what the next-preload had cached.
+            DefaultTrackSelector.Parameters main = controller.trackParameters();
+            if (main != null && mSelector != null) {
+                mSelector.setParameters(main.buildUpon()
+                        .clearOverrides()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        .setForceHighestSupportedBitrate(true));
+            }
             player.setMediaSource(source);
             player.prepare();
             NetPath.log("shorts-peek prepare video=" + videoId);
@@ -78,6 +86,11 @@ public final class ShortsPeekPlayer {
 
     public boolean hasFrame(@Nullable String videoId) {
         return mHasFrame && videoId != null && videoId.equals(mVideoId);
+    }
+
+    /** Width / height of the frame it holds, 0 when not known yet. */
+    public float aspect() {
+        return mVideoH > 0 ? (float) mVideoW / mVideoH : 0f;
     }
 
     /** Crop to fill, or fit whole - at the top of the box when {@code top}, as the player pins an upright short. */
@@ -99,18 +112,18 @@ public final class ShortsPeekPlayer {
         if (mPlayer != null) {
             mPlayer.release();
             mPlayer = null;
+            mSelector = null;
         }
     }
 
     private ExoPlayer player() {
         if (mPlayer == null) {
-            DefaultTrackSelector selector = new DefaultTrackSelector(mContext);
-            selector.setParameters(selector.buildUponParameters()
+            mSelector = new DefaultTrackSelector(mContext);
+            mSelector.setParameters(mSelector.buildUponParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    .setMaxVideoBitrate(MAX_VIDEO_BITRATE));
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true));
             mPlayer = new ExoPlayer.Builder(mContext)
-                    .setTrackSelector(selector)
+                    .setTrackSelector(mSelector)
                     .setLoadControl(new DefaultLoadControl.Builder()
                             .setBufferDurationsMs(1000, 1000, 500, 500).build())
                     .build();
@@ -130,6 +143,7 @@ public final class ShortsPeekPlayer {
                 public void onVideoSizeChanged(@NonNull VideoSize size) {
                     mVideoW = Math.round(size.width * size.pixelWidthHeightRatio);
                     mVideoH = size.height;
+                    if (size.width > 0) NetPath.log("shorts-peek size video=" + mVideoId + " " + size.width + "x" + size.height);
                     applyTransform();
                 }
 
@@ -158,5 +172,8 @@ public final class ShortsPeekPlayer {
         Matrix matrix = new Matrix();
         matrix.setScale(mVideoW * scale / w, mVideoH * scale / h, w / 2f, mTop ? 0f : h / 2f);
         mView.setTransform(matrix);
+        // setTransform redraws the parent only. The peek is paused on one frame, so when that frame
+        // was drawn first the crop never showed: the short swiped in squashed, then snapped.
+        mView.invalidate();
     }
 }

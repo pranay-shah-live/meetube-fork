@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The phone's implementation of the shared {@link VideoDownloads.Handler} seam, and the one
@@ -49,15 +50,56 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
     }
 
     @Override
+    public String downloadActionTitle(Context context, Video video) {
+        DownloadRegistry registry = DownloadRegistry.instance(context);
+        DownloadItem active = registry.findActive(video.videoId, DownloadOption.KIND_VIDEO);
+        if (active != null) {
+            if (active.isPaused()) {
+                return context.getString(R.string.mobile_download_resume);
+            }
+            if (active.state == DownloadItem.STATE_QUEUED
+                    || active.state == DownloadItem.STATE_DOWNLOADING) {
+                return context.getString(R.string.mobile_download_pause);
+            }
+            return context.getString(R.string.mobile_download_state_processing);
+        }
+
+        return registry.findKept(video.videoId, DownloadOption.KIND_VIDEO) != null
+                ? context.getString(R.string.mobile_download_done)
+                : context.getString(R.string.dialog_download);
+    }
+
+    @Override
     public void requestDownload(Context context, Video video) {
+        DownloadRegistry registry = DownloadRegistry.instance(context);
+        DownloadItem active = registry.findActive(video.videoId, DownloadOption.KIND_VIDEO);
+        if (active != null) {
+            // The menu can remain open while the service advances. Re-check before acting.
+            if (active.isPaused()) {
+                MobileDownloadService.resume(context, active);
+            } else if (active.state == DownloadItem.STATE_QUEUED
+                    || active.state == DownloadItem.STATE_DOWNLOADING) {
+                MobileDownloadService.pause(context, active);
+            } else {
+                DownloadMenu.show(context, active);
+            }
+            return;
+        }
+
+        DownloadItem completed = registry.findKept(video.videoId, DownloadOption.KIND_VIDEO);
+        if (completed != null) {
+            DownloadMenu.show(context, completed);
+            return;
+        }
+
         DownloadPicker.show(context, video);
     }
 
     @Override
     public List<Video> listSectionVideos() {
         List<Video> result = new ArrayList<>();
+        List<DownloadItem> items = DownloadRegistry.instance(mContext).itemsNewestFirst();
         synchronized (mCards) {
-            List<DownloadItem> items = DownloadRegistry.instance(mContext).itemsNewestFirst();
             Map<String, Video> alive = new HashMap<>();
             for (DownloadItem item : items) {
                 if (item.song) continue; // MEETUNE: songs are on MeeTune's own Downloads
@@ -68,7 +110,68 @@ public final class DownloadsBridge implements VideoDownloads.Handler {
             mCards.clear();
             mCards.putAll(alive);
         }
+        pruneGone(items);
         return result;
+    }
+
+    private final AtomicBoolean mPruning = new AtomicBoolean();
+
+    /**
+     * MEETUBE(#551): a finished download whose file the user deleted leaves the list. Checked off
+     * the main thread (one open per file); each removal refreshes the tab through the registry.
+     */
+    private void pruneGone(List<DownloadItem> items) {
+        if (!mPruning.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                DownloadStorage storage = new DownloadStorage(mContext);
+                for (DownloadItem item : items) {
+                    if (!item.song && item.isDone() && storage.gone(item.outputUri)) {
+                        DownloadMenu.delete(mContext, item);
+                    }
+                }
+            } finally {
+                mPruning.set(false);
+            }
+        }, "meetube-downloads-prune").start();
+    }
+
+    /**
+     * MEETUNE(issue #718): the same for MeeTune's songs: those whose file was deleted outside the app leave
+     * its Downloads. Off the main thread. Returns how many left.
+     */
+    public int dropGoneSongs() {
+        DownloadStorage storage = new DownloadStorage(mContext);
+        int dropped = 0;
+        for (DownloadItem item : DownloadRegistry.instance(mContext).items()) {
+            String uri = item.outputUri;
+            if (!item.song || !item.isDone() || uri == null) continue;
+            if (storage.inBin(uri)) {
+                item.outputUri = null; // the file stays in the bin, where it can still be restored
+            } else if (!storage.gone(uri) || storage.folderAway(uri)) {
+                continue;
+            }
+            DownloadMenu.delete(mContext, item);
+            com.newtube.mobile.ui.playback.MeeTunePlayerSkin.forgetLyrics(mContext, item.videoId);
+            dropped++;
+        }
+        return dropped;
+    }
+
+    @Override
+    public boolean dropIfGone(String localUri) {
+        if (PartialPlay.is(localUri) || com.newtube.mobile.ui.meetune.MeeTuneAddons.is(localUri) // MEETUNE: no file
+                || !new DownloadStorage(mContext).gone(localUri)) {
+            return false;
+        }
+        for (DownloadItem item : DownloadRegistry.instance(mContext).itemsNewestFirst()) {
+            if (localUri.equals(item.outputUri)) {
+                DownloadMenu.delete(mContext, item);
+            }
+        }
+        return true;
     }
 
     /** MEETUNE: a downloaded song's file (sound only), so MeeTune plays it from the phone; null when none is here. */

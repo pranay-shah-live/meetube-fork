@@ -2,6 +2,8 @@ package com.newtube.mobile.downloads;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.MediaMuxer;
 import android.net.ConnectivityManager;
 import android.os.PowerManager;
@@ -113,6 +115,9 @@ public final class DownloadJob {
                 throw new StreamFetcher.CancelledException();
             }
             fetchedMs = SystemClock.elapsedRealtime();
+            if (mItem.isAudioOnly() && DownloadFolder.embedsCover(mContext)) {
+                await(thumbnail); // it goes into the file
+            }
             publish(videoPart, audioPart);
             long doneMs = SystemClock.elapsedRealtime();
             NetPath.log("download timing video=" + mItem.videoId + " fetch=" + (fetchedMs - startMs)
@@ -141,13 +146,17 @@ public final class DownloadJob {
             fail(reason(e));
         }
 
+        await(thumbnail); // thumbPath lands before the final save
+        mRegistry.notifyChanged();
+    }
+
+    private static void await(Future<?> task) {
         try {
-            thumbnail.get(); // thumbPath lands before the final save
+            task.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException ignored) {
         }
-        mRegistry.notifyChanged();
     }
 
     /**
@@ -185,7 +194,7 @@ public final class DownloadJob {
         if (mItem.thumbUrl == null) {
             return;
         }
-        if (mItem.song && fetchBigCover(mFetcher, mContext, mItem)) return;
+        if ((mItem.song || mItem.isAudioOnly()) && fetchBigCover(mFetcher, mContext, mItem)) return;
         File thumb = new File(DownloadRegistry.dir(mContext), mItem.id + ".jpg");
         if (mFetcher.fetchSmall(mItem.thumbUrl, thumb) != null) {
             mItem.thumbPath = thumb.getAbsolutePath();
@@ -194,7 +203,8 @@ public final class DownloadJob {
 
     /**
      * A song's cover fills the player's width, so it is kept big: the card's 480x360 thumbnail, cropped
-     * to a square, was 270 pixels stretched over the screen and looked blurred offline.
+     * to a square, was 270 pixels stretched over the screen and looked blurred offline. Any audio
+     * file's too: it goes into the file ({@link #tags}).
      */
     private static boolean fetchBigCover(StreamFetcher fetcher, Context context, DownloadItem item) {
         String url = item.thumbUrl;
@@ -444,6 +454,18 @@ public final class DownloadJob {
         MediaFormat audio = mItem.audioItag != null
                 ? DownloadOptions.pickAudio(info.getAdaptiveFormats(), mItem.audioItag, mItem.audioTrack) : null;
 
+        if (audio == null && mItem.song && mItem.isAudioOnly()) {
+            // MEETUNE: not every client lists every track (the smallest AAC, Premium's): take this one's.
+            DownloadOption other = DownloadOptions.song(info.getAdaptiveFormats(), "139".equals(mItem.audioItag));
+            if (other != null) {
+                audio = other.audio;
+                Log.i(TAG, "itag " + mItem.audioItag + " gone, taking " + audio.getITag() + " " + mItem.videoId);
+                mItem.audioItag = String.valueOf(audio.getITag());
+                if (audioPart != null) deletePart(audioPart); // another track's bytes
+                mRegistry.notifyChanged();
+            }
+        }
+
         if (mItem.videoItag != null && video == null) {
             throw new StreamFetcher.UrlRefusedException(0);
         }
@@ -527,14 +549,18 @@ public final class DownloadJob {
 
         // MEETUBE(4k-download): VP9 + Opus parts (1440p and up) can only go into WebM.
         boolean webm = DownloadOptions.isWebmFile(videoPart);
+        // MEETUBE(issue #665): MeeTube's audio downloads in MP3 when Settings ask for it; MeeTune's songs stay as YouTube sends them.
+        int mp3Kbps = mItem.isAudioOnly() && !mItem.song && audioPart != null ? DownloadFolder.mp3Kbps(mContext) : 0;
+        boolean ogg = mp3Kbps == 0 && mItem.isAudioOnly() && DownloadOptions.isWebmFile(audioPart); // MEETUNE: a song's Opus
         String fileName = DownloadOptions.fileNameFor(mItem.isClip() ? mItem.title + " ("
                         + DownloadOptions.clipLabel(mItem.clipStartMs, mItem.clipEndMs).replace(':', '.') + ")"
                         : mItem.title, mItem.videoId,
-                mItem.isAudioOnly() ? "m4a" : webm ? "webm" : "mp4");
+                mp3Kbps > 0 ? "mp3" : ogg ? "ogg" : mItem.isAudioOnly() ? "m4a" : webm ? "webm" : "mp4");
         DownloadStorage.Target target = mStorage.create(fileName, mItem.isAudioOnly(), mimeOf(fileName));
         MediaMuxer muxer = null;
         try {
-            long durationMs = fastJoin(videoPart, audioPart, webm, target);
+            long durationMs = mp3Kbps > 0 ? mp3(audioPart, mp3Kbps, target)
+                    : ogg ? ogg(audioPart, target) : fastJoin(videoPart, audioPart, webm, target);
             if (durationMs < 0) {
                 muxer = mStorage.openMuxer(target, webm);
                 durationMs = MediaMuxHelper.mux(videoPart, audioPart, muxer,
@@ -567,6 +593,107 @@ public final class DownloadJob {
         }
     }
 
+    /** MEETUBE(issue #556): the title, artist and cover an audio file carries; null when switched off or a video. */
+    @Nullable
+    private byte[] tags() {
+        if (!mItem.isAudioOnly() || !DownloadFolder.embedsCover(mContext)) {
+            return null;
+        }
+        DownloadDescription.fetch(mContext, mItem.videoId); // the label, the year and each artist
+        return FastJoin.tags(SongTags.of(mContext, mItem), cover(mItem.thumbPath, squareCover()));
+    }
+
+    private boolean squareCover() {
+        return mItem.song || mItem.author != null && mItem.author.endsWith(" - Topic");
+    }
+
+    /**
+     * The saved thumbnail as a JPEG without YouTube's black bars (a 4:3 one always has them), and for
+     * a song the square in its middle: its cover sits there between blurred sides.
+     */
+    @Nullable
+    private static byte[] cover(@Nullable String path, boolean square) {
+        Bitmap all = path != null ? BitmapFactory.decodeFile(path) : null; // may be a WebP, which players don't read here
+        if (all == null) {
+            return null;
+        }
+        try {
+            int w = all.getWidth();
+            int h = w * 3 == all.getHeight() * 4 ? w * 9 / 16 : all.getHeight();
+            if (square) {
+                w = h = Math.min(w, h);
+            }
+            java.io.ByteArrayOutputStream jpeg = new java.io.ByteArrayOutputStream();
+            Bitmap cropped = Bitmap.createBitmap(all, (all.getWidth() - w) / 2, (all.getHeight() - h) / 2, w, h);
+            try {
+                cropped.compress(Bitmap.CompressFormat.JPEG, 90, jpeg);
+            } finally {
+                if (cropped != all) { // a full-size crop may be the source bitmap itself
+                    cropped.recycle();
+                }
+            }
+            return jpeg.toByteArray();
+        } finally {
+            all.recycle();
+        }
+    }
+
+    /** The audio part re-encoded as MP3 into the target, with the tags {@link #tags()} would give an M4A. */
+    private long mp3(File audioPart, int kbps, DownloadStorage.Target target) throws IOException {
+        // Not closed for a descriptor: the stream does not own it, commit() closes the pfd.
+        FileOutputStream stream = target.pfd != null
+                ? new FileOutputStream(target.pfd.getFileDescriptor()) : new FileOutputStream(target.file);
+        try {
+            java.io.BufferedOutputStream out = new java.io.BufferedOutputStream(stream, 64 * 1024);
+            boolean tags = DownloadFolder.embedsCover(mContext);
+            long durationMs = Mp3Encoder.encode(audioPart, mItem.clipStartMs * 1000, mItem.clipEndMs * 1000,
+                    mAudioPartStartMs * 1000, kbps, tags ? SongTags.of(mContext, mItem) : null,
+                    tags ? cover(mItem.thumbPath, squareCover()) : null,
+                    out, (timeUs, durationUs) -> !mItem.cancelRequested);
+            stream.getChannel().force(false);
+            return durationMs;
+        } finally {
+            if (target.pfd == null) {
+                stream.close();
+            }
+        }
+    }
+
+    /** MEETUNE: a song's Opus part as an Ogg file with its tags and cover, the sound copied as it is. */
+    private long ogg(File audioPart, DownloadStorage.Target target) throws IOException {
+        SongTags tags = null;
+        String picture = null;
+        if (DownloadFolder.embedsCover(mContext)) {
+            DownloadDescription.fetch(mContext, mItem.videoId); // the label, the year and each artist
+            tags = SongTags.of(mContext, mItem);
+            byte[] jpeg = cover(mItem.thumbPath, squareCover());
+            picture = jpeg != null ? android.util.Base64.encodeToString(OggOpus.picture(jpeg), android.util.Base64.NO_WRAP) : null;
+        }
+        // Not closed for a descriptor: the stream does not own it, commit() closes the pfd.
+        FileOutputStream stream = target.pfd != null
+                ? new FileOutputStream(target.pfd.getFileDescriptor()) : new FileOutputStream(target.file);
+        try {
+            FileChannel out = stream.getChannel();
+            long durationMs;
+            try {
+                durationMs = OggOpus.write(audioPart, tags, picture, out, (bytes, total) -> !mItem.cancelRequested);
+            } catch (FastJoin.Unsupported e) {
+                // Nothing was written: YouTube's own file then, players go by what is inside.
+                Log.w(TAG, "ogg refused (" + e.getMessage() + "), keeping webm " + mItem.videoId);
+                try (java.io.FileInputStream in = new java.io.FileInputStream(audioPart)) {
+                    FastJoin.copy(in.getChannel(), 0, audioPart.length(), out);
+                }
+                durationMs = mItem.durationMs;
+            }
+            out.force(false);
+            return durationMs;
+        } finally {
+            if (target.pfd == null) {
+                stream.close();
+            }
+        }
+    }
+
     /** {@link FastJoin} into the target; -1, with nothing written, when the parts need the muxer. */
     private long fastJoin(@Nullable File videoPart, @Nullable File audioPart, boolean webm,
                           DownloadStorage.Target target) throws IOException {
@@ -576,7 +703,7 @@ public final class DownloadJob {
         try {
             FileChannel out = stream.getChannel();
             long durationMs = FastJoin.join(videoPart, audioPart, webm, mItem.clipStartMs * 1000, mItem.clipEndMs * 1000,
-                    out, (bytes, total) -> !mItem.cancelRequested);
+                    tags(), out, (bytes, total) -> !mItem.cancelRequested);
             out.force(false);
             return durationMs;
         } catch (FastJoin.Unsupported e) {
@@ -592,6 +719,12 @@ public final class DownloadJob {
     static String mimeOf(@Nullable String fileName) {
         if (fileName != null && fileName.endsWith(".webm")) {
             return "video/webm";
+        }
+        if (fileName != null && fileName.endsWith(".mp3")) {
+            return "audio/mpeg";
+        }
+        if (fileName != null && fileName.endsWith(".ogg")) {
+            return "audio/ogg";
         }
         return fileName != null && fileName.endsWith(".m4a") ? "audio/mp4" : "video/mp4";
     }

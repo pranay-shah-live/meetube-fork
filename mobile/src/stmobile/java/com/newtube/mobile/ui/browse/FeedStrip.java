@@ -61,6 +61,8 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
     @Nullable private com.newtube.mobile.ui.common.GlassChipTrack mTrack;
     private int mMode = MODE_NONE;
     private long mSelected;
+    /** The new-upload ring as last drawn: Google's colours, or the accent. */
+    private boolean mRainbow;
     /** MEETUBE(all subscriptions): long-press on the avatars' "All". */
     @Nullable private Runnable mOnAllLongPressed;
     // MEETUBE(issue #87): a channel avatar opens its own menu.
@@ -83,7 +85,6 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
     /** Shows the strip (or hides it with MODE_NONE / no items); the selected item gets the mark. */
     void show(int mode, List<Item> items, long selected) {
         boolean wasShown = getItemCount() > 0;
-        boolean sameList = mode == mMode && sameItems(items);
         int oldMode = mMode;
         mMode = items == null || items.isEmpty() ? MODE_NONE : mode;
         if (oldMode != mMode) {
@@ -91,9 +92,9 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
             mItems.notifyDataSetChanged();
         }
         mSelected = selected;
-        if (!sameList) {
-            mItems.mList = items != null ? new ArrayList<>(items) : new ArrayList<>();
-        }
+        // Always the new items: a refresh brings YouTube's chips back with the same ids but new feeds,
+        // and the old ones kept here opened an empty page.
+        mItems.mList = items != null ? new ArrayList<>(items) : new ArrayList<>();
         mItems.notifyDataSetChanged();
         boolean shown = getItemCount() > 0;
         if (wasShown && !shown) {
@@ -141,6 +142,13 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
         mOnAvatarLongPressed = onAvatarLongPressed;
     }
 
+    /** Back on screen: Customize may have changed the new-upload ring. */
+    void syncRing(Context context) {
+        if (mMode == MODE_AVATARS && mRainbow != com.newtube.mobile.ui.common.NewUploads.isRainbow(context)) {
+            mItems.notifyDataSetChanged();
+        }
+    }
+
     void select(long selected) {
         mSelected = selected;
         mItems.notifyDataSetChanged();
@@ -149,18 +157,6 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
 
     long selected() {
         return mSelected;
-    }
-
-    private boolean sameItems(List<Item> items) {
-        if (items == null || items.size() != mItems.mList.size()) {
-            return false;
-        }
-        for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).id != mItems.mList.get(i).id) {
-                return false;
-            }
-        }
-        return true;
     }
 
     @Override
@@ -209,6 +205,15 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
+    private boolean channelPicked() {
+        for (Item item : mItems.mList) {
+            if (item.id == mSelected) {
+                return item.data instanceof com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+            }
+        }
+        return false;
+    }
+
     private final class ItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         List<Item> mList = new ArrayList<>();
 
@@ -243,6 +248,25 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
                 ring.setId(android.R.id.icon2);
                 ring.setVisibility(View.GONE);
                 avatarBox.addView(ring, new android.widget.FrameLayout.LayoutParams(dp(context, 56), dp(context, 56)));
+                // MEETUBE(issue #582): how many new uploads the channel has.
+                TextView badge = new TextView(context);
+                badge.setId(android.R.id.text2);
+                badge.setGravity(Gravity.CENTER);
+                badge.setIncludeFontPadding(false);
+                badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11); // the badge doesn't grow with the font
+                badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                int accent = ContextCompat.getColor(context, R.color.meetube_accent);
+                badge.setTextColor(androidx.core.graphics.ColorUtils.calculateContrast(0xFFFFFFFF, accent | 0xFF000000) >= 3
+                        ? 0xFFFFFFFF : 0xFF000000); // light accents (Honey, Pearl) take a dark number
+                badge.setMinWidth(dp(context, 20));
+                badge.setPadding(dp(context, 5), 0, dp(context, 5), 0);
+                GradientDrawable pill = new GradientDrawable();
+                pill.setCornerRadius(dp(context, 10));
+                pill.setColor(accent);
+                pill.setStroke(dp(context, 2), ContextCompat.getColor(context, R.color.mobile_color_background));
+                badge.setBackground(pill);
+                avatarBox.addView(badge, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 20), Gravity.TOP | Gravity.END));
                 cell.addView(avatarBox, new LinearLayout.LayoutParams(dp(context, 56), dp(context, 56)));
                 TextView name = new TextView(context);
                 name.setId(android.R.id.text1);
@@ -265,7 +289,7 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
                 chip.setPadding(dp(context, 14), 0, dp(context, 14), 0);
                 RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 36));
-                lp.rightMargin = dp(context, 8);
+                lp.setMarginEnd(dp(context, 8));
                 chip.setLayoutParams(lp);
                 chip.setElevation(dp(context, 4));
                 // MEETUBE(glass): frosted, saturated feed under each pill (liquid: grain + rim too);
@@ -288,36 +312,49 @@ final class FeedStrip extends RecyclerView.Adapter<FeedStrip.Holder> {
             label.setText(item.label);
             if (mMode == MODE_AVATARS) {
                 // YouTube: picking one channel fades the others; "All" keeps every avatar lit.
-                boolean dim = mSelected != mList.get(0).id && !selected;
+                boolean dim = channelPicked() && !selected;
                 holder.itemView.setAlpha(dim ? 0.45f : 1f);
                 label.setTextColor(ContextCompat.getColor(context, selected
                         ? R.color.mobile_color_on_surface : R.color.mobile_color_on_surface_secondary));
                 ImageView avatar = holder.itemView.findViewById(android.R.id.icon);
-                if (item.imageUrl != null) {
+                boolean isChannel = item.data instanceof com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+                if (isChannel) {
                     avatar.setBackground(null);
                     avatar.setImageDrawable(null);
                     Glide.with(context).load(item.imageUrl).circleCrop()
                             .placeholder(R.drawable.ic_watch_channel_placeholder)
                             .error(R.drawable.ic_watch_channel_placeholder).into(avatar);
                 } else {
-                    // "All": a plain disc with the grid glyph.
+                    // "All" and "On this phone": a plain disc with a glyph, the item's own or the grid.
                     Glide.with(context).clear(avatar);
                     GradientDrawable disc = new GradientDrawable();
                     disc.setShape(GradientDrawable.OVAL);
                     disc.setColor(ContextCompat.getColor(context, R.color.mobile_color_pill));
                     avatar.setBackground(disc);
                     avatar.setScaleType(ImageView.ScaleType.CENTER);
-                    avatar.setImageResource(R.drawable.ic_nav_subscriptions_outline);
+                    avatar.setImageResource(item.data instanceof Integer
+                            ? (Integer) item.data : R.drawable.ic_nav_subscriptions_outline);
                     avatar.setColorFilter(ContextCompat.getColor(context, R.color.mobile_color_on_surface));
                 }
-                if (item.imageUrl != null) {
+                if (isChannel) {
                     avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     avatar.clearColorFilter();
                 }
-                com.newtube.mobile.ui.common.LiveRingView.bind(holder.itemView.findViewById(android.R.id.icon2), avatar,
+                com.liskovsoft.smartyoutubetv2.common.app.models.data.Video channel =
                         item.data instanceof com.liskovsoft.smartyoutubetv2.common.app.models.data.Video
-                                && com.newtube.mobile.ui.common.LiveRingView.isLive(
-                                        ((com.liskovsoft.smartyoutubetv2.common.app.models.data.Video) item.data).channelId), 0);
+                                ? (com.liskovsoft.smartyoutubetv2.common.app.models.data.Video) item.data : null;
+                boolean live = channel != null && com.newtube.mobile.ui.common.LiveRingView.isLive(channel.channelId);
+                int fresh = channel != null ? com.newtube.mobile.ui.common.NewUploads.count(context, channel) : 0;
+                if (fresh != 0 && !live) {
+                    mRainbow = com.newtube.mobile.ui.common.NewUploads.isRainbow(context);
+                    avatar.setBackground(com.newtube.mobile.ui.common.NewUploads.ring(context, mRainbow, dp(context, 2)));
+                }
+                com.newtube.mobile.ui.common.LiveRingView.bind(holder.itemView.findViewById(android.R.id.icon2), avatar,
+                        live, fresh != 0 ? dp(context, 4) : 0);
+                TextView badge = holder.itemView.findViewById(android.R.id.text2);
+                badge.setVisibility(fresh > 0 ? View.VISIBLE : View.GONE);
+                badge.setText(fresh > 9 ? "9+" : String.valueOf(fresh));
+                badge.setContentDescription(context.getString(R.string.mobile_feed_new_uploads, fresh));
             } else {
                 // The picked chip is a solid light pill on the glass row, the rest are glass.
                 if (selected) {

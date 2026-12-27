@@ -3,8 +3,10 @@ package com.newtube.mobile.ui.playback;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -26,8 +28,10 @@ import java.net.URLEncoder;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -162,24 +166,153 @@ final class Lyrics {
         }
     }
 
+    /** MEETUBE(issue #587): each line in Latin letters, null where it has none to show. Made once, when asked for. */
+    @Nullable
+    private String[] mRoman;
+
+    /** MEETUNE(lyrics): by language, each line's translation; a line that needs none has none. Main thread only. */
+    private final Map<String, Map<String, String>> mTranslations = new HashMap<>();
+
+    /** The translation to {@code language} is in hand (it may add no line: already in that language). */
+    boolean translated(String language) {
+        return mTranslations.containsKey(language);
+    }
+
+    /** Fetches the translation to {@code language}; {@code done}, on the main thread, gets whether it is in hand. */
+    void translate(String language, Consumer<Boolean> done) {
+        if (translated(language)) {
+            done.accept(true);
+            return;
+        }
+        Handler main = new Handler(Looper.getMainLooper());
+        POOL.execute(() -> {
+            List<String> asked = translatable();
+            String[] answers = new String[asked.size()];
+            boolean all = true;
+            try {
+                for (int from = 0; from < answers.length; from += DualCaptions.BATCH) {
+                    String[] batch = DualCaptions.translateBatch(
+                            asked.subList(from, Math.min(answers.length, from + DualCaptions.BATCH)), language);
+                    if (batch != null) { // null: already in that language
+                        System.arraycopy(batch, 0, answers, from, batch.length);
+                    }
+                }
+            } catch (Exception e) {
+                android.util.Log.w("Lyrics", "translate failed: " + e);
+                all = false;
+            }
+            boolean ok = all;
+            main.post(() -> {
+                if (ok) {
+                    keepTranslation(language, asked, answers);
+                }
+                done.accept(ok);
+            });
+        });
+    }
+
+    /** The lines with words in them, each once: a chorus is asked about once, a blank or a lone note never. */
+    List<String> translatable() {
+        LinkedHashSet<String> asked = new LinkedHashSet<>();
+        for (String line : lines) {
+            if (line.codePoints().anyMatch(Character::isLetter)) {
+                asked.add(line);
+            }
+        }
+        return new ArrayList<>(asked);
+    }
+
+    void keepTranslation(String language, List<String> asked, String[] answers) {
+        Map<String, String> byLine = new HashMap<>();
+        for (int i = 0; i < answers.length; i++) {
+            String answer = answers[i] != null ? answers[i].trim() : "";
+            if (!answer.isEmpty() && !answer.equalsIgnoreCase(asked.get(i).trim())) {
+                byLine.put(asked.get(i), answer);
+            }
+        }
+        mTranslations.put(language, byLine);
+    }
+
+    /** Line {@code line} as it is shown: over the same words in Latin letters, smaller, when {@code romanized}. */
+    CharSequence text(int line, boolean romanized) {
+        return text(line, romanized, null);
+    }
+
+    /** The same, then its translation to {@code language} under those; null, "" or not in hand: none. */
+    CharSequence text(int line, boolean romanized, @Nullable String language) {
+        return text(line, romanized, language, 0.68f);
+    }
+
+    private CharSequence text(int line, boolean romanized, @Nullable String language, float size) {
+        String text = lines.get(line);
+        if (romanized && mRoman == null) {
+            mRoman = Romanizer.lines(lines);
+        }
+        Map<String, String> translation = mTranslations.get(language);
+        String meaning = translation != null ? translation.get(text) : null;
+        String under = (romanized && mRoman[line] != null ? "\n" + mRoman[line] : "") + (meaning != null ? "\n" + meaning : "");
+        if (under.isEmpty()) {
+            return text;
+        }
+        SpannableString both = new SpannableString(text + under);
+        both.setSpan(new RelativeSizeSpan(size), text.length(), both.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return both;
+    }
+
+    /** Every line, for lyrics that are not timed. */
+    CharSequence text(boolean romanized) {
+        return text(romanized, null);
+    }
+
+    CharSequence text(boolean romanized, @Nullable String language) {
+        SpannableStringBuilder all = new SpannableStringBuilder();
+        for (int i = 0; i < lines.size(); i++) {
+            CharSequence line = text(i, romanized, language, 0.85f);
+            all.append(i > 0 ? "\n" : "").append(line);
+            if (line.length() > lines.get(i).length()) { // a gap, so each line reads as one with what is under it
+                all.append("\n");
+                all.append(" ", new RelativeSizeSpan(0.5f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return all;
+    }
+
     /**
      * Line {@code line} karaoke style: each word lights in {@code lit} letter by letter as it is
      * sung, the rest in the view's own colour. Null when the line has no word timing.
      */
     @Nullable
-    CharSequence sung(int line, long at, int lit) {
+    CharSequence sung(int line, long at, int lit, boolean romanized) {
+        return sung(line, at, lit, romanized, null);
+    }
+
+    @Nullable
+    CharSequence sung(int line, long at, int lit, boolean romanized, @Nullable String language) {
         Word[] inLine = words != null && line >= 0 && line < words.length ? words[line] : null;
         if (inLine == null) {
             return null;
         }
-        SpannableString text = new SpannableString(lines.get(line));
+        SpannableString text = new SpannableString(text(line, romanized, language));
+        int end = lines.get(line).length();
+        if (text.length() > end) { // what is under it has no word timing: lit as one
+            text.setSpan(new ForegroundColorSpan(lit), end, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         for (Word word : inLine) {
             int letters = word.lit(at);
             if (letters > 0) {
-                text.setSpan(new ForegroundColorSpan(lit), word.from, word.from + letters, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int to = word.from + letters;
+                while (to < word.to && isMark(text.charAt(to))) {
+                    to++; // a vowel sign lights with its letter: cut off, it is drawn on a dotted circle
+                }
+                text.setSpan(new ForegroundColorSpan(lit), word.from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
         return text;
+    }
+
+    private static boolean isMark(char c) {
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK;
     }
 
     /**

@@ -97,6 +97,7 @@ public final class Tiles {
     static final int MINI_MINIMAL = 36;
     static final int MINI_MINIMAL2 = 37;
     static final int MINI_OFF = 38;
+    static final int MINI_PILL = 77; // MEETUBE(issue #543)
     static final int CHIPS_SEGMENT = 39;
     static final int CHIPS_PILLS = 40;
     static final int FX_BADGES = 41;
@@ -136,13 +137,19 @@ public final class Tiles {
     static final int HAPTIC_STRONG = 70;
     /** MeeTune's "Lyrics available" pill, its X to close it. */
     public static final int MT_LYRICS_HINT = 71;
-    /** MeeTune's Glacier cover as a card: a rounded cover glowing over the page, the song's lines under it. */
-    public static final int MT_COVER_CARD = 72;
+    /** MeeTune's sung line over the song bar (issue #590). */
+    public static final int MT_LYRICS_LINE = 80;
+    /** MeeTune's player swiped down from anywhere. */
+    public static final int MT_SWIPE_DOWN = 81;
     /** MEETUBE(issue #471): Home effect, Off then each effect in HomeEffect's order. */
     static final int FX_HOME_OFF = 73;
     static final int FX_HOME_SNOW = 74;
     static final int FX_HOME_SAKURA = 75;
     static final int FX_HOME_STARS = 76;
+    /** The ring and number on a channel with new videos: the accent, or Google's colours. */
+    static final int NEW_RING_ACCENT = 78;
+    static final int NEW_RING_RAINBOW = 79;
+    static final int SOLID = 82;
     // MeeTube's own pictures MeeTune's same switches show.
     public static final int SEARCH_GLOW = FX_SEARCH;
     public static final int TYPING_GLOW = FX_TYPING;
@@ -1025,6 +1032,20 @@ public final class Tiles {
                     canvas.restore();
                     break;
                 }
+                case NEW_RING_ACCENT:
+                case NEW_RING_RAINBOW: {
+                    float r = h * 0.42f;
+                    Drawable ring = com.newtube.mobile.ui.common.NewUploads.ring(mContext, mKind == NEW_RING_RAINBOW,
+                            Math.round(h * 0.06f));
+                    ring.setBounds(Math.round(cx - r), Math.round(cy - r), Math.round(cx + r), Math.round(cy + r));
+                    ring.draw(canvas);
+                    mPaint.setColor(mBlock);
+                    canvas.drawCircle(cx, cy, r * 0.76f, mPaint);
+                    mPaint.setColor(mLine); // a person: head and shoulders
+                    canvas.drawCircle(cx, cy - r * 0.2f, r * 0.24f, mPaint);
+                    canvas.drawArc(cx - r * 0.44f, cy + r * 0.14f, cx + r * 0.44f, cy + r * 0.94f, 180, 180, true, mPaint);
+                    break;
+                }
                 case GLOW_WHITE:
                 case GLOW_TABS:
                 case GLOW_ACCENT:
@@ -1112,6 +1133,7 @@ public final class Tiles {
                     }
                     break;
                 }
+                case MINI_PILL:
                 case MINI_DEFAULT:
                 case MINI_MINIMAL:
                 case MINI_MINIMAL2:
@@ -1143,6 +1165,31 @@ public final class Tiles {
                             mPaint.setColor(0x73000000);
                             canvas.drawCircle(card.right - card.height() * 0.2f, card.top + card.height() * 0.2f, card.height() * 0.12f, mPaint);
                         }
+                        break;
+                    }
+                    if (mKind == MINI_PILL) { // between the nav bubbles, the video a square cover
+                        float d = h * 0.24f;
+                        float mid = bottom - d / 2;
+                        mPaint.setColor(0x993A3A44);
+                        canvas.drawCircle(page.left + pad * 0.5f + d / 2, mid, d / 2, mPaint);
+                        canvas.drawCircle(page.right - pad * 0.5f - d / 2, mid, d / 2, mPaint);
+                        float left = page.left + pad * 0.8f + d;
+                        float right = page.right - pad * 0.8f - d;
+                        pill(canvas, left, bottom - d, right, bottom, 0x993A3A44);
+                        float side = d * 0.7f;
+                        float art = left + d * 0.15f;
+                        video(canvas, new RectF(art, mid - side / 2, art + side, mid + side / 2), side * 0.2f);
+                        float tx = art + side + d * 0.15f;
+                        float ring = right - d * 0.5f;
+                        float end = ring - d * 0.45f;
+                        block(canvas, tx, mid - d * 0.22f, end, mid - d * 0.04f, 0xFFE8E8E8);
+                        block(canvas, tx, mid + d * 0.08f, tx + (end - tx) * 0.6f, mid + d * 0.24f, 0xFF8E8E93);
+                        mPaint.setStyle(Paint.Style.STROKE);
+                        mPaint.setStrokeWidth(Math.max(1f, h * 0.025f));
+                        mPaint.setColor(ACCENT);
+                        mRect.set(ring - d * 0.3f, mid - d * 0.3f, ring + d * 0.3f, mid + d * 0.3f);
+                        canvas.drawArc(mRect, -90, 220, false, mPaint);
+                        mPaint.setStyle(Paint.Style.FILL);
                         break;
                     }
                     float bh = h * 0.26f;
@@ -1461,6 +1508,12 @@ public final class Tiles {
                     mPaint.setStyle(Paint.Style.FILL);
                     break;
                 }
+                case SOLID: {
+                    // FX_GLASS's bar over the thumbnails, nothing showing through it.
+                    stripes(canvas, b);
+                    pill(canvas, b.left, cy + h * 0.02f, b.right, cy + h * 0.42f, mScreen | 0xFF000000);
+                    break;
+                }
                 case BUTTONS_SEE_THROUGH:
                 case BUTTONS_MINIMAL:
                 case FX_FROST: {
@@ -1564,18 +1617,6 @@ public final class Tiles {
                     canvas.drawCircle(cx, cy, art * 0.16f, mPaint);
                     break;
                 }
-                case MT_COVER_CARD: {
-                    float art = h * 0.5f, top = b.top + h * 0.08f;
-                    glow(canvas, cx, top + art * 0.56f, art * 0.95f, 0xFFB45CFF);
-                    mPaint.setShader(new android.graphics.LinearGradient(cx - art / 2, top, cx + art / 2,
-                            top + art, 0xFFB45CFF, 0xFFFF6A88, android.graphics.Shader.TileMode.CLAMP));
-                    mRect.set(cx - art / 2, top, cx + art / 2, top + art);
-                    canvas.drawRoundRect(mRect, art * 0.14f, art * 0.14f, mPaint);
-                    mPaint.setShader(null);
-                    block(canvas, b.left + w * 0.18f, b.top + h * 0.7f, b.left + w * 0.66f, b.top + h * 0.78f, mInk);
-                    block(canvas, b.left + w * 0.18f, b.top + h * 0.84f, b.left + w * 0.46f, b.top + h * 0.89f, mLine);
-                    break;
-                }
                 case MT_BEST_PART: {
                     // The song's bar, its most replayed stretch lit, and the pill that jumps there.
                     float line = b.top + h * 0.78f;
@@ -1603,6 +1644,20 @@ public final class Tiles {
                     canvas.drawPath(mPath, mPaint);
                     break;
                 }
+                case MT_LYRICS_LINE: {
+                    // The sung line lit over the song's bar, the next one dim under it.
+                    mPaint.setColor(mInk);
+                    mPaint.setTextSize(h * 0.17f);
+                    mPaint.setTextAlign(Paint.Align.CENTER);
+                    mPaint.setFakeBoldText(true);
+                    canvas.drawText("\u266A La la la", cx, b.top + h * 0.38f, mPaint);
+                    mPaint.setFakeBoldText(false);
+                    block(canvas, cx - w * 0.26f, b.top + h * 0.48f, cx + w * 0.26f, b.top + h * 0.54f, mLine);
+                    float line = b.top + h * 0.76f;
+                    block(canvas, b.left + w * 0.06f, line - h * 0.025f, b.right - w * 0.06f, line + h * 0.025f, mLine);
+                    block(canvas, b.left + w * 0.06f, line - h * 0.025f, b.left + w * 0.42f, line + h * 0.025f, ACCENT);
+                    break;
+                }
                 case MT_LYRICS_HINT: {
                     // The pill in the sung line's place, over the song's name.
                     float top = b.top + h * 0.2f, bottom = b.top + h * 0.5f;
@@ -1624,6 +1679,25 @@ public final class Tiles {
                     mPaint.setStyle(Paint.Style.FILL);
                     block(canvas, b.left + w * 0.1f, b.top + h * 0.64f, b.left + w * 0.7f, b.top + h * 0.74f, mInk);
                     block(canvas, b.left + w * 0.1f, b.top + h * 0.8f, b.left + w * 0.45f, b.top + h * 0.86f, mLine);
+                    break;
+                }
+                case MT_SWIPE_DOWN: {
+                    // The player's page, an arrow down its middle to the song bar at its foot.
+                    float half = h * 0.32f, stroke = h * 0.045f;
+                    mPaint.setColor(mBlock);
+                    mRect.set(cx - half, b.top + h * 0.04f, cx + half, b.bottom - h * 0.04f);
+                    canvas.drawRoundRect(mRect, h * 0.12f, h * 0.12f, mPaint);
+                    float from = b.top + h * 0.18f, tip = b.top + h * 0.64f, wing = h * 0.13f;
+                    mPaint.setColor(ACCENT);
+                    mPaint.setStyle(Paint.Style.STROKE);
+                    mPaint.setStrokeWidth(stroke);
+                    mPaint.setStrokeCap(Paint.Cap.ROUND);
+                    canvas.drawLine(cx, from, cx, tip, mPaint);
+                    canvas.drawLine(cx - wing, tip - wing, cx, tip, mPaint);
+                    canvas.drawLine(cx + wing, tip - wing, cx, tip, mPaint);
+                    mPaint.setStrokeCap(Paint.Cap.BUTT);
+                    mPaint.setStyle(Paint.Style.FILL);
+                    block(canvas, cx - half * 0.7f, b.top + h * 0.77f, cx + half * 0.7f, b.top + h * 0.85f, mInk);
                     break;
                 }
                 case MT_COMMENTS: {

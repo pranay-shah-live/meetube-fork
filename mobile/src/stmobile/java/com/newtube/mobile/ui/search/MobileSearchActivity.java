@@ -3,9 +3,9 @@ package com.newtube.mobile.ui.search;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -82,6 +82,7 @@ public class MobileSearchActivity extends MobileActivity
         implements SearchView, MiniPlayerBridge.MiniHost {
     private static final int SCROLL_END_THRESHOLD_ITEMS = 20; // asked early, as Home (16 + a screen): the next page is in before you get there
     private static final int REQUEST_VOICE = 5001;
+    private static final int REQUEST_HUM = 5002;
     /** Pause after the last keystroke before hitting the suggest endpoint. */
     private static final long SUGGEST_DEBOUNCE_MS = 200;
 
@@ -171,7 +172,7 @@ public class MobileSearchActivity extends MobileActivity
 
         setContentView(R.layout.activity_mobile_search);
 
-        registerBackHandler(this::handleBack);
+        registerBackHandler(this::handleBack, () -> !coversResults());
 
         bindViews();
         mMiniPlayer = new MobileMiniPlayerController(this);
@@ -181,6 +182,7 @@ public class MobileSearchActivity extends MobileActivity
 
         mBackButton.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         mMicButton.setOnClickListener(v -> startVoiceRecognition());
+        setupHumButton();
         // MEETUBE(search filters, #11): YouTube's own filter dialog.
         findViewById(R.id.mobile_search_filters).setOnClickListener(v -> SearchFiltersDialog.show(this,
                 mPresenter.getSearchOptions(), options -> {
@@ -189,7 +191,7 @@ public class MobileSearchActivity extends MobileActivity
                 }));
         setupChips();
         if (savedInstanceState == null) {
-            getWindow().getDecorView().post(() -> SiriGlow.play(this)); // MEETUBE(search glow)
+            getWindow().getDecorView().post(() -> SiriGlow.play(this, mVideos.isEmpty())); // MEETUBE(search glow)
         }
         // Clear the query, keep editing: focus stays, history rows replace the suggestions.
         mClearButton.setOnClickListener(v -> {
@@ -268,7 +270,7 @@ public class MobileSearchActivity extends MobileActivity
                 navHider::show, () -> pill.getVisibility() != View.VISIBLE, () -> { });
         navHider.setOnSlide(navY -> { // MEETUBE(issue #125): the mini card rides the nav bar, as on Home
             if (mMiniPlayer != null) { // made after this pill on Search
-                mMiniPlayer.followNav(navY - mNavFold.lift(findViewById(R.id.mobile_mini_player)));
+                mMiniPlayer.followNav(mNavFold, navY);
             }
         });
         mGrid.addOnScrollListener(navHider);
@@ -476,6 +478,7 @@ public class MobileSearchActivity extends MobileActivity
             chip.setOnClickListener(v -> pickChip(flag));
             mChips.addView(chip);
         }
+        com.newtube.mobile.ui.common.Glass.spreadChips(findViewById(R.id.mobile_search_chips));
     }
 
     private void syncChips() {
@@ -518,7 +521,8 @@ public class MobileSearchActivity extends MobileActivity
     private void setupGrid() {
         mLayoutManager = new GridLayoutManager(this, computeSpanCount());
         mAdapter = new VideoCardAdapter(this::onVideoClicked, this::onVideoLongClicked).showAvatars()
-                .setListRows(com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_SEARCH));
+                .setListRows(com.newtube.mobile.ui.browse.HomeLayout.isVideoList(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_SEARCH))
+                .setGridCards(com.newtube.mobile.ui.browse.HomeLayout.layoutOf(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_SEARCH) == com.newtube.mobile.ui.browse.HomeLayout.GRID);
 
         // Channel results render as full-width rows even when landscape/tablet uses 2+ columns.
         // MEETUBE(shorts): every column is two spans wide, so Shorts sit two to a column.
@@ -528,7 +532,7 @@ public class MobileSearchActivity extends MobileActivity
                 if (mAdapter.isFullSpan(position)) {
                     return mLayoutManager.getSpanCount();
                 }
-                return mAdapter.isShort(position) ? 1 : 2;
+                return mAdapter.isShort(position) ? mGridFactor : 2;
             }
         });
 
@@ -739,18 +743,15 @@ public class MobileSearchActivity extends MobileActivity
                 + " chars=" + normalized.length()
                 + " hadFocus=" + (mSearchInput.hasFocus() ? "y" : "n"));
 
-        mSearchInput.removeCallbacks(mSuggestReload); // a pending suggest reload is moot now
-        mSuggestGeneration++;                         // and any in-flight response is stale
         mSubmittedQuery = normalized;
         sKeptQuery = normalized;
         mPendingFailure = -1;
         mSearchMessage.setVisibility(View.GONE);
-        hideKeyboard();
-        mSearchInput.clearFocus();
-        mSuggestions.setVisibility(View.GONE);
+        dismissSuggestions();
         mTagAdapter.clearTags();
         (segmentChips() ? mChipTrack : (View) mChips.getParent()).setVisibility(View.VISIBLE);
         syncChips();
+        com.newtube.mobile.ui.common.ChannelAvatars.search(this, normalized);
         mPresenter.onSearch(normalized);
     }
 
@@ -941,8 +942,12 @@ public class MobileSearchActivity extends MobileActivity
         return false;
     }
 
+    /** Issue #575: Grid doubles the spans; a short keeps its size, a video card halves. */
+    private int mGridFactor = 1;
+
     private int computeSpanCount() {
-        return 2 * com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(this);
+        mGridFactor = com.newtube.mobile.ui.browse.HomeLayout.gridFactor(this, com.newtube.mobile.ui.browse.HomeLayout.PAGE_SEARCH);
+        return 2 * mGridFactor * com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(this);
     }
 
     // ---------------------------------------------------------------------------------
@@ -971,6 +976,12 @@ public class MobileSearchActivity extends MobileActivity
     @Override
     protected void onResume() {
         super.onResume();
+        if (sAddPlaylistId == null) {
+            com.newtube.mobile.ui.common.LastSession.markColdStartHandled();
+            String q = mSearchInput != null && mSearchInput.getText() != null
+                    ? mSearchInput.getText().toString().trim() : "";
+            com.newtube.mobile.ui.common.LastSession.saveSearch(this, q);
+        }
         // MEETUBE(issue #471): the background effect behind the results, unless it's on Home only.
         boolean effect = !com.newtube.mobile.ui.common.HomeEffect.homeOnly(this)
                 && com.newtube.mobile.ui.common.HomeEffect.running(this);
@@ -1011,6 +1022,12 @@ public class MobileSearchActivity extends MobileActivity
         if (isFinishing()) {
             sAddPlaylistId = null; // add mode lasts as long as this search screen
             sAddPlaylistTitle = null;
+            com.newtube.mobile.ui.common.LastSession.saveMode(this,
+                    com.newtube.mobile.ui.common.LastSession.MODE_MEETUBE);
+        } else if (sAddPlaylistId == null) {
+            String q = mSearchInput != null && mSearchInput.getText() != null
+                    ? mSearchInput.getText().toString().trim() : "";
+            com.newtube.mobile.ui.common.LastSession.saveSearch(this, q);
         }
         // Free the mini bar's video surface whenever this screen leaves the foreground - the
         // playback activity may be about to re-claim it (expand / new video).
@@ -1087,15 +1104,38 @@ public class MobileSearchActivity extends MobileActivity
     // (Previously it was also called here on back, so onFinish() ran twice per back press.)
     // The only local back handling: when the suggestion overlay covers existing RESULTS,
     // the first back dismisses the overlay instead of leaving the screen (YouTube-style).
+    /** The suggestions are over a search's results: Back puts them away first. */
+    private boolean coversResults() {
+        return mSuggestions.getVisibility() == View.VISIBLE && !mVideos.isEmpty();
+    }
+
     private void handleBack() {
-        if (mSuggestions.getVisibility() == View.VISIBLE && !mVideos.isEmpty()) {
-            hideKeyboard();
-            mSearchInput.clearFocus();
-            mSuggestions.setVisibility(View.GONE);
+        if (coversResults()) {
+            dismissSuggestions();
             return;
         }
         sKeptQuery = null; // closed by hand
         finish();
+    }
+
+    private void dismissSuggestions() {
+        mSearchInput.removeCallbacks(mSuggestReload); // a pending suggest reload is moot now
+        mSuggestGeneration++;                         // and any in-flight response is stale
+        hideKeyboard();
+        clearSearchFocus(mSearchInput, findViewById(R.id.mobile_search_root));
+        mSuggestions.setVisibility(View.GONE);
+    }
+
+    static void clearSearchFocus(EditText input, View root) {
+        // Before Android 9, clearFocus in touch mode may refocus the first eligible view (this
+        // input) right away, which asks for fresh suggestions over the results.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P && input.isInTouchMode() && input.hasFocus()) {
+            root.setFocusableInTouchMode(true);
+            if (root.requestFocus()) {
+                return;
+            }
+        }
+        input.clearFocus();
     }
 
     /**
@@ -1115,7 +1155,7 @@ public class MobileSearchActivity extends MobileActivity
 
         if (mLayoutManager != null) {
             mLayoutManager.setSpanCount(
-                    2 * com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(newConfig));
+                    2 * mGridFactor * com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(newConfig));
             if (mAdapter != null && !mVideos.isEmpty()) {
                 mAdapter.submitList(gridItems()); // one column: two-up blocks; wider: Shorts rows
             }
@@ -1132,7 +1172,7 @@ public class MobileSearchActivity extends MobileActivity
         List<Video> items = new ArrayList<>(mVideos);
         boolean shortsOnly = mPresenter != null
                 && (mPresenter.getSearchOptions() & SearchOptions.TYPE_SHORTS) != 0;
-        if (mLayoutManager == null || mLayoutManager.getSpanCount() <= 2 || shortsOnly) {
+        if (mLayoutManager == null || mLayoutManager.getSpanCount() <= 2 * mGridFactor || shortsOnly) {
             return items;
         }
         List<Video> result = new ArrayList<>(items.size());
@@ -1186,6 +1226,10 @@ public class MobileSearchActivity extends MobileActivity
                 mFrostOut.end(); // results came before the old ones finished leaving: they go now
             }
             int incoming = group.getVideos() != null ? group.getVideos().size() : 0;
+            if (isHistoryShelf(group)) {
+                NetPath.log("search-results sid=" + mSubmitSequence + " history shelf dropped in=" + incoming);
+                return;
+            }
             List<Video> shown = withShortsBlock(group.getVideos()); // MEETUBE(shorts)
             int shortsHidden = incoming - (shown != null ? shown.size() : 0);
             if (group.getAction() != VideoGroup.ACTION_REMOVE && group.getAction() != VideoGroup.ACTION_SYNC) {
@@ -1242,6 +1286,25 @@ public class MobileSearchActivity extends MobileActivity
                 }
             }
         });
+    }
+
+    /**
+     * MEETUBE(issue #644): signed in, results come with a "Previously watched" shelf: the account's
+     * history, most of it nothing to do with the query (Rick Astley under "arijit singh"). The TV
+     * shows it as its own titled row; the phone's one list made it look like results. Known by every
+     * card being watched (its title is translated); the results shelf before it is never all watched.
+     */
+    private boolean isHistoryShelf(VideoGroup group) {
+        if (group.getAction() == VideoGroup.ACTION_REMOVE || group.getAction() == VideoGroup.ACTION_SYNC
+                || mVideos.isEmpty() || group.getVideos() == null || group.getVideos().isEmpty()) {
+            return false;
+        }
+        for (Video video : group.getVideos()) {
+            if (video.percentWatched <= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void appendNew(List<Video> videos) {
@@ -1395,6 +1458,7 @@ public class MobileSearchActivity extends MobileActivity
                 if (mFrostOut != null) {
                     mSkeleton.setAlpha(0f); // it fades in as they blur away
                 }
+                SiriGlow.hold(this); // issue #611
             }
             NetPath.log("search-results sid=" + mSubmitSequence + " cleared");
         });
@@ -1435,6 +1499,9 @@ public class MobileSearchActivity extends MobileActivity
                 return; // NEWTUBE(shorts): another page is on its way - still loading
             }
             mLoading = show;
+            if (!show && mSubmittedQuery != null) {
+                SiriGlow.end(this);
+            }
             showMoreSpinner();
             if (show || mSkeleton.getVisibility() != View.VISIBLE) {
                 setSkeletonVisible(show && mVideos.isEmpty());
@@ -1501,9 +1568,7 @@ public class MobileSearchActivity extends MobileActivity
             mResultGroups.add(group);
         }
         mSearchShorts.putAll((java.util.Map<String, Video>) kept[3]);
-        hideKeyboard();
-        mSearchInput.clearFocus();
-        mSuggestions.setVisibility(View.GONE);
+        dismissSuggestions();
         mSearchMessage.setVisibility(View.GONE);
         setSkeletonVisible(false);
         mAdapter.submitList(gridItems(), () -> mLayoutManager.onRestoreInstanceState((android.os.Parcelable) kept[4]));
@@ -1520,13 +1585,45 @@ public class MobileSearchActivity extends MobileActivity
         runOnUiThread(this::launchVoiceRecognition);
     }
 
-    private void launchVoiceRecognition() {
-        if (!isRecognitionAvailable()) {
-            // Voice unavailable (e.g. emulator without a recognizer): fall back to text.
-            showKeyboard();
+    /** Issue #637: hum to search, in app (HumSearch). The mic is asked for on the first tap only. */
+    private void setupHumButton() {
+        View hum = findViewById(R.id.mobile_search_hum);
+        if (!HumSearch.isEnabled(this)) {
+            hum.setVisibility(View.GONE); // Settings > General > Hum to search
             return;
         }
+        hum.setOnClickListener(v -> {
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startHumSearch();
+            } else {
+                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQUEST_HUM);
+            }
+        });
+    }
 
+    private void startHumSearch() {
+        hideKeyboard(); // the dialog sits over the list, not half under the keyboard
+        HumSearch.start(this, song -> {
+            setQueryText(song);
+            submitSearch(song);
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_HUM) {
+            if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startHumSearch();
+            } else {
+                android.widget.Toast.makeText(this, R.string.mobile_search_hum_mic, android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void launchVoiceRecognition() {
+        // Issue #558: no SpeechRecognizer gate. Phones without Google (HONOR, China) can have
+        // a voice input activity but no RecognitionService, and the gate sent them to the keyboard.
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.mobile_search_hint));
@@ -1534,16 +1631,9 @@ public class MobileSearchActivity extends MobileActivity
         try {
             startActivityForResult(intent, REQUEST_VOICE);
         } catch (ActivityNotFoundException e) {
-            // No voice activity to handle the intent: fall back to text input.
+            // No voice activity to handle the intent: say so, fall back to text input.
+            android.widget.Toast.makeText(this, R.string.mobile_search_no_voice, android.widget.Toast.LENGTH_LONG).show();
             showKeyboard();
-        }
-    }
-
-    private boolean isRecognitionAvailable() {
-        try {
-            return SpeechRecognizer.isRecognitionAvailable(this);
-        } catch (NullPointerException e) {
-            return false;
         }
     }
 

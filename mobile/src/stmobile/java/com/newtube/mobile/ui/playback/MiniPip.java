@@ -118,6 +118,16 @@ public final class MiniPip {
         return false;
     }
 
+    /** An entering host already moved to its PiP task, out of {@code taskId}: that task is what Home left behind. */
+    public static boolean isHostEnteringFrom(int taskId) {
+        for (MiniPip pip : sAll) {
+            if (!pip.mPinned && pip.isPinned() && pip.mHost.getTaskId() != taskId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The app reopened (launcher, recents) while Home floats: the player's task came forward alone.
      * Expand Home's window instead: Android puts Home back in the app's task over the player, the
@@ -292,6 +302,9 @@ public final class MiniPip {
             card.setStrokeWidth(0);
         }
         setChromeVisible(false);
+        if (mCard instanceof MaterialCardView) {
+            MiniSize.fill((MaterialCardView) mCard);
+        }
     }
 
     private void setChromeVisible(boolean visible) {
@@ -325,6 +338,7 @@ public final class MiniPip {
             mCard.setTranslationX(mSavedX);
             mCard.setTranslationY(mSavedY);
             mSavedLp = null;
+            MiniSize.apply(mHost); // the type's glass and window, which fill() took off
             shrinkBack(fullW, fullH);
         }
         setChromeVisible(true);
@@ -447,6 +461,11 @@ public final class MiniPip {
                 new Intent(MobilePlaybackActivity.ACTION_PIP_AUDIO).setPackage(mHost.getPackageName()),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new RemoteAction(Icon.createWithResource(mHost, R.drawable.ic_player_headphones), label, label, intent);
+    }
+
+    /** Host destroyed, possibly still in PiP where onModeChanged(false) never came: drop the receiver. */
+    public void release() {
+        watchAudio(false);
     }
 
     private void watchAudio(boolean on) {

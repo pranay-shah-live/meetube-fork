@@ -1,5 +1,7 @@
 package com.newtube.mobile.ui.playback;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -8,8 +10,10 @@ import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -23,8 +27,12 @@ import androidx.annotation.Nullable;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.RequestBuilder;
+import com.bumptech.glide.load.DataSource;
 import com.bumptech.glide.load.DecodeFormat;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -72,15 +80,24 @@ final class ShortsOverlay {
 
         void openShortsDescription();
 
-        void seekShortTo(long positionMs);
+        /** The seek line is dragged: the short itself shows the finger's frame (Seek preview quality). */
+        void startShortScrub(long positionMs);
+
+        void moveShortScrub(long positionMs);
+
+        /** Let go: play on from here. */
+        void endShortScrub(long positionMs);
 
         void exitShorts();
 
         /** Mutes the shorts (or unmutes them); true when they are now muted. */
         boolean toggleShortsMute();
 
-        /** The player crops the short to fill its box (the zoom setting), rather than showing it whole. */
-        boolean shortFillsBox();
+        /**
+         * The player crops a short of this shape (width / height, 0 when unknown) to fill its box,
+         * rather than showing it whole.
+         */
+        boolean shortFillsBox(float aspect);
 
         void openShortsSearch();
     }
@@ -102,6 +119,16 @@ final class ShortsOverlay {
     }
 
     private static final long OUT_MS = 220;
+    /** Issue #612: a flick's slide away takes the finger's speed, up to this long. */
+    private static final long OUT_MAX_MS = 320;
+    /** A flick this soon after the last one is rapid swiping: it takes the quick slide, not the finger's. */
+    private static final long RAPID_MS = 1000;
+    private long mPagedAt = -RAPID_MS;
+    /**
+     * Issue #612: the swipe is claimed only past twice the touch slop, and the short used to jump that
+     * far at once. The finger's travel until the claim is left out, so the short starts from where it is.
+     */
+    private float mDragFrom = Float.NaN;
     private static final long IN_MS = 240;
     private static final float FLING_PX_PER_S = 1200f;
     /** No neighbour to page to: the drag gives a quarter of the finger's travel. */
@@ -121,6 +148,8 @@ final class ShortsOverlay {
     private static final int QUEUE_LOW = 8;
 
     private final View mOverlay;
+    /** Every button, line and scrim of the overlay: all of it but the peek. */
+    private final View mChrome;
     private final View mVideo;
     private final TextView mChannel;
     private final TextView mTitle;
@@ -130,6 +159,15 @@ final class ShortsOverlay {
     private final TextView mSubscribe;
     private final TextView mSeekTime;
     private final ImageView mLikeIcon;
+    private final ImageView mDislikeIcon;
+    private boolean mLiked;
+    private boolean mDisliked;
+    /** When Like / Dislike was last tapped (Like: or the short double tapped): only a tap animates its icon. */
+    private long mLikeTapAt;
+    private long mDislikeTapAt;
+    @Nullable private AnimatorSet mCrack;
+    /** Settings > Player buttons > Shorts: the side column on the left, for left-handed use. */
+    private boolean mActionsLeft;
     private final ImageView mAvatar;
     private final ImageView mFlash;
     private final ImageView mHeart;
@@ -143,6 +181,9 @@ final class ShortsOverlay {
     /** The paged-to short whose first frame the peek still shows, until the player's own lands. */
     @Nullable
     private String mPeekCoverId;
+    /** The paged-to short whose own picture came up while the old one was still sliding away. */
+    @Nullable
+    private String mPictureUpId;
     private final Runnable mUncover = this::uncover;
     /** Where the peek's frame waits while unused: far off screen, but laid out and drawn. */
     private static final float PARKED = 100_000f;
@@ -181,6 +222,7 @@ final class ShortsOverlay {
 
     ShortsOverlay(@NonNull View root, @NonNull View video, @NonNull Host host, @NonNull Watch watch) {
         mOverlay = root.findViewById(R.id.mobile_shorts_overlay);
+        mChrome = root.findViewById(R.id.mobile_shorts_chrome);
         mVideo = video;
         mHost = host;
         mWatch = watch;
@@ -192,6 +234,7 @@ final class ShortsOverlay {
         mSubscribe = root.findViewById(R.id.mobile_shorts_subscribe);
         mSeekTime = root.findViewById(R.id.mobile_shorts_seek_time);
         mLikeIcon = root.findViewById(R.id.mobile_shorts_like);
+        mDislikeIcon = root.findViewById(R.id.mobile_shorts_dislike);
         mAvatar = root.findViewById(R.id.mobile_shorts_avatar);
         mFlash = root.findViewById(R.id.mobile_shorts_flash);
         mHeart = root.findViewById(R.id.mobile_shorts_heart);
@@ -205,8 +248,8 @@ final class ShortsOverlay {
         mProgress = root.findViewById(R.id.mobile_shorts_progress);
         ShortsSeen.load(root.getContext());
 
-        forward(R.id.mobile_shorts_like, watch.like);
-        forward(R.id.mobile_shorts_dislike, watch.dislike);
+        forward(R.id.mobile_shorts_like, watch.like, () -> mLikeTapAt = android.os.SystemClock.uptimeMillis());
+        forward(R.id.mobile_shorts_dislike, watch.dislike, () -> mDislikeTapAt = android.os.SystemClock.uptimeMillis());
         forward(R.id.mobile_shorts_share, watch.share);
         forward(R.id.mobile_shorts_save, watch.save);
         forward(R.id.mobile_shorts_download, watch.download);
@@ -239,6 +282,7 @@ final class ShortsOverlay {
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 if (fromUser) {
                     mSeekTime.setText(time(progress * mDurationMs / 1000) + " / " + time(mDurationMs));
+                    mHost.moveShortScrub(progress * mDurationMs / 1000);
                 }
             }
 
@@ -248,6 +292,7 @@ final class ShortsOverlay {
                 bar.getThumb().setAlpha(255);
                 mSeekTime.setVisibility(View.VISIBLE);
                 showChrome(false); // YouTube clears the text while you scrub
+                mHost.startShortScrub(bar.getProgress() * mDurationMs / 1000);
             }
 
             @Override
@@ -256,9 +301,7 @@ final class ShortsOverlay {
                 bar.getThumb().setAlpha(mPausedShown ? 255 : 0);
                 mSeekTime.setVisibility(View.GONE);
                 showChrome(true);
-                if (mDurationMs > 0) {
-                    mHost.seekShortTo(bar.getProgress() * mDurationMs / 1000);
-                }
+                mHost.endShortScrub(bar.getProgress() * mDurationMs / 1000);
             }
         });
 
@@ -271,6 +314,49 @@ final class ShortsOverlay {
                 : mComments.getContext().getString(R.string.mobile_comments_title), currentId()));
         mirror(watch.meta, text -> meta.show(text, currentId()));
         mirror(watch.subscribeLabel, mSubscribe::setText);
+    }
+
+    /**
+     * Loads a short's still, framed exactly as the player will frame that short, or the framing
+     * snapped when the video replaced it. By the still's own shape (oar2 is the short's): the short
+     * on screen before it may be square and this one tall.
+     */
+    static void showStill(@NonNull RequestBuilder<Drawable> still, @NonNull ImageView view, @NonNull Host host) {
+        frameStill(view, 0f, host);
+        still.listener(new RequestListener<Drawable>() {
+            @Override
+            public boolean onLoadFailed(@Nullable GlideException e, @Nullable Object model,
+                    @NonNull Target<Drawable> target, boolean first) {
+                return false;
+            }
+
+            @Override
+            public boolean onResourceReady(@NonNull Drawable picture, @NonNull Object model,
+                    Target<Drawable> target, @NonNull DataSource source, boolean first) {
+                if (picture.getIntrinsicHeight() > 0) {
+                    frameStill(view, (float) picture.getIntrinsicWidth() / picture.getIntrinsicHeight(), host);
+                }
+                return false;
+            }
+        }).into(view);
+    }
+
+    private static void frameStill(ImageView view, float aspect, Host host) {
+        view.setScaleType(host.shortFillsBox(aspect) ? ImageView.ScaleType.CENTER_CROP
+                : pinnedTop(view, aspect) ? ImageView.ScaleType.FIT_START : ImageView.ScaleType.FIT_CENTER);
+    }
+
+    private static boolean pinnedTop(View box, float aspect) {
+        return box.getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE
+                && pinnedTop(box.getWidth(), box.getHeight(), aspect);
+    }
+
+    /**
+     * A whole short upright sits at the top of its box only when it (nearly) fills it, a shorter one
+     * is centred (MobilePlaybackActivity.pinShortTop). A shape not known yet counts as tall.
+     */
+    static boolean pinnedTop(int width, int height, float aspect) {
+        return aspect <= 0 || width <= 0 || height <= 0 || height - width / aspect < height * 0.12f;
     }
 
     /** The portrait still of a short - one request shape for the peek, its preload and the host's still. */
@@ -329,8 +415,16 @@ final class ShortsOverlay {
     /**
      * The player's own first frame of {@code videoId} is on screen: the peek's stand-in goes.
      * True when it stood in (the caller drops its thumbnail at once, not in a fade over the video).
+     *
+     * <p>A preloaded short gets here before the slide is over, under the old one's frozen frame. The
+     * peek must not cover it then: it stood paused over the playing short for ~400 ms (until the next
+     * peek was prepared), then the picture jumped.
      */
     boolean onPictureVisible(@Nullable String videoId) {
+        if (mPaging && mPagedOpen && mPeekVideo != null && mPeekVideo.videoId.equals(videoId)) {
+            mPictureUpId = videoId;
+            return true;
+        }
         if (mPeekCoverId != null && mPeekCoverId.equals(videoId)) {
             uncover();
             return true;
@@ -467,6 +561,77 @@ final class ShortsOverlay {
 
     void setLiked(boolean liked) {
         mLikeIcon.setImageResource(liked ? R.drawable.ic_meetune_heart_filled : R.drawable.ic_meetune_heart);
+        mLikeIcon.setSelected(liked);
+        if (liked != mLiked && justTapped(mLikeTapAt)) {
+            mLikeTapAt = 0;
+            if (liked) {
+                popLike();
+            } else {
+                settle(mLikeIcon);
+            }
+        }
+        mLiked = liked;
+    }
+
+    /** The broken heart fills while the short is disliked, as the heart does while it is liked. */
+    void setDisliked(boolean disliked) {
+        mDislikeIcon.setImageResource(disliked ? R.drawable.ic_meetune_heart_broken_filled
+                : R.drawable.ic_meetune_heart_broken);
+        mDislikeIcon.setSelected(disliked);
+        if (disliked != mDisliked && justTapped(mDislikeTapAt)) {
+            mDislikeTapAt = 0;
+            if (disliked) {
+                crackDislike();
+            } else {
+                settle(mDislikeIcon);
+            }
+        }
+        mDisliked = disliked;
+    }
+
+    /** A state that changes within 2 s of its tap is that tap's (a refused like, signed out, never comes). */
+    private static boolean justTapped(long tapAt) {
+        return tapAt != 0 && android.os.SystemClock.uptimeMillis() - tapAt < 2000;
+    }
+
+    /** Like: the heart springs in from small, past full size and back, as it fills. */
+    private void popLike() {
+        mLikeIcon.animate().cancel();
+        mLikeIcon.setScaleX(0.55f);
+        mLikeIcon.setScaleY(0.55f);
+        mLikeIcon.setRotation(-14f);
+        mLikeIcon.animate().scaleX(1f).scaleY(1f).rotation(0f).setStartDelay(0).setDuration(420)
+                .setInterpolator(new OvershootInterpolator(3f)).start();
+    }
+
+    /** Dislike: the broken heart dips and shudders, as if it cracked. */
+    private void crackDislike() {
+        View icon = mDislikeIcon;
+        icon.animate().cancel();
+        if (mCrack != null) {
+            mCrack.cancel();
+        }
+        float dp = icon.getResources().getDisplayMetrics().density;
+        AnimatorSet crack = new AnimatorSet();
+        crack.playTogether(
+                ObjectAnimator.ofFloat(icon, View.ROTATION, 0f, -16f, 12f, -8f, 4f, 0f),
+                ObjectAnimator.ofFloat(icon, View.SCALE_X, 1f, 0.75f, 1.12f, 1f),
+                ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1f, 0.75f, 1.12f, 1f),
+                ObjectAnimator.ofFloat(icon, View.TRANSLATION_Y, 0f, 4 * dp, 0f));
+        crack.setDuration(500);
+        crack.start();
+        mCrack = crack;
+    }
+
+    /** Undone: a small press back to size, nothing more. */
+    private static void settle(View icon) {
+        icon.animate().cancel();
+        icon.setRotation(0f);
+        icon.setTranslationY(0f);
+        icon.setScaleX(0.85f);
+        icon.setScaleY(0.85f);
+        icon.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(180)
+                .setInterpolator(new DecelerateInterpolator()).start();
     }
 
     void setSubscribed(boolean subscribed) {
@@ -590,6 +755,7 @@ final class ShortsOverlay {
      * curve: a chained animate() keeps the last ones, and the old 250 ms delay stuck to the next tap.
      */
     void popHeart() {
+        mLikeTapAt = android.os.SystemClock.uptimeMillis(); // the double tap likes: the column's heart pops too
         float dp = mHeart.getResources().getDisplayMetrics().density;
         android.view.animation.Interpolator spring = new OvershootInterpolator(1.4f);
         android.view.animation.Interpolator ease = new DecelerateInterpolator(1.8f);
@@ -625,6 +791,20 @@ final class ShortsOverlay {
                 .setStartDelay(60).setDuration(560).setInterpolator(ease).start();
     }
 
+    /**
+     * A swipe was just claimed, {@code dy} from its touch: the short starts following from there. At
+     * once, not on the next move: a quick flick can lift before one, and it paged nowhere.
+     */
+    void startDrag(float dy) {
+        mDragFrom = Float.NaN;
+        drag(dy);
+    }
+
+    /** The short is off its place: under the finger, sliding away or back. */
+    boolean isSliding() {
+        return mPaging || mPeekDir != 0;
+    }
+
     /** The short follows the finger; the neighbour's thumbnail comes in behind it. */
     void drag(float dy) {
         int dir = dy < 0 ? 1 : dy > 0 ? -1 : 0; // finger up: the next short comes up from below
@@ -632,10 +812,18 @@ final class ShortsOverlay {
             mVideo.animate().cancel(); // a new swipe inside the slide: land the last one first
             endPaging();
         }
+        if (Float.isNaN(mDragFrom)) {
+            mDragFrom = dy;
+        }
+        dy -= mDragFrom;
         if (dir != mPeekDir) {
             showPeek(dir);
         }
         mVideo.animate().cancel();
+        // Issue #686: that cancel also stops the swell back from closed comments halfway; left
+        // there, every short after it played in that smaller box.
+        mVideo.setScaleX(1f);
+        mVideo.setScaleY(1f);
         mVideo.setTranslationY(mPeekVideo != null ? dy : dy * RUBBER_BAND);
     }
 
@@ -646,7 +834,11 @@ final class ShortsOverlay {
     /** {@code swiped}: a finger paged it (a tick), not a short that ended (issue #134). */
     private void release(float dy, float yVelocity, boolean swiped) {
         float height = Math.max(1, mVideo.getHeight());
-        boolean far = Math.abs(dy) > height * 0.18f;
+        boolean far = Math.abs(dy) > height * 0.18f; // the finger's whole travel, not the short's
+        if (!Float.isNaN(mDragFrom) && dy != 0) {
+            dy = Math.signum(dy) * Math.max(1f, Math.abs(dy - mDragFrom)); // the way the short moved, same side
+        }
+        mDragFrom = Float.NaN;
         boolean fling = Math.abs(yVelocity) > FLING_PX_PER_S && Math.signum(yVelocity) == Math.signum(dy);
         if (dy == 0 || mPeekVideo == null || !(far || fling)) {
             mVideo.animate().translationY(0f).setDuration(IN_MS).setInterpolator(new DecelerateInterpolator())
@@ -660,6 +852,15 @@ final class ShortsOverlay {
         }
         float left = 1f - Math.min(1f, Math.abs(mVideo.getTranslationY()) / height);
         long duration = Math.max(90, (long) (OUT_MS * left));
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean rapid = now - mPagedAt < RAPID_MS;
+        mPagedAt = now;
+        if (fling && !rapid) {
+            // Issue #612: the slide starts at the finger's speed (a decelerating slide starts at twice
+            // its average), not 2 to 4 times faster as the fixed 220 ms did; a slow lift keeps it.
+            long matched = (long) (2000f * height * left / Math.abs(yVelocity));
+            duration = Math.max(duration, Math.min(OUT_MAX_MS, matched));
+        }
         // The next short opens while the old one is still sliding away (it used to start only once
         // the slide was over, so every swipe waited the slide plus the open). Not at the very lift:
         // the open's main-thread work would stutter the slide where it moves fastest. At 40% of the
@@ -728,7 +929,10 @@ final class ShortsOverlay {
         // MEETUBE(shorts peek): a real frame that came in with the swipe stays over the paged-to
         // short until the player's own first frame of it (onPictureVisible). A frame still standing
         // in for the LAST paged-to short (a swipe inside its open) is not this one: park it.
-        boolean frame = mPeekCoverId == null && mPeekVideo != null && mPeekFrame.getTranslationY() != PARKED;
+        boolean frame = mPeekCoverId == null && mPeekVideo != null && mPeekFrame.getTranslationY() != PARKED
+                && needsCover(mPeekVideo.videoId, mPictureUpId);
+        com.liskovsoft.smartyoutubetv2.common.misc.NetPath.log("shorts-paged cover=" + (frame ? "peek" : mPictureUpId != null ? "none" : "thumb"));
+        mPictureUpId = null;
         mOverlay.removeCallbacks(mUncover);
         mPeekCoverId = frame ? mPeekVideo.videoId : null;
         mPeekFrame.setTranslationY(frame ? 0f : PARKED);
@@ -748,6 +952,11 @@ final class ShortsOverlay {
         }
     }
 
+    /** The paged-to short needs the peek over it only until its own picture is up. */
+    static boolean needsCover(@Nullable String pagedTo, @Nullable String pictureUp) {
+        return pagedTo != null && !pagedTo.equals(pictureUp);
+    }
+
     /**
      * MEETUBE(issue #265): sideways the window is too short for the like column, which grew up over
      * the download / mute / search row. It shrinks from its bottom-right corner just enough to stay
@@ -755,15 +964,17 @@ final class ShortsOverlay {
      */
     private void fitActionsBelowTopRow(float density) {
         View actions = mOverlay.findViewById(R.id.mobile_shorts_actions);
-        View topRow = (View) mOverlay.findViewById(R.id.mobile_shorts_download).getParent();
+        View rightRow = (View) mOverlay.findViewById(R.id.mobile_shorts_download).getParent();
+        View leftRow = (View) mOverlay.findViewById(R.id.mobile_shorts_back).getParent();
         actions.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int height = b - t;
             if (height <= 0) {
                 return;
             }
+            View topRow = mActionsLeft ? leftRow : rightRow; // the column shrinks under the row on its side
             float room = b - topRow.getBottom() - 8 * density;
             float scale = Math.max(0.5f, Math.min(1f, room / height));
-            v.setPivotX(r - l);
+            v.setPivotX(mActionsLeft ? 0 : r - l);
             v.setPivotY(height);
             v.setScaleX(scale);
             v.setScaleY(scale);
@@ -807,9 +1018,51 @@ final class ShortsOverlay {
         arrange(mOverlay.findViewById(R.id.mobile_shorts_actions), WatchLook.KEY_SHORTS_SIDE, WatchLook.SHORTS_SIDE, true);
         arrange((android.view.ViewGroup) mOverlay.findViewById(R.id.mobile_shorts_download).getParent(),
                 WatchLook.KEY_SHORTS_TOP, WatchLook.SHORTS_TOP, false);
+        placeSide();
         if (!mPausedShown) {
             mOverlay.findViewById(R.id.mobile_shorts_mute).setVisibility(View.GONE); // paused-only, as YouTube's
         }
+    }
+
+    /** The side column on the left (left-handed) or the right, the text across from it; its buttons spaced. */
+    private void placeSide() {
+        Context context = mOverlay.getContext();
+        float dp = context.getResources().getDisplayMetrics().density;
+        mActionsLeft = WatchLook.shortsLeft(context);
+        ViewGroup actions = mOverlay.findViewById(R.id.mobile_shorts_actions);
+        FrameLayout.LayoutParams column = (FrameLayout.LayoutParams) actions.getLayoutParams();
+        column.gravity = Gravity.BOTTOM | (mActionsLeft ? Gravity.START : Gravity.END);
+        View info = mOverlay.findViewById(R.id.mobile_shorts_info);
+        ViewGroup.MarginLayoutParams text = (ViewGroup.MarginLayoutParams) info.getLayoutParams();
+        text.setMarginStart(Math.round((mActionsLeft ? 80 : 16) * dp));
+        text.setMarginEnd(Math.round((mActionsLeft ? 16 : 80) * dp));
+        // Issue #604: with the buttons on the left the text is mirrored too, the avatar at the far edge
+        // and Subscribe next to the buttons.
+        ((android.widget.LinearLayout) info).setGravity(mActionsLeft ? Gravity.END : Gravity.START);
+        // Issue #647: the row is reordered, not set to RTL; the app has no supportsRtl, so an RTL
+        // layout direction is ignored and the row stayed avatar, name, Subscribe.
+        ViewGroup row = (ViewGroup) mAvatar.getParent();
+        View channel = row.findViewById(R.id.mobile_shorts_channel);
+        View subscribe = row.findViewById(R.id.mobile_shorts_subscribe);
+        View[] order = mActionsLeft ? new View[] {subscribe, channel, mAvatar} : new View[] {mAvatar, channel, subscribe};
+        int[] gaps = mActionsLeft ? new int[] {0, 10, 8} : new int[] {0, 8, 10};
+        row.removeAllViews();
+        for (int i = 0; i < order.length; i++) {
+            ((ViewGroup.MarginLayoutParams) order[i].getLayoutParams()).setMarginStart(Math.round(gaps[i] * dp));
+            row.addView(order[i]);
+        }
+        int gap = Math.round(WatchLook.shortsGap(context) * dp);
+        boolean first = true;
+        for (int i = 0; i < actions.getChildCount(); i++) {
+            View child = actions.getChildAt(i);
+            if (!(child instanceof ImageView) || child.getVisibility() == View.GONE) {
+                continue; // the labels ride under their buttons
+            }
+            ((ViewGroup.MarginLayoutParams) child.getLayoutParams()).topMargin = first ? 0 : gap;
+            first = false;
+        }
+        actions.requestLayout();
+        info.requestLayout();
     }
 
     /** Moves each button (with the label under it, in the column) to the end in the saved order. */
@@ -837,8 +1090,8 @@ final class ShortsOverlay {
 
     /** MEETUBE(shorts): a held short shows only itself - every button and line fades until the finger lifts. */
     void setClean(boolean clean) {
-        mOverlay.animate().cancel();
-        mOverlay.animate().alpha(clean ? 0f : 1f).setDuration(150).start();
+        mChrome.animate().cancel();
+        mChrome.animate().alpha(clean ? 0f : 1f).setDuration(150).start();
     }
 
     private void showChrome(boolean show) {
@@ -857,24 +1110,10 @@ final class ShortsOverlay {
             return;
         }
         mOverlay.removeCallbacks(mHidePeek);
-        // Framed exactly as the player frames the short, or the framing snapped when the video
-        // replaced the peek: cropped only when the player crops (the zoom setting), and whole one
-        // pinned to the top upright (MobilePlaybackActivity.pinShortTop), centred sideways.
-        boolean fill = mHost.shortFillsBox();
-        boolean top = mPeek.getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE;
-        android.graphics.drawable.Drawable still = mPeek.getDrawable();
-        if (top && still != null && still.getIntrinsicWidth() > 0 && mPeek.getWidth() > 0 && mPeek.getHeight() > 0) {
-            // As pinShortTop: only a (nearly) full-height short sits at the top, a shorter one centred.
-            float shown = (float) mPeek.getWidth() * still.getIntrinsicHeight() / still.getIntrinsicWidth();
-            top = mPeek.getHeight() - shown < mPeek.getHeight() * 0.12f;
-        }
-        mPeek.setScaleType(fill ? ImageView.ScaleType.CENTER_CROP
-                : top ? ImageView.ScaleType.FIT_START : ImageView.ScaleType.FIT_CENTER);
-        mPeekPlayer.setCrop(fill, top);
         float height = mVideo.getHeight();
         mPeek.setTranslationY(dir > 0 ? height : -height);
         mPeek.setVisibility(View.VISIBLE);
-        portrait(mPeek.getContext(), mPeekVideo.videoId).into(mPeek);
+        showStill(portrait(mPeek.getContext(), mPeekVideo.videoId), mPeek, mHost);
         syncPeekFrame();
     }
 
@@ -884,6 +1123,10 @@ final class ShortsOverlay {
             return; // still standing in for the short on screen (the same picture as under it)
         }
         boolean show = mPeekVideo != null && mPeekPlayer.hasFrame(mPeekVideo.videoId);
+        if (show) {
+            float aspect = mPeekPlayer.aspect();
+            mPeekPlayer.setCrop(mHost.shortFillsBox(aspect), pinnedTop(mPeekFrame, aspect));
+        }
         mPeekFrame.setTranslationY(show ? mPeek.getTranslationY() : PARKED);
     }
 
@@ -931,6 +1174,9 @@ final class ShortsOverlay {
             return;
         }
         // MEETUBE(issue #227): a Home shelf's queue grows from the Shorts feed; Home itself has no page for it.
+        if (queue.size() == 1) {
+            com.newtube.mobile.ui.common.ShortsFeedTail.arm(); // a lone short (a /shorts/ link): the feed follows it
+        }
         if (!com.newtube.mobile.ui.common.ShortsFeedTail.extend() && last != mPagedFrom) {
             mPagedFrom = last; // one request per page
             BrowsePresenter.instance(mOverlay.getContext().getApplicationContext()).onScrollEnd(last);
@@ -1055,13 +1301,24 @@ final class ShortsOverlay {
                 return;
             }
             mShownFor = videoId;
+            if (!com.newtube.mobile.ui.settings.PlayerPages.shortsCountUp(mView.getContext())) {
+                mView.setText(text);
+                com.newtube.mobile.ui.common.Motion.frostInTogether(mView); // Settings: blurs in instead
+                return;
+            }
             String num = m.group();
             // the last separator is a decimal mark unless three digits follow it ("1,234" vs "2,7")
             int sep = Math.max(num.lastIndexOf('.'), num.lastIndexOf(','));
             int decimals = sep >= 0 && num.length() - sep - 1 != 3 ? num.length() - sep - 1 : 0;
             char point = decimals > 0 ? num.charAt(sep) : '.';
             char group = decimals == 0 && sep >= 0 ? num.charAt(sep) : point == '.' ? ',' : '.';
-            double target = Double.parseDouble(num.replace(String.valueOf(group), "").replace(point, '.'));
+            double target;
+            try {
+                target = Double.parseDouble(num.replace(String.valueOf(group), "").replace(point, '.'));
+            } catch (NumberFormatException e) { // "1.2.3", "1,234.567": not a number after all
+                mView.setText(text);
+                return;
+            }
             String format = (num.indexOf(group) >= 0 ? "%,." : "%.") + decimals + "f";
             CharSequence before = text.subSequence(0, m.start());
             CharSequence after = text.subSequence(m.end(), text.length());
@@ -1162,11 +1419,20 @@ final class ShortsOverlay {
     }
 
     private void forward(int id, @Nullable View target) {
+        forward(id, target, null);
+    }
+
+    private void forward(int id, @Nullable View target, @Nullable Runnable tapped) {
         View button = mOverlay.findViewById(id);
         if (target == null) {
             button.setVisibility(View.GONE);
         } else {
-            button.setOnClickListener(v -> target.performClick());
+            button.setOnClickListener(v -> {
+                if (tapped != null) {
+                    tapped.run();
+                }
+                target.performClick();
+            });
         }
     }
 }

@@ -33,7 +33,7 @@ import java.util.Objects;
  * down folds the bar into the open tab's circle and Search's with the pill between them, and
  * scrolling up (or tapping the tab's circle) unfolds it. OG Mode's docked bar never folds.
  */
-final class MeeTuneMiniPill {
+public final class MeeTuneMiniPill {
     private final Activity mActivity;
     private final View mPill;
     private final View mTab;
@@ -68,6 +68,10 @@ final class MeeTuneMiniPill {
             mPill.postDelayed(this, 250);
         }
     };
+    /** The link's song never came (offline, or gone back from): the last one after all. */
+    private final Runnable mAfterLink = this::refresh;
+    /** When the docked player last had a song. */
+    private long mSongAt;
     @Nullable
     private android.graphics.drawable.Drawable mRingArt;
     private final Player.Listener mListener = new Player.Listener() {
@@ -154,7 +158,7 @@ final class MeeTuneMiniPill {
         mPlay.setOnTouchListener(mSwipe); // a swipe that starts on the buttons skips too
         mNext.setOnTouchListener(mSwipe);
         mPill.setOnClickListener(v -> {
-            if (!MiniPlayerBridge.isActive()) {
+            if (mResuming || !MiniPlayerBridge.isActive()) {
                 if (mResuming) {
                     Haptics.click(v);
                     // The player grows its cover out of the pill's, like a song tapped in a list.
@@ -196,6 +200,17 @@ final class MeeTuneMiniPill {
             Motion.pop(v);
             fold(false);
             search.run();
+        });
+        // The first frame has the pill in its place already: placed only by the post below, a cold start's
+        // busy first second showed it across the bottom, over the bar.
+        navGlass.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (navGlass.getHeight() == 0) return true;
+                navGlass.getViewTreeObserver().removeOnPreDrawListener(this);
+                place();
+                return !mPill.isLayoutRequested(); // moved: laid out once more, then drawn
+            }
         });
         navGlass.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(this::place));
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -251,6 +266,7 @@ final class MeeTuneMiniPill {
 
     void release() {
         mPill.removeCallbacks(mTick);
+        mPill.removeCallbacks(mAfterLink);
         MeeTune.setPill(null, null, null);
         if (mPlayer != null) mPlayer.removeListener(mListener);
         mPlayer = null;
@@ -332,14 +348,18 @@ final class MeeTuneMiniPill {
                 ? R.drawable.ic_meetune_heart_filled : R.drawable.ic_meetune_heart);
     }
 
+    void refreshLike() {
+        showLike();
+    }
+
     private void fill(Video video, boolean playing) {
         if (!Objects.equals(video.videoId, mVideoId)) {
             if (mVideoId != null && mPill.isShown()) mRing.lap();
             mVideoId = video.videoId;
             mVideo = video;
-            showLike();
             if (MeeTune.miniLike(mActivity)) MeeTune.checkLike(mActivity, mVideoId, this::showLike);
         }
+        showLike();
         if (MeeTune.miniLike(mActivity) == (mNext.getVisibility() == View.GONE)) place(); // the switch in Settings flipped
         boolean changed = !android.text.TextUtils.equals(mTitle.getText(), video.title);
         mTitle.setText(video.title);
@@ -417,7 +437,7 @@ final class MeeTuneMiniPill {
         mMorph.start();
     }
 
-    static final class ProgressRing extends android.graphics.drawable.Drawable {
+    public static final class ProgressRing extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint mPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF mOval = new android.graphics.RectF();
         private final int mDp;
@@ -436,7 +456,7 @@ final class MeeTuneMiniPill {
         @Nullable
         private android.animation.ValueAnimator mLapAnim;
 
-        ProgressRing(int dp, int ink) {
+        public ProgressRing(int dp, int ink) {
             mDp = dp;
             mInk = ink;
             mColor = ink;
@@ -444,12 +464,12 @@ final class MeeTuneMiniPill {
             mPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
         }
 
-        void setColor(int accent) {
+        public void setColor(int accent) {
             mColor = accent == 0 ? mInk : accent;
             invalidateSelf();
         }
 
-        void setLevel(float level, boolean playing) {
+        public void setLevel(float level, boolean playing) {
             level = Math.max(0f, Math.min(1f, level));
             if (Math.abs(level - mLevel) < 0.0005f && playing == mPlaying) return;
             mLevel = level;
@@ -572,14 +592,29 @@ final class MeeTuneMiniPill {
 
     private boolean refresh() {
         if (mFlight) return true; // the player is landing here: fly() keeps the pill up
+        if (mPill.getVisibility() != View.VISIBLE && MeeTune.openingLink()) { // its song goes to the player, no last song before it
+            mPill.removeCallbacks(mAfterLink);
+            mPill.postDelayed(mAfterLink, 1_000);
+            return false;
+        }
         Video video = MiniPlayerBridge.getVideo();
         boolean music = video != null && MeeTune.isMusic(video) && MeeTune.musicPlayer(mActivity);
         mResuming = false;
-        if (!music && video == null && MeeTune.musicPlayer(mActivity)) {
+        if (!music && MeeTune.musicPlayer(mActivity)) {
             org.json.JSONObject saved = MeeTune.resumeState(mActivity);
-            if (saved != null) { // closed while paused (or a restart since): the last song, where it was
+            if (saved != null) { // closed while paused (or a MeeTube video is parked): the last song, where it was
+                Video last = MeeTune.resumeVideo(saved);
+                if (mPill.getVisibility() == View.VISIBLE && !Objects.equals(last.videoId, mVideoId)
+                        && android.os.SystemClock.elapsedRealtime() - mSongAt < 1_000) {
+                    // A song just started here is moving to the full player, not saved as the last one yet:
+                    // the pill flashed back to the song before it as the player opened.
+                    mPill.removeCallbacks(mAfterLink);
+                    mPill.postDelayed(mAfterLink, 1_000);
+                    return true;
+                }
                 mResuming = true;
-                fill(MeeTune.resumeVideo(saved), false);
+                showVideo(null, false);
+                fill(last, false);
                 long duration = saved.optLong("dur");
                 mRing.setLevel(duration > 0 ? saved.optLong("pos") / (float) duration : 0f, false);
                 if (mPill.getVisibility() != View.VISIBLE) {
@@ -600,6 +635,7 @@ final class MeeTuneMiniPill {
             }
             return false;
         }
+        mSongAt = android.os.SystemClock.elapsedRealtime();
         ExoPlayer player = MiniPlayerBridge.getPlayer();
         fill(video, player != null && player.getPlayWhenReady());
         // Only while docked: open, the player's own card has the picture (taking it here froze that card).
@@ -731,18 +767,36 @@ final class MeeTuneMiniPill {
                 : gone >= 1f ? View.INVISIBLE : View.VISIBLE); // its taps stop once it has faded
     }
 
+    /** Dragged down (issue #533): the song stops and the pill goes, not to come back with it. */
+    private void dismiss() {
+        ExoPlayer player = mResuming ? null : MiniPlayerBridge.getPlayer();
+        MeeTune.forgetResume(mActivity, mVideoId);
+        if (player != null) {
+            player.setPlayWhenReady(false);
+            MiniPlayerBridge.close();
+        }
+        mSongAt = 0;
+        refresh();
+        mPill.setTranslationY(0f);
+        mPill.setAlpha(1f);
+    }
+
     /**
-     * The pill can't be swiped away; sideways it skips songs like a carousel. The row (cover, name,
-     * buttons) follows the finger inside the glass, which stays put: moving the glass re-blurred it
-     * every frame. Let go short of a quarter of the width and it springs home; past it (or flung)
-     * the row flies out that way, the song changes (left: next, right: the one before) and the new
-     * one's row springs in from the other side once its name is there. A tap stays a tap.
+     * Dragged down, the pill follows the finger and closes ({@link #dismiss}). Sideways it skips
+     * songs like a carousel: the row (cover, name, buttons) follows the finger inside the glass, which
+     * stays put (moving it re-blurred it every frame). Let go short of a quarter of the width and it
+     * springs home; past it (or flung) the row flies out that way, the song changes (left: next,
+     * right: the one before) and the new one's row springs in from the other side once its name is
+     * there. A tap stays a tap.
      */
     private final class SwipeSkip implements View.OnTouchListener {
         private final View mRow;
         private final androidx.dynamicanimation.animation.SpringAnimation mSpring;
         private float mDownX;
+        private float mDownY;
         private boolean mDragging;
+        /** This drag went down, not sideways: it closes the pill. */
+        private boolean mDown;
         @Nullable
         private android.view.VelocityTracker mVelocity;
         /** The side the next song's row comes in from (+1 right, -1 left), 0 when none is due. */
@@ -793,6 +847,7 @@ final class MeeTuneMiniPill {
             switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     mDownX = event.getRawX();
+                    mDownY = event.getRawY();
                     mDragging = false;
                     if (mVelocity != null) mVelocity.recycle();
                     mVelocity = android.view.VelocityTracker.obtain();
@@ -801,18 +856,27 @@ final class MeeTuneMiniPill {
                 case android.view.MotionEvent.ACTION_MOVE: {
                     if (mVelocity != null) mVelocity.addMovement(event);
                     float dx = event.getRawX() - mDownX;
+                    float dy = event.getRawY() - mDownY;
                     if (!mDragging) {
-                        if (mIncoming != 0 || Math.abs(dx) < android.view.ViewConfiguration.get(mActivity).getScaledTouchSlop()) {
+                        int slop = android.view.ViewConfiguration.get(mActivity).getScaledTouchSlop();
+                        if (mIncoming != 0 || (Math.abs(dx) < slop && dy < slop)) {
                             return false;
                         }
                         mDragging = true;
+                        mDown = dy > Math.abs(dx);
                         mSpring.cancel();
-                        layer(true);
+                        layer(!mDown);
                         mPill.getParent().requestDisallowInterceptTouchEvent(true);
                         android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
                         cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
                         v.onTouchEvent(cancel); // no click when the finger lets go
                         cancel.recycle();
+                    }
+                    if (mDown) {
+                        float y = Math.max(0f, dy);
+                        mPill.setTranslationY(y);
+                        mPill.setAlpha(Math.max(0f, 1f - y / (2f * Math.max(1, mPill.getHeight()))));
+                        return true;
                     }
                     float x = rubber(dx, mPill.getWidth());
                     mRow.setTranslationX(x);
@@ -825,12 +889,27 @@ final class MeeTuneMiniPill {
                     mDragging = false;
                     float dx = event.getRawX() - mDownX;
                     float speed = 0f;
+                    float downSpeed = 0f;
                     if (mVelocity != null) {
                         mVelocity.addMovement(event);
                         mVelocity.computeCurrentVelocity(1000);
                         speed = mVelocity.getXVelocity();
+                        downSpeed = mVelocity.getYVelocity();
                         mVelocity.recycle();
                         mVelocity = null;
+                    }
+                    if (mDown) { // past half its height, or flung: away it goes
+                        float dy = event.getRawY() - mDownY;
+                        if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                                && (dy > mPill.getHeight() / 2f || (dy > 0 && downSpeed > 800 * mDp))) {
+                            Haptics.click(mPill);
+                            mPill.animate().translationY(mPill.getHeight() * 1.5f).alpha(0f).setDuration(Motion.EXIT_MS)
+                                    .setInterpolator(Motion.EMPHASIZED_ACCELERATE)
+                                    .withEndAction(MeeTuneMiniPill.this::dismiss).start();
+                        } else {
+                            mPill.animate().translationY(0f).alpha(1f).setDuration(Motion.EXIT_MS).start();
+                        }
+                        return true;
                     }
                     boolean skip = event.getActionMasked() == android.view.MotionEvent.ACTION_UP
                             && (Math.abs(dx) > mPill.getWidth() / 4f

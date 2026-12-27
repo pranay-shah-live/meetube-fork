@@ -63,6 +63,9 @@ public final class MobileMiniPlayerController {
     private Player mScreenOnPlayer;
 
     private TextureView mTexture;
+    @androidx.annotation.Nullable
+    private com.newtube.mobile.ui.browse.NavFold mNavFold;
+    private float mNavY;
     private boolean mEntryAnimating;
     private boolean mTextureHasFrame;
     /** NEWTUBE(motion): pre-drawn for a minimize; the buttons fade in once the host is in front. */
@@ -132,6 +135,11 @@ public final class MobileMiniPlayerController {
             public void onTouched() {
                 mControls.show();
             }
+
+            @Override
+            public float homeYAt(float x) {
+                return mNavFold != null ? mNavFold.cardHomeY(mBar, mNavY, x) : mNavY;
+            }
         }, mFrame, mBar);
     }
 
@@ -153,6 +161,7 @@ public final class MobileMiniPlayerController {
             return;
         }
         mClosing = true;
+        com.newtube.mobile.ui.common.LastSession.clearVideo(mActivity);
         if (MiniPlayerBridge.isActive()) {
             mVolumeBeforeClose = MiniPlayerBridge.getVolume();
             MiniPlayerBridge.setVolume(0f); // released with the session right after
@@ -224,10 +233,17 @@ public final class MobileMiniPlayerController {
 
     /**
      * MEETUBE(issue #125): the nav bar under the card slid to {@code navY} (NavHider.setOnSlide):
-     * a card at a bottom corner follows it down and back up, as Home's does.
+     * a card at a bottom corner follows it down and back up, as Home's does. {@code fold} is the
+     * screen's, which stops it above the bubbles or folds the pill in between them (#543).
      */
-    public void followNav(float navY) {
-        mSwipe.setHomeY(navY);
+    public void followNav(@androidx.annotation.Nullable com.newtube.mobile.ui.browse.NavFold fold, float navY) {
+        mNavFold = fold;
+        mNavY = navY;
+        refollowNav();
+    }
+
+    private void refollowNav() {
+        mSwipe.followHome();
     }
 
     /** How far below its laid-out place the card rests now (the nav bar away), for the minimize morph. */
@@ -281,6 +297,7 @@ public final class MobileMiniPlayerController {
         }
 
         mBar.post(() -> {
+            refollowNav(); // the card has its size now
             publishBounds();
             if (animateFromPlayer && mBar.getVisibility() == View.VISIBLE) {
                 animateFromWatchPage();

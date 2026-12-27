@@ -66,6 +66,10 @@ public final class SystemPipBridge {
                         com.liskovsoft.smartyoutubetv2.common.misc.NetPath.log(
                                 "pip in-app end reason=app-left");
                     }
+                    MobilePlaybackActivity player = sActivity.get();
+                    if (player != null && leftApp(sStartedScreens, activity.isChangingConfigurations())) {
+                        player.onScreensLeft();
+                    }
                 }
             }
 
@@ -121,6 +125,11 @@ public final class SystemPipBridge {
         return startedScreensAfterStop == 0 && !changingConfigurations;
     }
 
+    /** None of our screens but (maybe) the player is on screen. */
+    static boolean noScreenStarted() {
+        return sStartedScreens == 0;
+    }
+
     /**
      * The player menu's PiP request was accepted. {@code screenUnderPlayer}: the player shares its
      * task with a screen of ours (it is not the task root), which stays on screen under the PiP.
@@ -165,7 +174,8 @@ public final class SystemPipBridge {
         }
 
         com.liskovsoft.smartyoutubetv2.common.misc.NetPath.log(
-                "pip-restore pinnedTask=" + player.getTaskId() + " foregroundTask=" + launcher.getTaskId());
+                "pip-restore pinnedTask=" + player.getTaskId() + " foregroundTask=" + launcher.getTaskId()
+                        + " inPip=" + player.isPinnedForRestore() + " audioFromPip=" + player.isAudioFromPip());
         restore(player);
         return true;
     }

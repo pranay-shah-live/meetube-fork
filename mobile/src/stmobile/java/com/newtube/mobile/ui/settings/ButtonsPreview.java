@@ -133,6 +133,23 @@ final class ButtonsPreview extends View {
             videoLists.addView(WatchButtonsEditor.row(c).custom.create(box, page));
             LinearLayout shortsLists = new LinearLayout(c);
             shortsLists.setOrientation(LinearLayout.VERTICAL);
+            shortsLists.addView(header(c, box, R.string.mobile_settings_shorts_side_place));
+            GlassChipTrack side = new GlassChipTrack(c);
+            side.setChips(Arrays.asList(c.getString(R.string.mobile_settings_shorts_side_right),
+                    c.getString(R.string.mobile_settings_shorts_side_left)));
+            side.setSelected(WatchLook.shortsLeft(c) ? 1 : 0);
+            side.setOnPicked(index -> WatchLook.setShortsLeft(c, index == 1)); // the preview redraws on the pref
+            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    Math.round(44 * dp));
+            sideLp.setMargins(Math.round(8 * dp), Math.round(4 * dp), Math.round(8 * dp), 0);
+            shortsLists.addView(side, sideLp);
+            LinearLayout spacing = new LinearLayout(c);
+            spacing.setOrientation(LinearLayout.VERTICAL);
+            spacing.setPaddingRelative(Math.round(26 * dp), 0,
+                    c.getResources().getDimensionPixelSize(R.dimen.mobile_settings_row_inset), 0);
+            AppPages.navSlider(spacing, c.getString(R.string.mobile_settings_shorts_side_gap), 0, WatchLook.SHORTS_GAP_MAX,
+                    WatchLook.shortsGap(c), "%d dp", v -> WatchLook.setShortsGap(c, v));
+            shortsLists.addView(spacing);
             shortsLists.addView(header(c, box, R.string.mobile_settings_shorts_buttons_side));
             shortsLists.addView(WatchButtonsEditor.shortsRow(c, R.string.mobile_settings_shorts_buttons_side,
                     WatchLook.KEY_SHORTS_SIDE, WatchLook.SHORTS_SIDE).custom.create(box, page));
@@ -303,7 +320,9 @@ final class ButtonsPreview extends View {
             mText.setTextSize(13 * mDp);
             return 2 * (10 + 19 + 5 + 10) * mDp + 2 * mText.measureText("12K") + mDp;
         }
-        return 39 * mDp;
+        // narrower when the row would run off the picture (6dp between pills)
+        int others = WatchLook.WATCH_BUTTONS.length - 1;
+        return Math.min(39 * mDp, (getWidth() - 2 * mOx - watchPillWidth("mobile_watch_like")) / others - 6 * mDp);
     }
 
     private void watchPill(Canvas canvas, String key, float x, float cy, float w) {
@@ -366,6 +385,7 @@ final class ButtonsPreview extends View {
             case "mobile_watch_share": return R.drawable.ic_watch_share;
             case "mobile_watch_ask": return R.drawable.ic_watch_ask;
             case "mobile_watch_music": return R.drawable.ic_watch_lyrics;
+            case "mobile_watch_party": return R.drawable.ic_about_groups;
             default: return R.drawable.ic_watch_download;
         }
     }
@@ -377,6 +397,7 @@ final class ButtonsPreview extends View {
             case "mobile_watch_share": return R.string.mobile_watch_share;
             case "mobile_watch_ask": return R.string.mobile_ask;
             case "mobile_watch_music": return R.string.mobile_lyrics;
+            case "mobile_watch_party": return R.string.party_title;
             default: return R.string.dialog_download;
         }
     }
@@ -409,7 +430,12 @@ final class ButtonsPreview extends View {
         float row = h - 26;
         timePill(canvas, 9, row);
         float x = pill(canvas, "240p", w - 53, row, R.string.mobile_settings_player_inline_pills, "mobile_player_pills_inline");
-        pill(canvas, "1x", x - 7, row, R.string.mobile_settings_player_inline_pills, "mobile_player_pills_inline");
+        x = pill(canvas, "1x", x - 7, row, R.string.mobile_settings_player_inline_pills, "mobile_player_pills_inline");
+        // the audio track and Yandex voice buttons sit with them here too, each shown or hidden on its own
+        if (WatchLook.isShown(getContext(), "mobile_player_pills_inline")) {
+            x = pill(canvas, "EN", x - 7, row, R.string.mobile_player_audio_track, "mobile_player_audio_track_pill");
+            pill(canvas, "Y", x - 7, row, R.string.mobile_player_voice, "mobile_player_voice_pill");
+        }
         fixed(canvas, R.drawable.ic_player_fullscreen, w - 25, row, 24, 20, "mobile_player_fullscreen");
         seekBar(canvas, 0, w, h - 1.5f);
     }
@@ -422,7 +448,9 @@ final class ButtonsPreview extends View {
         float row = h - 91;
         timePill(canvas, 47, row);
         float x = pill(canvas, "240p", w - 130, row, R.string.mobile_player_quality, "mobile_player_quality_pill");
-        pill(canvas, "1x", x - 8, row, R.string.mobile_player_speed, "mobile_player_speed_pill");
+        x = pill(canvas, "1x", x - 8, row, R.string.mobile_player_speed, "mobile_player_speed_pill");
+        x = pill(canvas, "EN", x - 8, row, R.string.mobile_player_audio_track, "mobile_player_audio_track_pill");
+        pill(canvas, "Y", x - 8, row, R.string.mobile_player_voice, "mobile_player_voice_pill");
         disc(canvas, w - 115, row, 15, true, Glass.buttonBubble(getContext(), "mobile_player_actions_toggle"));
         chevron(canvas, w - 115, row, false, 0xFFFFFFFF);
         hit(w - 115, row, 15).glassKey = "mobile_player_actions_toggle";
@@ -468,21 +496,31 @@ final class ButtonsPreview extends View {
                 h - 28, true, 0xFFFFFFFF);
     }
 
+    /** The speed button draws in the spot it took (Speed button setting). */
+    private int speedIcon(int icon, String key) {
+        return key.equals(WatchLook.speedReplaces(getContext())) ? R.drawable.ic_player_speed : icon;
+    }
+
+    private int speedLabel(int label, String key) {
+        return key.equals(WatchLook.speedReplaces(getContext())) ? R.string.mobile_player_speed : label;
+    }
+
     /** Minimize and audio on the left (with the title in full screen), cast, captions and settings on the right. */
     private void topBar(Canvas canvas, float w, float y, boolean full) {
         fixed(canvas, R.drawable.ic_player_minimize, full ? 68 : 24, y, 24, 20, "mobile_player_back");
-        button(canvas, R.drawable.ic_player_headphones, full ? 118 : 68, y, 24, 20, "mobile_player_audio",
-                R.string.mobile_player_audio_only, "mobile_player_audio");
+        button(canvas, speedIcon(R.drawable.ic_player_headphones, "mobile_player_audio"), full ? 118 : 68, y, 24, 20,
+                "mobile_player_audio", speedLabel(R.string.mobile_player_audio_only, "mobile_player_audio"), "mobile_player_audio");
         if (full) {
             bar(canvas, 149, y - 4, 120, 9, 0xE6FFFFFF);
         }
         float right = full ? w - 64 : w - 21;
         float step = full ? 51 : 42;
         fixed(canvas, R.drawable.ic_mobile_settings, right, y, 24, 20, "mobile_player_more");
-        button(canvas, R.drawable.ic_player_cc_off, right - step, y, 24, 20, "mobile_player_subtitles",
-                R.string.mobile_player_subtitles, "mobile_player_subtitles");
-        button(canvas, R.drawable.ic_mobile_cast, right - 2 * step, y, 24, 20, "mobile_player_cast",
-                R.string.mobile_cast_button, "mobile_player_cast");
+        button(canvas, speedIcon(R.drawable.ic_player_cc_off, "mobile_player_subtitles"), right - step, y, 24, 20,
+                "mobile_player_subtitles", speedLabel(R.string.mobile_player_subtitles, "mobile_player_subtitles"),
+                "mobile_player_subtitles");
+        button(canvas, speedIcon(R.drawable.ic_mobile_cast, "mobile_player_cast"), right - 2 * step, y, 24, 20,
+                "mobile_player_cast", speedLabel(R.string.mobile_cast_button, "mobile_player_cast"), "mobile_player_cast");
         if (!com.newtube.mobile.ui.meetune.MeeTune.off(getContext())) { // MeeTune off: no button to set
             button(canvas, R.drawable.ic_meetune_mark, right - 3 * step, y, 24, 20, "mobile_player_meetune",
                     R.string.mobile_player_open_meetune, "mobile_player_meetune"); // songs only (#417)
@@ -526,6 +564,8 @@ final class ButtonsPreview extends View {
         List<String> side = order(WatchLook.KEY_SHORTS_SIDE, WatchLook.SHORTS_SIDE);
         List<float[]> sideSlots = new ArrayList<>();
         float bottom = h - 28;
+        boolean left = WatchLook.shortsLeft(getContext());
+        int gap = WatchLook.shortsGap(getContext());
         float[] centres = new float[side.size()];
         for (int i = side.size() - 1; i >= 0; i--) {
             boolean label = !"mobile_shorts_more".equals(side.get(i));
@@ -533,17 +573,19 @@ final class ButtonsPreview extends View {
                 bottom -= 18;
             }
             centres[i] = bottom - 21;
-            bottom -= 42 + 14;
+            bottom -= 42 + 14 + gap;
         }
         for (float c : centres) {
-            sideSlots.add(new float[] {w - 38, c});
+            sideSlots.add(new float[] {left ? 38 : w - 38, c});
         }
         drawRow(canvas, side, sideSlots, WatchLook.KEY_SHORTS_SIDE, true);
         // bottom left: the channel row (avatar, name, Subscribe), the title and the meta line
+        // (mirrored, at the right edge, when the column is on the left)
         mFill.setColor(0x99FFFFFF);
-        canvas.drawCircle(34 * mDp, (h - 95) * mDp, 18 * mDp, mFill);
-        bar(canvas, 60, h - 99, 90, 9, 0xE6FFFFFF);
-        mRect.set(160 * mDp, (h - 111) * mDp, 252 * mDp, (h - 79) * mDp);
+        canvas.drawCircle((left ? w - 34 : 34) * mDp, (h - 95) * mDp, 18 * mDp, mFill);
+        bar(canvas, left ? w - 60 - 90 : 60, h - 99, 90, 9, 0xE6FFFFFF);
+        float subscribe = left ? w - 160 - 92 : 160;
+        mRect.set(subscribe * mDp, (h - 111) * mDp, (subscribe + 92) * mDp, (h - 79) * mDp);
         mFill.setColor(0xFFFFFFFF);
         canvas.drawRoundRect(mRect, 16 * mDp, 16 * mDp, mFill);
         mText.setTextAlign(Paint.Align.CENTER);
@@ -551,8 +593,8 @@ final class ButtonsPreview extends View {
         mText.setTextSize(13 * mDp);
         mText.setColor(0xFF000000);
         canvas.drawText(getContext().getString(R.string.mobile_watch_subscribe), mRect.centerX(), mRect.centerY() + 4.5f * mDp, mText);
-        bar(canvas, 16, h - 62, 220, 9, 0xE6FFFFFF);
-        bar(canvas, 16, h - 40, 120, 8, 0x99FFFFFF);
+        bar(canvas, left ? w - 16 - 220 : 16, h - 62, 220, 9, 0xE6FFFFFF);
+        bar(canvas, left ? w - 16 - 120 : 16, h - 40, 120, 8, 0x99FFFFFF);
         seekBar(canvas, 0, w, h - 1.5f);
     }
 
@@ -745,6 +787,34 @@ final class ButtonsPreview extends View {
      */
     private float pill(Canvas canvas, String text, float x, float cy, int label, @Nullable String[] keys, boolean fromLeft) {
         boolean shown = keys == null || WatchLook.isShown(getContext(), keys[0]);
+        int iconRes = "1x".equals(text) ? R.drawable.ic_player_speed : "240p".equals(text) ? R.drawable.ic_player_quality
+                : "EN".equals(text) ? R.drawable.ic_player_audio_track : 0;
+        // the round icon look: a 26dp circle with the icon (the voice button's is its bold Y)
+        boolean letter = "Y".equals(text);
+        if ((iconRes != 0 || letter) && WatchLook.iconPills(getContext())) {
+            float l = fromLeft ? x : x - 26;
+            if (shown) {
+                mFill.setColor(0xB3000000);
+                canvas.drawCircle((l + 13) * mDp, cy * mDp, 13 * mDp, mFill);
+            } else {
+                disc(canvas, l + 13, cy, 13, false, false);
+            }
+            if (letter) {
+                mText.setTextAlign(Paint.Align.CENTER);
+                mText.setTypeface(Typeface.DEFAULT_BOLD);
+                mText.setTextSize(16 * mDp);
+                mText.setColor(shown ? 0xFFFFFFFF : 0x5AFFFFFF); // white on the dark pill, in either theme
+                canvas.drawText(text, (l + 13) * mDp, cy * mDp - (mText.ascent() + mText.descent()) / 2, mText);
+            } else {
+                icon(canvas, iconRes, l + 13, cy, 16, shown ? 255 : 90);
+            }
+            Hit hit = hit(l + 13, cy, 13);
+            if (keys != null) {
+                hit.keys = keys;
+                hit.label = getContext().getString(label);
+            }
+            return fromLeft ? l + 26 : l;
+        }
         mText.setTextAlign(Paint.Align.CENTER);
         mText.setTypeface(Typeface.DEFAULT_BOLD);
         mText.setTextSize(13 * mDp);

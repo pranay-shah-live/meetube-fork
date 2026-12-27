@@ -334,11 +334,45 @@ public final class MeeTuneLibrary {
             com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil.showAddToPlaylistDialog(a, MeeTune.video(song), null);
             return;
         }
-        LinearLayout content = new LinearLayout(a);
-        PopupWindow popup = MeeTuneSongMenu.glassPopup(a, content, 264, 28);
         List<MusicApi.Item> one = new ArrayList<>();
         one.add(song);
-        MeeTuneSongMenu.row(content, R.drawable.ic_mobile_add, a.getString(R.string.meetune_new_playlist), null, () -> {
+        addSheet(a, one, new ArrayList<>());
+    }
+
+    /** Several songs' Add to playlist (issue #719): the phone's playlists, then the account's when signed in. */
+    static void addSheet(Activity a, List<MusicApi.Item> songs) {
+        if (!MusicApi.signedIn(a)) {
+            addSheet(a, songs, new ArrayList<>());
+            return;
+        }
+        MeeTune.run(a, () -> com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.instance().getPlaylistsInfo(songs.get(0).videoId),
+                (lists, error) -> addSheet(a, songs, lists != null ? lists : new ArrayList<>()));
+    }
+
+    private static void addToAccount(Activity a, com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo list, List<MusicApi.Item> songs) {
+        MeeTune.run(a, () -> {
+            int added = 0;
+            for (MusicApi.Item song : songs) {
+                try {
+                    com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.instance()
+                            .addToPlaylistObserve(list.getPlaylistId(), song.videoId).ignoreElements().blockingAwait();
+                    added++;
+                } catch (RuntimeException e) { // one refused: the others still go in
+                    android.util.Log.w("MeeTune", song.videoId + " not added: " + e);
+                }
+            }
+            MusicApi.forget(a, "VL" + list.getPlaylistId());
+            return added;
+        }, (added, error) -> MobileSnackbar.show(a, added != null && added > 0
+                ? a.getString(R.string.meetune_added_to, list.getTitle()) : a.getString(R.string.meetune_playlist_refused)));
+    }
+
+    private static void addSheet(Activity a, List<MusicApi.Item> one,
+                                 List<com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo> account) {
+        LinearLayout content = new LinearLayout(a);
+        PopupWindow popup = MeeTuneSongMenu.glassPopup(a, content, 264, 28);
+        MeeTuneSongMenu.row(content, R.drawable.ic_mobile_add, a.getString(R.string.meetune_new_playlist),
+                account.isEmpty() ? null : a.getString(R.string.meetune_on_phone), () -> {
             popup.dismiss();
             askName(a, null, name -> {
                 String id = create(a, name);
@@ -352,6 +386,12 @@ public final class MeeTuneLibrary {
                 popup.dismiss();
                 MobileSnackbar.show(a, a.getString(add(a, card.browseId, one) > 0
                         ? R.string.meetune_added_to : R.string.meetune_already_in, card.title));
+            });
+        }
+        for (com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo list : account) {
+            MeeTuneSongMenu.row(content, R.drawable.ic_player_queue, list.getTitle(), null, () -> {
+                popup.dismiss();
+                addToAccount(a, list, one);
             });
         }
         MeeTuneSongMenu.place(a, popup, null, true);
@@ -384,20 +424,25 @@ public final class MeeTuneLibrary {
 
     /** The playlist name box: {@code done} with a name that is not blank. */
     static void askName(Activity a, @Nullable String current, Consumer<String> done) {
+        askText(a, a.getString(current == null ? R.string.meetune_new_playlist : R.string.meetune_rename), a.getString(R.string.meetune_playlist_name),
+                current, current == null ? R.string.meetune_create : R.string.meetune_rename, done);
+    }
+
+    /** A box for one line of text: {@code done} with it when it is not blank. */
+    static void askText(Activity a, String title, String hint, @Nullable String current, int action, Consumer<String> done) {
         EditText field = new EditText(a);
         field.setSingleLine(true);
-        field.setHint(R.string.meetune_playlist_name);
+        field.setHint(hint);
         if (current != null) field.setText(current);
         int pad = MeeTuneAdapter.dp(a, 20);
         LinearLayout box = new LinearLayout(a);
         box.setPadding(pad, MeeTuneAdapter.dp(a, 8), pad, 0);
         box.addView(field, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout content = new LinearLayout(a);
-        PopupWindow popup = MeeTuneSongMenu.glassPrompt(a, content,
-                a.getString(current == null ? R.string.meetune_new_playlist : R.string.meetune_rename), null, android.R.string.cancel);
+        PopupWindow popup = MeeTuneSongMenu.glassPrompt(a, content, title, null, android.R.string.cancel);
         content.addView(box, 2); // under the title and the (hidden) message, above the buttons
         android.widget.TextView create = content.findViewById(android.R.id.button1);
-        create.setText(current == null ? R.string.meetune_create : R.string.meetune_rename);
+        create.setText(action);
         create.setVisibility(View.VISIBLE);
         create.setOnClickListener(v -> {
             String name = field.getText().toString().trim();

@@ -15,6 +15,7 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorManager;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.MediaTrack;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.TrackFormat;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -84,6 +85,52 @@ public class Media3TrackAdapter {
         sForceQuality = force;
     }
 
+    /**
+     * MEETUBE(#596): Settings > Captions > Caption language. When captions are on they are always
+     * in this language: the video's own track, else its auto-generated one, else YouTube's
+     * translation; none at all rather than another language. "" follows the last pick instead.
+     */
+    private static volatile String sCaptionLanguage = "";
+    private static final String KEY_CAPTION_LANGUAGE = "caption_language";
+    private static final String KEY_SHORTS_CAPTIONS = "shorts_captions";
+
+    public static String captionLanguage(android.content.Context context) {
+        sCaptionLanguage = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .getString(KEY_CAPTION_LANGUAGE, "");
+        return sCaptionLanguage;
+    }
+
+    /** A track picked by hand in the captions sheet: shown as picked until the next video. */
+    private static volatile FormatItem sManualCaption;
+
+    public static void noteManualCaption(FormatItem item) {
+        sManualCaption = item;
+    }
+
+    /** MEETUBE(issue #625): the CC button's track: the setting's language first, else this one, never off. */
+    private static volatile FormatItem sTappedCaption;
+
+    public static void noteTappedCaption(FormatItem item) {
+        sTappedCaption = item;
+    }
+
+    public static void setCaptionLanguage(android.content.Context context, String code) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+                .putString(KEY_CAPTION_LANGUAGE, code).apply();
+        sCaptionLanguage = code;
+    }
+
+    /** MEETUBE(#596): Settings > Captions > Captions on Shorts. Off, a Short never shows them. */
+    public static boolean isShortsCaptions(android.content.Context context) {
+        return context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHORTS_CAPTIONS, true);
+    }
+
+    public static void setShortsCaptions(android.content.Context context, boolean on) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_SHORTS_CAPTIONS, on).apply();
+    }
+
     Media3TrackAdapter(DefaultTrackSelector trackSelector) {
         mTrackSelector = trackSelector;
     }
@@ -105,6 +152,8 @@ public class Media3TrackAdapter {
     /** New source opened: stale (group-bound) overrides can't apply to the next video. */
     void onSourceChanged() {
         holdVideoQuality(0); // a drag's cap never carries into the next video
+        sManualCaption = null;
+        sTappedCaption = null;
         mTracks = Tracks.EMPTY;
         mTrackSelector.setParameters(mTrackSelector.buildUponParameters()
                 .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
@@ -308,7 +357,7 @@ public class Media3TrackAdapter {
             }
             MediaTrack track1 = item1.getTrack();
             MediaTrack track2 = item2.getTrack();
-            int codec = MediaTrack.getCodecWeight(track2) - MediaTrack.getCodecWeight(track1);
+            int codec = Integer.compare(codecWeight(track2), codecWeight(track1));
             if (codec != 0) {
                 return codec;
             }
@@ -316,6 +365,10 @@ public class Media3TrackAdapter {
             int bitrate2 = track2 != null && track2.format != null ? track2.format.bitrate : -1;
             return bitrate2 - bitrate1;
         });
+    }
+
+    private static int codecWeight(MediaTrack track) {
+        return track != null && track.format != null ? VideoCodec.weight(track.format.codecs) : 0;
     }
 
     // ---------------------------------------------------------------------------------
@@ -423,16 +476,73 @@ public class Media3TrackAdapter {
             builder.clearOverridesOfType(C.TRACK_TYPE_TEXT);
         } else {
             builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false);
-            TrackLocation location = findTrack(TrackSelectorManager.RENDERER_INDEX_SUBTITLE, item);
+            String wanted = item == sManualCaption ? "" : sCaptionLanguage;
+            TrackLocation location = wanted.isEmpty()
+                    ? findTrack(TrackSelectorManager.RENDERER_INDEX_SUBTITLE, item) : captionTrackIn(wanted);
+            if (location == null && item == sTappedCaption) {
+                location = findTrack(TrackSelectorManager.RENDERER_INDEX_SUBTITLE, item);
+            }
             if (location != null) {
                 builder.setOverrideForType(
                         new TrackSelectionOverride(location.group.getMediaTrackGroup(), location.trackIndex));
+            } else if (!wanted.isEmpty()) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true); // never another language
+                builder.clearOverridesOfType(C.TRACK_TYPE_TEXT);
             } else {
                 builder.setPreferredTextLanguage(item.getLanguage());
             }
         }
 
         mTrackSelector.setParameters(builder);
+    }
+
+    /**
+     * MEETUBE(#596): the caption track in {@code code}: the video's own, then auto-generated, then a
+     * translation. A track is that language by its code (the SABR route sets it) or by its name,
+     * which starts with the language's name in YouTube's hl ("English (auto-generated)*", "English*").
+     */
+    @Nullable
+    private TrackLocation captionTrackIn(String code) {
+        String want = languageAndRegion(code)[0];
+        String hl = com.liskovsoft.googlecommon.common.locale.LocaleManager.instance().getLanguage();
+        String name = java.util.Locale.forLanguageTag(code)
+                .getDisplayLanguage(java.util.Locale.forLanguageTag(hl != null ? hl : "en"))
+                .toLowerCase(java.util.Locale.ROOT);
+        TrackLocation best = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (Tracks.Group group : mTracks.getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                String label = Media3FormatConverter.pickLanguage(format);
+                String text = label != null ? label.toLowerCase(java.util.Locale.ROOT) : "";
+                boolean byCode = format.language != null && languageAndRegion(format.language)[0].equals(want);
+                if (!byCode && (name.isEmpty() || !text.startsWith(name))) continue;
+                int rank = captionRank(format.id, format.language, text);
+                if (rank < bestRank) {
+                    best = new TrackLocation(group, i);
+                    bestRank = rank;
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 0 the video's own track, 1 auto-generated, 2 a translation. A translation keeps its source's
+     * vssId (".en", "a.en"), so a track whose id names another language is one; with no vssId (the
+     * MPD route numbers them) a marked name ("*") is auto-generated or translated: 1.
+     */
+    static int captionRank(@Nullable String id, @Nullable String language, String label) {
+        if (id != null && id.contains(".") && language != null) {
+            String own = id.substring(id.indexOf('.') + 1);
+            int dot = own.indexOf('.');
+            if (dot >= 0) own = own.substring(0, dot);
+            if (!languageAndRegion(own)[0].equals(languageAndRegion(language)[0])) return 2;
+            return id.startsWith("a.") ? 1 : 0;
+        }
+        return label.endsWith("*") ? 1 : 0;
     }
 
     /**
@@ -674,6 +784,7 @@ public class Media3TrackAdapter {
         }
         String targetId = item.getFormatId();
         TrackLocation fallback = null;
+        TrackLocation partialIdMatch = null;
         boolean video = rendererIndex == TrackSelectorManager.RENDERER_INDEX_VIDEO;
         int targetClass = video ? VideoRung.classHeight(item.getWidth(), item.getHeight()) : 0;
         TrackLocation nearest = null;
@@ -696,8 +807,25 @@ public class Media3TrackAdapter {
                 boolean loose = matchesLoosely(rendererIndex, item, format);
                 // An id is a video's itag only on DASH: dash-mpd+hls gives every HLS variant the
                 // same "1:", so the id alone matched the group's first variant (240p for a 1080p pick).
-                if (targetId != null && targetId.equals(format.id) && (!video || loose)) {
+                // MEETUBE(#596): nor is a caption id a language. The MPD route numbers its tracks and
+                // a translation keeps its source's vssId, so the id alone put the next video's
+                // captions in another language.
+                boolean subtitle = rendererIndex == TrackSelectorManager.RENDERER_INDEX_SUBTITLE;
+                if (targetId != null && targetId.equals(format.id) && (!video && !subtitle || loose)) {
                     return new TrackLocation(group, i);
+                }
+                // An HLS variant can arrive without its size, frame rate or codec, which no loose
+                // match accepts. Its id still counts unless a known attribute disagrees, and a fully
+                // described variant with that id wins over one still missing metadata.
+                if (video && targetId != null && targetId.equals(format.id)
+                        && compatibleVideoId(item.getTrack() != null ? item.getTrack().format : null, format)) {
+                    if (format.height > 0 && format.width > 0 && format.frameRate > 0
+                            && !TextUtils.isEmpty(format.codecs)) {
+                        return new TrackLocation(group, i);
+                    }
+                    if (partialIdMatch == null) {
+                        partialIdMatch = new TrackLocation(group, i);
+                    }
                 }
                 if (beyond) {
                     continue;
@@ -718,7 +846,30 @@ public class Media3TrackAdapter {
         // MEETUBE(issue #58): a pick carried to a video without that stream (another codec or
         // frame rate, or no such rung) plays the nearest rung at or below it. Leaving Auto in
         // place opened at 240p while the Quality row kept reading the pick.
+        if (partialIdMatch != null) {
+            return partialIdMatch;
+        }
         return fallback != null ? fallback : nearest;
+    }
+
+    /** An id names this track unless the two disagree on a known rung, frame rate band or codec family. */
+    private static boolean compatibleVideoId(@Nullable TrackFormat target, androidx.media3.common.Format format) {
+        if (target == null) {
+            return false;
+        }
+        if (target.height > 0 && format.height > 0) {
+            boolean sameRung = target.width > 0 && format.width > 0
+                    ? VideoRung.classHeight(target.width, target.height) == VideoRung.classHeight(format.width, format.height)
+                    : target.height == format.height;
+            if (!sameRung) {
+                return false;
+            }
+        }
+        // The picker groups 25 and 30 fps together. Read the raw rate: the item shows an unknown
+        // rate as 30 fps.
+        return (target.frameRate <= 0 || format.frameRate <= 0 || (target.frameRate > 40) == (format.frameRate > 40))
+                && (TextUtils.isEmpty(target.codecs) || TextUtils.isEmpty(format.codecs)
+                        || codecFamilyEquals(target.codecs, format.codecs));
     }
 
     /** Whether {@code candidate} is closer to the picked rung than {@code best}: class, frame rate, codec, bitrate. */
@@ -733,7 +884,7 @@ public class Media3TrackAdapter {
         if (fpsDiff != 0) {
             return fpsDiff > 0;
         }
-        int codecDiff = MediaTrack.getCodecWeight(candidate.codecs) - MediaTrack.getCodecWeight(best.codecs);
+        int codecDiff = Integer.compare(VideoCodec.weight(candidate.codecs), VideoCodec.weight(best.codecs));
         if (codecDiff != 0) {
             return codecDiff > 0;
         }

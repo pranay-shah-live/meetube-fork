@@ -58,12 +58,15 @@ import java.util.regex.Pattern;
  *
  * <p>NEWTUBE(write-comments): an "Add a comment…" / "Add a reply…" row heads each page (after the
  * replies page's comment and label), every comment but the replies page's own has a Reply
- * button, and the person's own comments a ⋮ with Delete.</p>
+ * button, and a ⋮ that on the person's own comments has Edit and Delete.</p>
  */
 final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     interface Listener {
         void onLikeClicked(Entry entry);
+        void onDislikeClicked(Entry entry);
+        /** The avatar: the commenter's channel. */
+        void onAuthorClicked(Entry entry);
         void onRepliesClicked(Entry entry);
         void onLinkClicked(CommentItem.Span span);
         void onCopy(Entry entry);
@@ -77,7 +80,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         void onTranslateClicked(Entry entry);
         /** Find out, off the main thread, whether {@link Entry#foreign}; rebind with PAYLOAD_TRANSLATE if so. */
         void onDetectLanguage(Entry entry);
-        /** The signed-in person wrote it: its ⋮ has Delete. */
+        /** The signed-in person wrote it: its ⋮ has Edit and Delete. */
         boolean isOwnComment(Entry entry);
     }
 
@@ -90,6 +93,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         CommentItem item;
         final boolean isReply;
         boolean liked;
+        boolean disliked;
         @Nullable
         String likeCount;
         boolean expanded;
@@ -112,6 +116,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             this.item = item;
             this.isReply = isReply;
             this.liked = item.isLiked();
+            this.disliked = item.isDisliked();
             this.likeCount = item.getLikeCount();
         }
 
@@ -176,6 +181,12 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     private CharSequence mParentLabel;
     private int mSkeletons;
     private final List<Entry> mItems = new ArrayList<>();
+    /** MEETUBE(threads): the rows as they came; {@link #mItems} is them in thread order. */
+    private final List<Entry> mSource = new ArrayList<>();
+    private int[] mDepths = new int[0];
+    private boolean[] mRootsAfter = new boolean[0];
+    private boolean[] mBranchGoesOn = new boolean[0];
+    private boolean mThreaded;
     private int mFooter = FOOTER_NONE;
     @Nullable
     private String mCreatorHandle;
@@ -194,8 +205,10 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     int skeletons, int footer) {
         mParent = parent;
         mParentLabel = parentLabel;
+        mSource.clear();
+        mSource.addAll(items);
         mItems.clear();
-        mItems.addAll(items);
+        mItems.addAll(thread());
         mSkeletons = items.isEmpty() ? skeletons : 0;
         mFooter = footer;
         notifyDataSetChanged();
@@ -214,15 +227,19 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             mItems.clear();
             notifyItemRangeRemoved(start, oldItems);
         }
-        mItems.addAll(items);
+        mSource.clear();
+        mSource.addAll(items);
+        mItems.addAll(thread());
         notifyItemRangeInserted(start, items.size());
         setFooter(footer);
     }
 
     /** MEETUBE(timed): the rows in a new order, a page merged in by time. Ids are stable. */
     void replaceAll(List<Entry> items, int footer) {
+        mSource.clear();
+        mSource.addAll(items);
         mItems.clear();
-        mItems.addAll(items);
+        mItems.addAll(thread());
         mSkeletons = 0;
         mFooter = footer;
         notifyDataSetChanged();
@@ -231,7 +248,18 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     /** A further page: rows go on after the last one. */
     void append(List<Entry> more, int footer) {
         int start = headerCount() + mSkeletons + mItems.size();
-        mItems.addAll(more);
+        mSource.addAll(more);
+        List<Entry> now = thread();
+        if (!now.subList(0, mItems.size()).equals(mItems)) {
+            // MEETUBE(threads): a new reply answers one higher up and goes under it.
+            mItems.clear();
+            mItems.addAll(now);
+            mFooter = footer;
+            notifyDataSetChanged();
+            return;
+        }
+        mItems.clear();
+        mItems.addAll(now);
         // The footer is replaced first, so the new rows arrive where the loading rows were.
         int oldFooter = footerCount();
         mFooter = FOOTER_NONE;
@@ -287,8 +315,16 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     /** A comment the person just posted: first, under the header rows. */
     void insertAtTop(Entry entry) {
-        mItems.add(0, entry);
-        notifyItemInserted(headerCount() + mSkeletons);
+        mSource.add(0, entry);
+        List<Entry> now = thread();
+        boolean onTop = now.get(0) == entry && now.subList(1, now.size()).equals(mItems);
+        mItems.clear();
+        mItems.addAll(now);
+        if (onTop) {
+            notifyItemInserted(headerCount() + mSkeletons);
+        } else {
+            notifyDataSetChanged();
+        }
     }
 
     /** A deleted comment leaves (every row showing it: the same comment may be two entries). */
@@ -302,6 +338,113 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 notifyItemRemoved(headerCount() + mSkeletons + i);
             }
         }
+        for (int i = mSource.size() - 1; i >= 0; i--) {
+            if (commentId.equals(mSource.get(i).item.getId())) {
+                mSource.remove(i);
+            }
+        }
+        List<Entry> now = thread();
+        if (!now.equals(mItems)) { // its answers move up a level
+            mItems.clear();
+            mItems.addAll(now);
+            notifyDataSetChanged();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // MEETUBE(threads): who answers whom on a replies page
+    // ---------------------------------------------------------------------------------
+
+    private static final Pattern MENTION = Pattern.compile("^@([\\p{L}\\p{N}._-]+)");
+
+    /**
+     * The rows in thread order, and each one's depth: on a replies page a reply that opens with
+     * the "@handle" of someone who replied before it goes under that reply (one level: an answer
+     * to an answer joins the same branch); every other reply hangs off the page's own comment.
+     * Elsewhere the rows stay as they came, at depth 0.
+     */
+    private List<Entry> thread() {
+        int count = mSource.size();
+        mDepths = new int[count];
+        mRootsAfter = new boolean[count];
+        mBranchGoesOn = new boolean[count];
+        if (mParent == null || !mThreaded) {
+            return new ArrayList<>(mSource);
+        }
+        String op = handle(mParent.item.getAuthorName());
+        List<Entry> roots = new ArrayList<>();
+        java.util.Map<Entry, List<Entry>> answers = new java.util.HashMap<>();
+        java.util.Map<String, Entry> branchOf = new java.util.HashMap<>();
+        for (Entry entry : mSource) {
+            String message = entry.item.getMessage();
+            Matcher mention = MENTION.matcher(message != null ? message.trim() : "");
+            String to = mention.find() ? mention.group(1).toLowerCase(java.util.Locale.ROOT) : null;
+            Entry root = to != null && !to.equals(op) ? branchOf.get(to) : null;
+            if (root == null) {
+                roots.add(entry);
+                answers.put(entry, new ArrayList<>());
+            } else {
+                answers.get(root).add(entry);
+            }
+            String author = handle(entry.item.getAuthorName());
+            if (author != null) {
+                branchOf.put(author, root != null ? root : entry);
+            }
+        }
+        List<Entry> ordered = new ArrayList<>(count);
+        for (Entry root : roots) {
+            mDepths[ordered.size()] = 1;
+            ordered.add(root);
+            for (Entry answer : answers.get(root)) {
+                mDepths[ordered.size()] = 2;
+                ordered.add(answer);
+            }
+        }
+        boolean rootLater = false;
+        for (int i = count - 1; i >= 0; i--) {
+            mRootsAfter[i] = rootLater;
+            rootLater |= mDepths[i] == 1;
+            mBranchGoesOn[i] = i + 1 < count && mDepths[i + 1] == 2;
+        }
+        return ordered;
+    }
+
+    @Nullable
+    private static String handle(@Nullable String author) {
+        if (author == null) {
+            return null;
+        }
+        String name = author.trim();
+        while (name.startsWith("@")) {
+            name = name.substring(1);
+        }
+        return name.isEmpty() ? null : name.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Settings' "Thread lines in replies"; read as a replies page opens. */
+    void setThreaded(boolean threaded) {
+        mThreaded = threaded;
+    }
+
+    /** 0 off a replies page or on a row that is not a reply; 1 a reply; 2 an answer to one. */
+    int threadDepth(int position) {
+        int index = position - headerCount() - mSkeletons;
+        return mParent != null && mThreaded && index >= 0 && index < mDepths.length ? mDepths[index] : 0;
+    }
+
+    /** Another reply (depth 1) comes below this row: the page comment's line runs on through it. */
+    boolean threadRootsAfter(int position) {
+        int index = position - headerCount() - mSkeletons;
+        if (mParent == null || !mThreaded || index >= mDepths.length) {
+            return false;
+        }
+        return index < 0 ? mDepths.length > 0 : mRootsAfter[index];
+    }
+
+    /** The next row answers this branch: a line runs on down from this row. */
+    boolean threadBranchGoesOn(int position) {
+        int index = position - headerCount() - mSkeletons;
+        return mParent != null && mThreaded && index >= 0 && index < mDepths.length && mBranchGoesOn[index];
     }
 
     void setCreatorHandle(@Nullable String handle) {
@@ -433,6 +576,14 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             } else {
                 comment.bind(entry, mCreatorHandle);
             }
+            if (position > 0 || mParent == null) {
+                // MEETUBE(threads): replies step in under the line that joins them (ThreadLines).
+                View row = holder.itemView;
+                int start = dp(row.getContext(), 12 + ThreadLines.INDENT_DP * threadDepth(position));
+                if (row.getPaddingStart() != start) {
+                    row.setPaddingRelative(start, row.getPaddingTop(), row.getPaddingEnd(), row.getPaddingBottom());
+                }
+            }
         } else if (getItemViewType(position) == TYPE_LABEL) {
             ((TextView) holder.itemView).setText(mParentLabel);
         } else if (getItemViewType(position) == TYPE_RETRY) {
@@ -530,6 +681,8 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         private final View mLikeCountBox;
         private final TextView mLikeCount;
         private final TextView mLikeCountNext;
+        private final View mDislike;
+        private final ImageView mDislikeIcon;
         private final View mReplies;
         private final TextView mRepliesLabel;
         private final View mReply;
@@ -561,6 +714,8 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             mLikeCountBox = itemView.findViewById(R.id.comment_like_count_box);
             mLikeCount = itemView.findViewById(R.id.comment_like_count);
             mLikeCountNext = itemView.findViewById(R.id.comment_like_count_next);
+            mDislike = itemView.findViewById(R.id.comment_dislike);
+            mDislikeIcon = itemView.findViewById(R.id.comment_dislike_icon);
             mReplies = itemView.findViewById(R.id.comment_replies);
             mRepliesLabel = itemView.findViewById(R.id.comment_replies_label);
             mReply = itemView.findViewById(R.id.comment_reply);
@@ -587,6 +742,16 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             mLike.setOnClickListener(v -> {
                 if (mEntry != null) {
                     mListener.onLikeClicked(mEntry);
+                }
+            });
+            mDislike.setOnClickListener(v -> {
+                if (mEntry != null) {
+                    mListener.onDislikeClicked(mEntry);
+                }
+            });
+            mAvatar.setOnClickListener(v -> {
+                if (mEntry != null) {
+                    mListener.onAuthorClicked(mEntry);
                 }
             });
             mReplies.setOnClickListener(v -> {
@@ -666,7 +831,6 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             if (replies) {
                 mRepliesLabel.setText(entry.replyLabel(context));
             }
-            mMore.setVisibility(mListener.isOwnComment(entry) ? View.VISIBLE : View.GONE);
 
             loadAvatar(mAvatar, avatarUrl(item.getAuthorPhoto()), mAvatarPx);
         }
@@ -728,6 +892,11 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             mLikeIcon.setImageResource(entry.liked ? R.drawable.ic_watch_thumb_up : R.drawable.ic_watch_thumb_up_outline);
             mLikeIcon.setColorFilter(ContextCompat.getColor(context,
                     entry.liked ? R.color.mobile_color_on_surface : R.color.mobile_color_on_surface_secondary));
+            mDislikeIcon.setImageResource(entry.disliked
+                    ? R.drawable.ic_watch_thumb_down : R.drawable.ic_watch_thumb_down_outline);
+            mDislikeIcon.setColorFilter(ContextCompat.getColor(context,
+                    entry.disliked ? R.color.mobile_color_on_surface : R.color.mobile_color_on_surface_secondary));
+            mDislike.setSelected(entry.disliked);
             int countColor = ContextCompat.getColor(context,
                     entry.liked ? R.color.mobile_color_on_surface : R.color.mobile_color_on_surface_secondary);
             mLikeCount.setTextColor(countColor);
@@ -928,6 +1097,10 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 Context context = host.getContext();
                 info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.comment_like,
                         context.getString(entry.liked ? R.string.mobile_comments_unlike : R.string.mobile_comments_like)));
+                info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.comment_dislike,
+                        context.getString(R.string.action_dislike)));
+                info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.comment_avatar,
+                        context.getString(R.string.open_channel)));
                 if (!mIsParent) {
                     info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.comment_reply,
                             context.getString(R.string.mobile_comments_reply)));
@@ -959,6 +1132,12 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 if (entry != null) {
                     if (action == R.id.comment_like) {
                         mListener.onLikeClicked(entry);
+                        return true;
+                    } else if (action == R.id.comment_dislike) {
+                        mListener.onDislikeClicked(entry);
+                        return true;
+                    } else if (action == R.id.comment_avatar) {
+                        mListener.onAuthorClicked(entry);
                         return true;
                     } else if (action == R.id.comment_replies) {
                         mListener.onRepliesClicked(entry);
@@ -1047,7 +1226,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
      * The video creator's handle on their own comment: the handle in 11sp medium on a quiet pill,
      * vertically centred on the meta line (the creator is known from "Pinned by @handle").
      */
-    private static final class CreatorPillSpan extends ReplacementSpan {
+    static final class CreatorPillSpan extends ReplacementSpan {
         private final float mTextSize;
         private final float mPadding;
         private final float mHeight;
@@ -1057,13 +1236,17 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         private final RectF mRect = new RectF();
 
         CreatorPillSpan(Context context, int fill) {
+            this(context, fill, ContextCompat.getColor(context, R.color.mobile_color_on_surface));
+        }
+
+        CreatorPillSpan(Context context, int fill, int textColor) {
             float density = context.getResources().getDisplayMetrics().density;
             mTextSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 11,
                     context.getResources().getDisplayMetrics());
             mPadding = 6 * density;
             mHeight = 14 * density;
             mFill = fill;
-            mTextColor = ContextCompat.getColor(context, R.color.mobile_color_on_surface);
+            mTextColor = textColor;
             mTypeface = com.newtube.mobile.ui.common.AppFont.medium(context);
         }
 

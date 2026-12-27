@@ -26,8 +26,10 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The process-wide list of downloads, persisted as one JSON file under the app's files dir.
@@ -53,11 +55,12 @@ public final class DownloadRegistry {
     private final Context mContext;
     private final List<DownloadItem> mItems = new ArrayList<>();
     private final List<Listener> mListeners = new CopyOnWriteArrayList<>();
-    private final ExecutorService mWriter = Executors.newSingleThreadExecutor(r -> {
+    private final ScheduledExecutorService mWriter = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "newtube-downloads-registry");
         t.setDaemon(true);
         return t;
     });
+    private final AtomicBoolean mPersistPending = new AtomicBoolean();
     private final Handler mMain = new Handler(Looper.getMainLooper());
     private final Runnable mNotify = this::dispatchChanged;
     private boolean mNotifyPending;
@@ -87,9 +90,17 @@ public final class DownloadRegistry {
         return dir;
     }
 
-    /** Temporary parts live in the cache dir: the system may reclaim them, a Retry re-fetches. */
+    /**
+     * MEETUBE(issue #622): parts of unfinished downloads. Not in the cache dir any more: the system and phone
+     * cleaners empty that, and a download reopened after a restart began again at 0%.
+     */
     public static File partsDir(Context context) {
-        File dir = new File(context.getCacheDir(), "downloads");
+        File dir = new File(context.getNoBackupFilesDir(), "download-parts");
+        File old = new File(context.getCacheDir(), "downloads");
+        if (!dir.exists() && old.isDirectory()) {
+            //noinspection ResultOfMethodCallIgnored
+            old.renameTo(dir); // same volume: parts of downloads running before the update keep their progress
+        }
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         return dir;
@@ -173,6 +184,21 @@ public final class DownloadRegistry {
     }
 
     /**
+     * The queued/running/paused whole-video download of this kind, if any. Clips and other
+     * download kinds do not change the action shown on an ordinary video card.
+     */
+    @Nullable
+    public synchronized DownloadItem findActive(String videoId, int kind) {
+        for (DownloadItem item : mItems) {
+            if ((item.isActive() || item.isPaused()) && !item.isClip()
+                    && item.kind == kind && item.videoId.equals(videoId)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The next queued item, marked downloading in the same lock, so two drains (the service and a
      * background check) never take the same one.
      */
@@ -193,6 +219,16 @@ public final class DownloadRegistry {
             }
         }
         return null;
+    }
+
+    /** Issue #623: a failed copy waits for Retry; an auto download adding it again failed it again. */
+    public synchronized boolean hasFailed(String videoId) {
+        for (DownloadItem item : mItems) {
+            if (item.isFailed() && item.videoId.equals(videoId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public synchronized boolean hasActive() {
@@ -267,23 +303,41 @@ public final class DownloadRegistry {
             String text = readAll(file);
             JSONArray array = new JSONObject(text).optJSONArray("items");
             if (array == null) {
+                Log.e(TAG, "registry has no items array, starting empty");
+                backupUnreadable(file);
                 return false;
             }
             for (int i = 0; i < array.length(); i++) {
-                DownloadItem item = DownloadItem.fromJson(array.getJSONObject(i));
-                if (item.state == DownloadItem.STATE_DOWNLOADING || item.state == DownloadItem.STATE_PROCESSING
-                        || item.state == DownloadItem.STATE_QUEUED) {
-                    // Interrupted by a process death: nothing is running it any more. Back in the queue.
-                    item.state = DownloadItem.STATE_QUEUED;
-                    item.error = null;
-                    requeued = true;
+                // One corrupt item must not wipe the rest: skip it, keep every valid item.
+                try {
+                    DownloadItem item = DownloadItem.fromJson(array.getJSONObject(i));
+                    if (item.state == DownloadItem.STATE_DOWNLOADING || item.state == DownloadItem.STATE_PROCESSING
+                            || item.state == DownloadItem.STATE_QUEUED) {
+                        // Interrupted by a process death: nothing is running it any more. Back in the queue.
+                        item.state = DownloadItem.STATE_QUEUED;
+                        item.error = null;
+                        requeued = true;
+                    }
+                    mItems.add(item);
+                } catch (JSONException | RuntimeException e) {
+                    Log.e(TAG, "registry item " + i + " unreadable, skipped: " + e);
                 }
-                mItems.add(item);
             }
         } catch (IOException | JSONException | RuntimeException e) {
             Log.e(TAG, "registry unreadable, starting empty: " + e);
+            backupUnreadable(file);
         }
         return requeued;
+    }
+
+    /** Keeps an unreadable registry aside instead of letting the next persist overwrite it. */
+    private static void backupUnreadable(File file) {
+        File bak = new File(file.getParentFile(), FILE_NAME + ".bak");
+        //noinspection ResultOfMethodCallIgnored
+        bak.delete();
+        if (!file.renameTo(bak)) {
+            Log.e(TAG, "registry backup failed");
+        }
     }
 
     private static String readAll(File file) throws IOException {
@@ -298,7 +352,19 @@ public final class DownloadRegistry {
         }
     }
 
+    /**
+     * One write at most waits, and it reads the list when it runs: a snapshot per change (each job
+     * reports twice a second) queued faster than it was written, and with a few thousand MeeTune
+     * offline songs that queue of multi-MB strings ran the heap out (#609).
+     */
     private void persist() {
+        if (mPersistPending.compareAndSet(false, true)) {
+            mWriter.schedule(this::write, 1, TimeUnit.SECONDS);
+        }
+    }
+
+    private void write() {
+        mPersistPending.set(false); // a change from here on schedules the next write
         final String snapshot;
         try {
             JSONArray array = new JSONArray();
@@ -313,18 +379,16 @@ public final class DownloadRegistry {
             return;
         }
 
-        mWriter.execute(() -> {
-            File target = file();
-            File tmp = new File(target.getParentFile(), FILE_NAME + ".tmp");
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
-                writer.write(snapshot);
-            } catch (IOException e) {
-                Log.e(TAG, "registry write failed: " + e);
-                return;
-            }
-            if (!tmp.renameTo(target)) {
-                Log.e(TAG, "registry rename failed");
-            }
-        });
+        File target = file();
+        File tmp = new File(target.getParentFile(), FILE_NAME + ".tmp");
+        try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+            writer.write(snapshot);
+        } catch (IOException e) {
+            Log.e(TAG, "registry write failed: " + e);
+            return;
+        }
+        if (!tmp.renameTo(target)) {
+            Log.e(TAG, "registry rename failed");
+        }
     }
 }

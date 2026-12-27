@@ -215,9 +215,12 @@
     <string name="mobile_settings_natural_voice">Voz natural a otras velocidades</string>
     <string name="mobile_settings_natural_voice_summary">Mantiene el tono normal de las voces al acelerar o ralentizar</string>
     <string name="mobile_settings_sleep_timer">Temporizador</string>
+    <string name="mobile_settings_pause_dim">Oscurecer la pantalla en pausa</string>
     <string name="mobile_settings_sleep_timer_summary">Pausa %1$s después de abrir un vídeo</string>
     <string name="mobile_settings_auto_pip">Imagen en imagen</string>
     <string name="mobile_settings_auto_pip_summary">Al salir de la app con un video en reproducción, se reduce a una ventana pequeña</string>
+    <string name="mobile_settings_shorts_edge">De borde a borde</string>
+    <string name="mobile_settings_shorts_edge_summary">Un Short vertical llena toda la pantalla, también bajo la barra de estado, recortando los lados si hace falta</string>
     <string name="mobile_settings_shorts_pip">Imagen en imagen</string>
     <string name="mobile_settings_shorts_pip_summary">Al salir de la app con un Short en reproducción, se reduce a una ventana pequeña</string>
     <string name="mobile_settings_shorts_background">Reproducción en segundo plano</string>
@@ -256,7 +259,6 @@
     <string name="mobile_settings_hdr_summary">Reproduce los vídeos HDR en HDR, con más brillo y color. Usa más datos. Se aplica al siguiente vídeo que abras</string>
     <string name="mobile_settings_loudness">Igualar el volumen</string>
     <string name="mobile_settings_loudness_summary">Baja los vídeos muy altos al nivel normal de YouTube</string>
-    <string name="mobile_settings_player_volume">Volumen del reproductor</string>
     <string name="mobile_settings_quality_data_saver_note">Con el Ahorro de datos de Android activado, MeeTube carga menos por adelantado con datos móviles.</string>
 
     <!-- Captions -->
@@ -265,6 +267,10 @@
     <string name="mobile_settings_caption_position">Distancia desde abajo</string>
     <string name="mobile_settings_caption_second">Segundo idioma de subtítulos</string>
     <string name="mobile_settings_caption_second_off">Desactivado</string>
+    <string name="mobile_settings_caption_language">Idioma de subtítulos</string>
+    <string name="mobile_settings_caption_language_last">El último elegido</string>
+    <string name="mobile_settings_caption_shorts">Subtítulos en Shorts</string>
+    <string name="mobile_settings_caption_shorts_summary">Desactivado: los Shorts empiezan sin subtítulos</string>
     <string name="mobile_settings_caption_per_channel">Recordar los subtítulos por canal</string>
     <string name="mobile_settings_caption_per_channel_summary">Los subtítulos que actives vuelven solo en ese canal. Desactivado: tu último idioma de subtítulos te sigue a todos los vídeos</string>
     <string name="mobile_settings_caption_system">Ajustes de subtítulos de Android</string>
@@ -326,6 +332,8 @@
     <string name="mobile_settings_dns_ipv4_desc">La opción predeterminada. Arregla redes con IPv6 roto</string>
     <string name="mobile_settings_dns_system">El DNS del teléfono</string>
     <string name="mobile_settings_dns_google">DNS de Google</string>
+    <string name="mobile_settings_dns_cloudflare">Cloudflare DNS</string>
+    <string name="mobile_settings_dns_quad9">Quad9 DNS</string>
     <string name="mobile_settings_conscrypt">Conscrypt</string>
     <string name="mobile_settings_conscrypt_summary">Una biblioteca de seguridad propia para las conexiones. Puede ayudar donde YouTube está bloqueado, con apps como ByeByeDPI</string>
     <string name="mobile_settings_accounts">Cuentas</string>
@@ -335,6 +343,8 @@
     <string name="mobile_settings_legacy_feeds_summary">Carga Suscripciones, canales y listas como la app de YouTube para TV. Pruébalo si salen vacíos</string>
     <string name="mobile_settings_channel_tabs">Pestañas de canal de YouTube</string>
     <string name="mobile_settings_channel_tabs_summary">Los canales muestran las pestañas de YouTube: Videos, Shorts, En directo, Listas. Desactivado, muestran los estantes de la app de TV</string>
+    <string name="mobile_settings_web_home">Inicio web de YouTube</string>
+    <string name="mobile_settings_web_home_summary">Con sesión iniciada, Inicio muestra las sugerencias y chips de la web de YouTube. Desactivado, muestra las sugerencias de la app de TV</string>
 
     <!-- About -->
     <string name="mobile_settings_version">Versión</string>
@@ -353,6 +363,8 @@
     <string name="mobile_settings_progress_glow_summary">Una luz suave al final de la barra de reproducción y de la línea de visto en los videos</string>
     <string name="mobile_settings_search_glow">Brillo de búsqueda</string>
     <string name="mobile_settings_search_glow_summary">Los bordes de la pantalla se iluminan con los colores de Siri al abrir la búsqueda</string>
+    <string name="mobile_settings_search_glow_keep">Mantener el brillo de búsqueda</string>
+    <string name="mobile_settings_search_glow_keep_summary">El brillo de búsqueda se queda hasta que llegan los resultados, en vez de apagarse enseguida</string>
     <string name="mobile_settings_typing_glow">Brillo al escribir</string>
     <string name="mobile_settings_typing_glow_summary">Tu búsqueda brilla con los colores de Siri mientras escribes</string>
     <string name="mobile_settings_short_ends">Cuando termina un short</string>
@@ -381,8 +393,11 @@
     <string name="mobile_settings_transfer_failed">No se pudo guardar el archivo de ajustes</string>
     <string name="mobile_settings_transfer_not_settings">Ese no es un archivo de ajustes de MeeTube</string>
     <!-- MEETUBE(issue #177): phone player audio. -->
+    <string name="mobile_settings_volume_boost">Amplificar volumen</string>
+    <string name="mobile_settings_volume_boost_summary">Reproduce todo más alto de lo grabado. Desactívalo si incluso los niveles de volumen más bajos suenan demasiado fuerte</string>
     <string name="mobile_settings_stable_volume">Volumen estable</string>
-    <string name="mobile_settings_stable_volume_summary">Permite el audio comprimido de YouTube para suavizar las partes fuertes y suaves. Se aplica al próximo vídeo que abras</string>
+    <string name="mobile_settings_stable_volume_summary">Iguala las partes fuertes y suaves de vídeos y canciones</string>
+    <string name="mobile_settings_stable_volume_summary_none">Requiere Android 9 o posterior, este teléfono no puede igualar el volumen</string>
     <string name="mobile_settings_audio_language">Idioma del audio</string>
     <string name="mobile_settings_audio_language_original">Original</string>
     <string name="mobile_settings_audio_language_original_desc">El idioma propio del vídeo</string>
@@ -401,6 +416,9 @@
     <string name="mobile_settings_seek_line_summary">La línea fina de lo reproducido en el borde del vídeo con los controles ocultos, en vertical</string>
     <string name="mobile_settings_progress_color">Paleta de color de acento</string>
     <string name="mobile_settings_progress_color_player">Barra de progreso del reproductor</string>
+    <string name="mobile_settings_progress_color_mini">Barra de progreso del minirreproductor</string>
+    <string name="mobile_settings_progress_color_preview">Barra de progreso de las vistas previas</string>
+    <string name="mobile_settings_progress_color_match_player">Igual que el reproductor</string>
     <string name="mobile_settings_progress_color_shorts">Barra de progreso de Shorts</string>
     <string name="mobile_settings_progress_color_default">Predeterminado</string>
     <string name="mobile_settings_accent">Acento</string>
@@ -430,6 +448,8 @@
     <string name="mobile_settings_format_info_summary">Muestra el códec (H.264, VP9, AV1) y la tasa de bits de cada calidad en el menú Calidad del reproductor</string>
     <string name="mobile_settings_seek_keep_playing">Seguir reproduciendo al buscar</string>
     <string name="mobile_settings_seek_keep_playing_summary">Arrastrar la barra de progreso no pausa el video. Salta al nuevo punto al soltarla</string>
+    <string name="mobile_settings_fullscreen_info">Información en pantalla completa</string>
+    <string name="mobile_settings_fullscreen_info_summary">Tiempo restante, batería y hora en la parte superior del video en pantalla completa</string>
     <string name="mobile_settings_seek_preview_quality">Calidad de la vista previa al buscar</string>
     <string name="mobile_settings_seek_preview_quality_default">Predeterminada</string>
     <string name="mobile_settings_seek_preview_quality_same">Igual que el video</string>
@@ -459,6 +479,16 @@
     <string name="mobile_settings_smart_no_limit">Sin límite</string>
     <string name="mobile_settings_smart_mobile_data">Usar datos móviles</string>
     <string name="mobile_settings_smart_mobile_data_summary">Desactivado, espera al Wi-Fi</string>
+    <string name="mobile_settings_smart_when">Cuándo descargar</string>
+    <string name="mobile_settings_smart_when_start">El nuevo lote empieza</string>
+    <string name="mobile_settings_smart_when_any">En cualquier momento</string>
+    <string name="mobile_settings_smart_when_any_desc">En cuanto se acaba el anterior</string>
+    <string name="mobile_settings_smart_when_night">De noche</string>
+    <string name="mobile_settings_smart_when_night_desc">Espera a las horas de abajo</string>
+    <string name="mobile_settings_smart_night_from">La noche empieza</string>
+    <string name="mobile_settings_smart_night_until">La noche termina</string>
+    <string name="mobile_settings_smart_charging">Solo mientras carga</string>
+    <string name="mobile_settings_smart_charging_summary">Espera a que el teléfono esté enchufado</string>
     <string name="mobile_settings_smart_note">Guardar un vídeo nunca cuenta como visualización. Un vídeo cuenta como visto cuando lo reproduces entero, un Short cuando lo reproduces. Se omite un vídeo sin nada igual o por debajo de la calidad elegida. Los vídeos sin ver nunca se borran para hacer espacio.</string>
     <plurals name="mobile_offline_saved_batch">
         <item quantity="one">SIN CONEXIÓN: tu %d vídeo guardado de Smart Offline</item>
@@ -480,4 +510,53 @@
     <string name="mobile_settings_home_effect_home_only">Solo en Inicio</string>
     <string name="mobile_settings_home_effect_home_only_summary">Mostrarlo solo en Inicio de MeeTube y MeeTune, no en otras páginas</string>
     <string name="mobile_effects_hint">Prueba los efectos de fondo</string>
+    <string name="mobile_settings_shorts_side_place">Botones laterales</string>
+    <string name="mobile_settings_shorts_side_right">Derecha</string>
+    <string name="mobile_settings_shorts_side_left">Izquierda (zurdos)</string>
+    <string name="mobile_settings_shorts_side_gap">Espacio entre botones</string>
+    <string name="mobile_settings_player_menu">Menú del reproductor</string>
+    <string name="mobile_settings_player_menu_summary">Qué opciones muestra el menú del engranaje, en videos y en Shorts</string>
+    <string name="mobile_settings_player_menu_note">Desactiva lo que no uses del menú del engranaje. Más siempre se queda, y cada opción solo aparece donde corresponde.</string>
+    <string name="mobile_feed_new_uploads">Videos nuevos: %d</string>
+    <string name="mobile_settings_romanized_lyrics">Letras romanizadas</string>
+    <string name="mobile_settings_romanized_lyrics_summary">Debajo de cada línea en tamil, hindi, coreano y otras escrituras, las mismas palabras en letras latinas</string>
+    <string name="mobile_settings_info_place">Arrastra la información a su lugar en la pantalla</string>
+    <string name="mobile_settings_info_time">Tiempo restante</string>
+    <string name="mobile_settings_info_battery">Batería</string>
+    <string name="mobile_settings_info_clock">Reloj</string>
+    <string name="mobile_settings_info_icons">Iconos</string>
+    <string name="mobile_settings_info_background">Fondo oscuro</string>
+    <string name="mobile_settings_info_stacked">Uno debajo de otro</string>
+    <string name="mobile_settings_search_recent">Búsquedas recientes</string>
+    <string name="mobile_settings_search_suggested">Sugerencias</string>
+    <string name="mobile_settings_search_forget">Quitar de las búsquedas recientes</string>
+    <string name="mobile_settings_new_ring">Anillo de vídeos nuevos</string>
+    <string name="mobile_settings_new_ring_accent">Color de acento</string>
+    <string name="mobile_settings_new_ring_google">Arcoíris de Google</string>
+    <string name="mobile_settings_restore_session">Restaurar la última sesión</string>
+    <string name="mobile_settings_restore_session_summary">Vuelve a abrir MeeTube o MeeTune donde lo dejaste, incluida la última pestaña, lista de reproducción, búsqueda o vídeo en pausa</string>
+    <string name="mobile_settings_nav_style_liquid">Líquido</string>
+    <string name="mobile_settings_nav_liquid_warning">Esta barra es cristal líquido de verdad: deforma la página que tiene debajo en cada fotograma. Gasta más batería, puede calentar el teléfono y el desplazamiento puede ser menos fluido. Puedes volver a otro estilo cuando quieras.</string>
+    <string name="mobile_settings_nav_liquid_weak">Este teléfono es más lento de lo que pide la barra Líquido (6 GB de memoria y un procesador de 2,6 GHz), así que MeeTube puede ir a tirones con ella.</string>
+    <string name="mobile_settings_nav_liquid_old_android">El cristal que deforma la página necesita Android 13 o posterior. En este teléfono la barra Líquido se ve como Glassy.</string>
+    <string name="mobile_settings_nav_liquid_use">Usar Líquido</string>
+
+    <!-- issue #740 -->
+    <string name="mobile_settings_renderer">Renderizador de vídeo</string>
+    <string name="mobile_settings_renderer_auto_desc">Lo mejor para cada vídeo: SurfaceView para HDR y muchos fotogramas por segundo, TextureView para el resto</string>
+    <string name="mobile_settings_renderer_texture_desc">Siempre TextureView. Lo más fluido con las animaciones y el cristal del reproductor; los vídeos HDR pierden su aspecto HDR</string>
+    <string name="mobile_settings_renderer_surface_desc">Siempre SurfaceView. Exige menos al teléfono y mantiene el HDR; Shorts y el minirreproductor siguen con TextureView</string>
+    <string name="mobile_settings_solid">Desactivar transparencia</string>
+    <string name="mobile_settings_solid_summary">Barras, botones, menús y paneles en colores sólidos, sin que se vea nada detrás. Funciona con OG Mode o sin él</string>
+    <string name="mobile_settings_battery_manual">Modo Lite</string>
+    <string name="mobile_settings_battery_manual_summary">Para teléfonos más lentos y más batería: sin animaciones, desenfoque, brillo alrededor del vídeo ni vistas previas automáticas</string>
+    <string name="mobile_settings_battery_manual_on">Modo Lite activado</string>
+    <string name="mobile_settings_codec_auto">Automático</string>
+
+    <!-- issue #757 -->
+    <string name="mobile_settings_links">Abrir enlaces de YouTube en MeeTube</string>
+    <string name="mobile_settings_links_on">Activado. Los enlaces de YouTube de otras apps se abren aquí</string>
+    <string name="mobile_settings_links_some">Activado para %1$d de %2$d direcciones. Toca para añadir el resto</string>
+    <string name="mobile_settings_links_off">Desactivado. Toca y añade todas las direcciones. Si la app de YouTube los sigue abriendo, desactiva también sus enlaces compatibles</string>
+    <string name="mobile_settings_links_choose">Elige en los ajustes de Android si los enlaces de YouTube de otras apps se abren aquí</string>
 </resources>

@@ -228,7 +228,7 @@ public class MobileMainApplication extends MainApplication {
         // Keep ALL existing TV init: Conscrypt, GlobalPreferences, multidex, the
         // global exception handler and every other View->Activity mapping.
         super.onCreate();
-        com.newtube.mobile.player.Media3PlayerController.applyHdrSetting(this); // MEETUBE(issue #35)
+        com.newtube.mobile.player.Media3PlayerController.watchHdrDisplay(this); // MEETUBE(issues #35, #618)
         // MEETUBE(glass): which screen a sheet in its own activity frosts.
         com.newtube.mobile.ui.common.SheetGlass.track(this, com.newtube.mobile.ui.dialog.MobileAppDialogActivity.class);
         com.newtube.mobile.ui.common.SheetGlass.liveOver(com.newtube.mobile.ui.playback.MobilePlaybackActivity.class);
@@ -238,11 +238,14 @@ public class MobileMainApplication extends MainApplication {
         LaunchMilestones.install(this);
         com.newtube.mobile.ui.common.UsageStats.install(this); // MEETUBE(stats): time spent, for the greeting
         com.newtube.mobile.ui.common.BatterySaver.install(this); // MEETUBE(issue #93)
+        com.newtube.mobile.ui.common.Glass.loadSolid(this); // MEETUBE(issue #740)
         com.newtube.mobile.ui.common.FocusTimer.install(this); // MEETUBE(focus): the greeting's Focus pill
 
         // Counts our started screens from the first one on, so a PiP the user opened from the
         // player menu is not "restored" by Home gaining focus under it (SystemPipBridge).
         SystemPipBridge.install(this);
+        com.newtube.mobile.ui.playback.CoveringScreens.install(this); // MEETUBE(issue #591)
+        com.newtube.mobile.ui.playback.TaskRootFix.install();
         // A card tap on the video already playing in PiP or the mini player expands that player
         // instead of opening (and re-preparing) the same video again.
         com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.VideoActionPresenter.setPlayingReturn(
@@ -279,7 +282,12 @@ public class MobileMainApplication extends MainApplication {
         // dark-only app (so nothing changes colour on update). "Upgrading" is read off this
         // migrations file BEFORE the one-shot migrations below write to it: every version since
         // 2026-07 leaves an entry on its first launch (ThemeMode.isExistingInstall).
-        ThemeMode.init(this, ThemeMode.isExistingInstall(this, migrations));
+        boolean existingInstall = ThemeMode.isExistingInstall(this, migrations);
+        ThemeMode.init(this, existingInstall);
+        // The marker outlives a restore, which drops the migrations file: no second setup after one.
+        if (!existingInstall && com.newtube.mobile.ui.settings.MobileSetupActivity.markOffered(this)) {
+            com.newtube.mobile.ui.settings.MobileSetupActivity.setDue(this, true); // MEETUBE(setup)
+        }
         com.newtube.mobile.ui.common.AppFont.applyTo(this, getTheme()); // MEETUBE(font): views built on the app context
         com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.MainUISettingsPresenter.setPhoneTopRows(
                 (context, presenter) -> {
@@ -767,6 +775,16 @@ public class MobileMainApplication extends MainApplication {
         // Issue #470: channels open with YouTube's tabs when Settings > Feeds asks for them.
         com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setYouTubeChannelTabs(
                 com.newtube.mobile.ui.settings.PlayerPages.youTubeChannelTabs(this));
+        com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setWebHome(
+                com.newtube.mobile.ui.settings.PlayerPages.webHome(this));
+        com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setAvatarSink((id, name, url) ->
+                com.newtube.mobile.ui.common.ChannelAvatars.put(this, id, name, url.replaceFirst("=s\\d+-", "=s176-")));
+        // Issue #656: Home goes on from where the last open left it, not YouTube's same first page.
+        android.content.SharedPreferences home = getSharedPreferences(HOME_PREFS, MODE_PRIVATE);
+        if (System.currentTimeMillis() - home.getLong("at", 0) < HOME_RESUME_MS) {
+            com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setWebHomeResume(home.getString("page", null));
+        }
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.setHomeFeedOff(!com.newtube.mobile.ui.settings.AppPages.homeFeed(this)); // issue #545
 
         // SEARCH HISTORY (mobile-only): a typed query the suggest endpoint has nothing for used to
         // list the user's WHOLE search history as its suggestions; now only the past searches that
@@ -817,6 +835,8 @@ public class MobileMainApplication extends MainApplication {
         // section twice (refreshSections tail + onViewInitialized tail), disposing the in-flight
         // load and resubscribing the same observable — skip the redundant refocus. TV never calls
         // these -> TV shelf fill + focus behavior unchanged.
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.setSectionHider( // issue #706
+                (context, sectionId) -> com.newtube.mobile.ui.browse.NavTabs.setShownInYou(context, sectionId, false));
         com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.setRowPadContinuationsDisabled(true);
         com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.setSkipRedundantRefocusLoad(true);
 
@@ -1035,8 +1055,12 @@ public class MobileMainApplication extends MainApplication {
         FeedCache.init(this);
         // MEETUBE: music.youtube.com links (opened or shared) go to MeeTune.
         com.liskovsoft.smartyoutubetv2.common.app.presenters.SplashPresenter.sMusicLink =
-                com.newtube.mobile.ui.meetune.MeeTune::openLink;
-        MediaServiceManager.instance().addAccountListener(account -> FeedCache.clear());
+                (context, intent) -> com.newtube.mobile.ui.party.Party.openLink(context, intent) // MEETUBE(party)
+                        || com.newtube.mobile.ui.meetune.MeeTune.openLink(context, intent);
+        MediaServiceManager.instance().addAccountListener(account -> {
+            FeedCache.clear();
+            getSharedPreferences(HOME_PREFS, MODE_PRIVATE).edit().clear().apply(); // issue #678: the old account's Home page
+        });
 
         // API PRECONNECT (mobile-only): warm the www.youtube.com TLS/H2 session the instant the
         // process starts. RetrofitOkHttpHelper's InnerTube client is built via newBuilder() off
@@ -1168,6 +1192,10 @@ public class MobileMainApplication extends MainApplication {
      * purely as a cache, so hand it back the moment the system asks for memory. It is rebuilt lazily
      * on the next video open (costing that one open what every open used to cost).
      */
+    private static final String HOME_PREFS = "meetube_home_resume";
+    /** ponytail: a fixed 6 h, after which YouTube's own first page has changed anyway. */
+    private static final long HOME_RESUME_MS = 6 * 60 * 60 * 1000L;
+
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -1177,6 +1205,11 @@ public class MobileMainApplication extends MainApplication {
         if (level == TRIM_MEMORY_UI_HIDDEN
                 && com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(this).getView() == null) {
             com.newtube.mobile.ui.common.AppIcon.applyPending(this);
+        }
+        String homeNext = com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.getWebHomeNext();
+        if (level == TRIM_MEMORY_UI_HIDDEN && homeNext != null) { // issue #656: the next open goes on from here
+            getSharedPreferences(HOME_PREFS, MODE_PRIVATE).edit()
+                    .remove("next").putString("page", homeNext).putLong("at", System.currentTimeMillis()).apply();
         }
 
         if (level >= TRIM_MEMORY_RUNNING_LOW) {

@@ -28,7 +28,7 @@ import java.util.List;
  *   [ Search settings ]          (SettingsSearchFragment: every row of every page)
  *   App:    General · Customization · Feeds · History and privacy · Downloads · Notifications
  *   Video:  Playback · Video quality · Audio quality · Captions · SponsorBlock · DeArrow
- *   Other:  Backup and restore · Advanced · About
+ *   Other:  Party · Backup and restore · Advanced · About
  * </pre>
  */
 public final class SettingsPages {
@@ -47,8 +47,10 @@ public final class SettingsPages {
     public static final String FEEDS_HIDDEN = "feeds_hidden";
     public static final String FEEDS_MENU = "feeds_menu";
     public static final String PLAYER_BUTTONS = "player_buttons";
+    public static final String PLAYER_MENU = "player_menu"; // MEETUBE(issue #597)
     public static final String PRIVACY = "privacy";
     public static final String PLAYBACK = "playback";
+    public static final String FULLSCREEN_INFO = "fullscreen_info"; // MEETUBE(issue #599)
     public static final String PREVIEWS = "previews";
     public static final String QUALITY = "quality";
     public static final String AUDIO = "audio";
@@ -113,10 +115,14 @@ public final class SettingsPages {
                 return AppPages.videoMenu(context);
             case PLAYER_BUTTONS:
                 return AppPages.playerButtons(context);
+            case PLAYER_MENU:
+                return AppPages.playerMenu(context);
             case PRIVACY:
                 return AppPages.privacy(context);
             case PLAYBACK:
                 return PlayerPages.playback(context);
+            case FULLSCREEN_INFO:
+                return PlayerPages.fullscreenInfo(context);
             case PREVIEWS:
                 return PlayerPages.previews(context);
             case QUALITY:
@@ -196,6 +202,8 @@ public final class SettingsPages {
                 null, DEARROW).summary(() -> PlayerPages.deArrowSummary(context)));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_other)));
+        rows.add(SettingsRow.action(R.drawable.ic_about_groups, context.getString(R.string.party_title), null,
+                page -> com.newtube.mobile.ui.party.PartySheet.show(page.requireContext())));
         rows.add(SettingsRow.page(R.drawable.ic_settings_backup, context.getString(R.string.mobile_settings_backup),
                 context.getString(R.string.mobile_settings_backup_summary), BACKUP));
         rows.add(SettingsRow.page(R.drawable.ic_settings_storage, context.getString(R.string.mobile_settings_storage),
@@ -277,6 +285,7 @@ public final class SettingsPages {
                 context.getString(R.string.about_license_name),
                 page -> Utils.openLinkExt(page.requireContext(), context.getString(R.string.about_license_url)))));
         rows.add(SettingsRow.custom(context.getString(R.string.mobile_about_tv_title), SettingsPages::tvTeaser));
+        rows.add(SettingsRow.custom(context.getString(R.string.mobile_about_desktop_title), SettingsPages::desktopTeaser));
 
         return new Page(context.getString(R.string.about_app, context.getString(R.string.app_name)), rows);
     }
@@ -299,6 +308,19 @@ public final class SettingsPages {
         card.findViewById(R.id.about_tv_repo).setOnClickListener(v ->
                 Utils.openLinkExt(context, "https://github.com/yashoncode/meetube-tv"));
         TiltParallax.attach((android.view.ViewGroup) card, 0.6f, card.findViewById(R.id.about_tv_shot));
+        return card;
+    }
+
+    /** MEETUBE(about): MeeTube Desktop's banner, under MeeTube TV's card. The button opens its downloads. */
+    private static android.view.View desktopTeaser(@NonNull android.view.ViewGroup parent, @NonNull SettingsAdapter.Listener page) {
+        Context context = parent.getContext();
+        android.view.View card = android.view.LayoutInflater.from(context).inflate(R.layout.item_mobile_about_desktop, parent, false);
+        card.findViewById(R.id.about_desktop_banner).setClipToOutline(true);
+        card.findViewById(R.id.about_desktop_banner).setOnClickListener(v ->
+                Utils.openLinkExt(context, "https://github.com/yashoncode/meetube-desktop"));
+        card.findViewById(R.id.about_desktop_get).setOnClickListener(v ->
+                Utils.openLinkExt(context, "https://github.com/yashoncode/meetube-desktop/releases/latest"));
+        TiltParallax.attach((android.view.ViewGroup) card, 0.6f);
         return card;
     }
 

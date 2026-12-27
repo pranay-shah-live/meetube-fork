@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.Stack;
 
 public class ViewManager {
+    /** MEETUBE: started over a player reordered in its task (see startActivity); null when not needed. */
+    public static Class<?> sTaskRootFix;
     private static final String TAG = ViewManager.class.getSimpleName();
     @SuppressLint("StaticFieldLeak")
     private static ViewManager sInstance;
@@ -102,6 +104,18 @@ public class ViewManager {
         if (sForegroundActivity.get() == activity) {
             sForegroundActivity = new WeakReference<>(null);
         }
+    }
+
+    /**
+     * MEETUBE(link-while-playing): the external-intent router is routing (its onCreate). Its task
+     * switch put the playing player on its way into PiP, and a start during that entry left the
+     * player unfocusable for good (Android 16: mWaitForEnteringPinnedMode never cleared), behind
+     * Home. The player then takes the open itself (PlaybackView.takeRoutedOpen).
+     */
+    private static boolean sRouting;
+
+    public static void setRouting(boolean routing) {
+        sRouting = routing;
     }
 
     public void register(Class<?> viewClass, Class<? extends Activity> activityClass) {
@@ -251,6 +265,10 @@ public class ViewManager {
                 && !((Activity) player).isFinishing()
                 && ((Activity) player).getTaskId() == foreground.getTaskId();
 
+        if (sRouting && playerTarget && player instanceof PlaybackView && ((PlaybackView) player).takeRoutedOpen()) {
+            return; // MEETUBE(link-while-playing): see sRouting
+        }
+
         if (foreground != null && !foreground.isFinishing() && (!playerTarget || playerInTask)) {
             Intent intent = new Intent(foreground, activityClass);
 
@@ -259,6 +277,12 @@ public class ViewManager {
             }
 
             safeStartActivity(foreground, intent);
+            if (playerInTask && foreground != player && sTaskRootFix != null) {
+                // MEETUBE: Android 7 (and 8, same quirk as #591) make the activity REORDER_TO_FRONT moved up the task's
+                // root. A see-through root hides every screen under it and shows the launcher, which
+                // flashed behind the growing video. An activity added on top puts the root back.
+                safeStartActivity(foreground, new Intent(foreground, sTaskRootFix));
+            }
             return;
         }
 

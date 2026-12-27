@@ -32,7 +32,6 @@ import com.newtube.mobile.ui.common.Haptics;
 import com.newtube.mobile.ui.common.MobileActivity;
 import com.newtube.mobile.ui.playback.MiniPlayerBridge;
 import com.newtube.mobile.ui.playback.MobileMiniPlayerController;
-import com.newtube.mobile.ui.signin.MobileWebSignInActivity;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -74,6 +73,12 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         int section;
         @Nullable
         View sections;
+        /** Liked music, signed in: the phone's own liked list, its section 1 (Account | On this phone). */
+        @Nullable
+        String likedPhone;
+        /** Downloads: its songs by album, artist and playlist (issue #719), its chips after Songs. */
+        @Nullable
+        volatile MeeTuneDownloads groups;
         List<MusicApi.Item> queue;
         android.os.Parcelable scroll;
         int generation;
@@ -105,23 +110,17 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     private MobileMiniPlayerController mMiniPlayer;
     private MeeTuneMiniPill mPill;
 
-    private final ActivityResultLauncher<Intent> mSignIn = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == RESULT_OK) MeeTune.setNoAccount(this, false); // signed in: speaks as it
-                showAvatar();
-                for (Page page : mTabs) page.rows = null;
-                show(current(), true);
-            });
 
     @Override
     protected void onCreate(@Nullable Bundle state) {
         super.onCreate(state);
+        MeeTuneSongCache.warmUp(this);
         setContentView(R.layout.activity_meetune);
         com.newtube.mobile.ui.common.Motion.frostIn(findViewById(android.R.id.content)); // comes in out of MeeTube's blur
         // The mini card reorders its last host through ViewManager; Back from here is MeeTube.
         ViewManager.instance(this).register(MeeTuneActivity.class, MeeTuneActivity.class,
                 com.newtube.mobile.ui.browse.MobileBrowseActivity.class);
-        registerBackHandler(this::back);
+        registerBackHandler(mBackPeek);
 
         mList = findViewById(R.id.meetune_list);
         // MEETUBE(edge haptics): its settings pages tick at their ends, as MeeTube's do.
@@ -204,6 +203,8 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             back();
         });
         View brand = findViewById(R.id.meetune_brand);
+        com.newtube.mobile.ui.common.Stretch.attach(brand); // MEETUBE(stretch, #489): pulled, it stretches
+        mSnowCap = com.newtube.mobile.ui.common.SnowCap.install(brand);
         brand.setOnClickListener(v -> { // Home's brand pill: back to MeeTube
             Haptics.click(v);
             com.newtube.mobile.ui.common.Motion.nudge(v);
@@ -211,9 +212,10 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         });
         // MEETUNE(greeting): holding the brand opens the music greeting, as on MeeTube.
         GreetingOverlay greeting = new GreetingOverlay(this, findViewById(R.id.mobile_greet_overlay),
-                source, true, this::showAccountMenu);
+                source, true, () -> push(settingsPage(MeeTuneSettings.SETTINGS)));
         brand.setOnLongClickListener(v -> {
-            greeting.show();
+            if (com.newtube.mobile.ui.party.Party.isOn()) com.newtube.mobile.ui.party.PartyChat.open(this); // its outline is on the pill
+            else greeting.show();
             return true;
         });
         mSort.setOnClickListener(v -> {
@@ -230,6 +232,12 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         clear.setOnClickListener(v -> { // clear the query, keep typing, as MeeTube's Search
             mSearchField.setText(null);
             typeSearch();
+        });
+        View hum = findViewById(R.id.meetune_search_hum); // MeeTube's hum to search, and its switch
+        hum.setVisibility(com.newtube.mobile.ui.search.HumSearch.isEnabled(this) ? View.VISIBLE : View.GONE);
+        hum.setOnClickListener(v -> {
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) humSearch();
+            else requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQUEST_HUM);
         });
         mSuggestions = findViewById(R.id.meetune_suggestions);
         mTagAdapter = new com.newtube.mobile.ui.search.SearchTagAdapter(tag -> {
@@ -304,11 +312,76 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         View nav = findViewById(R.id.meetune_nav_glass);
         nav.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> placeMiniCard());
 
+        boolean restorePending = com.newtube.mobile.ui.common.LastSession.consumeMeeTuneRestore();
+        com.newtube.mobile.ui.common.LastSession.markColdStartHandled();
+        String restoredQuery = null;
+        if (state != null) {
+            int savedTab = state.getInt(STATE_TAB, mTab);
+            if (savedTab >= HOME && savedTab <= SEARCH) {
+                mTab = savedTab;
+                mNavBar.select(savedTab);
+            }
+            String savedBrowseId = state.getString(STATE_BROWSE_ID);
+            if (savedBrowseId != null && !savedBrowseId.isEmpty()) {
+                Page restored = new Page(mTab);
+                restored.browseId = savedBrowseId;
+                restored.title = state.getString(STATE_PAGE_TITLE);
+                restored.params = state.getString(STATE_PAGE_PARAMS);
+                mStack.push(restored);
+            }
+            restoredQuery = state.getString(STATE_QUERY);
+        } else if (restorePending) {
+            int savedTab = com.newtube.mobile.ui.common.LastSession.meeTuneTab(this);
+            if (savedTab >= HOME && savedTab <= SEARCH) {
+                mTab = savedTab;
+                mNavBar.select(savedTab);
+            }
+            String savedBrowseId = com.newtube.mobile.ui.common.LastSession.meeTuneBrowseId(this);
+            if (savedBrowseId != null && !savedBrowseId.isEmpty()) {
+                Page restored = new Page(mTab);
+                restored.browseId = savedBrowseId;
+                restored.title = com.newtube.mobile.ui.common.LastSession.meeTunePageTitle(this);
+                restored.params = com.newtube.mobile.ui.common.LastSession.meeTunePageParams(this);
+                mStack.push(restored);
+            }
+            restoredQuery = com.newtube.mobile.ui.common.LastSession.meeTuneSearchQuery(this);
+        }
         show(current(), false);
+        if ((state != null || restorePending) && mTab == SEARCH && mStack.isEmpty()
+                && restoredQuery != null && !restoredQuery.isEmpty()) {
+            mSearchField.setText(restoredQuery);
+            mSearchField.removeCallbacks(mSuggestReload);
+            mSearchField.setSelection(restoredQuery.length());
+            mQuery = restoredQuery;
+            runSearch(restoredQuery);
+        }
         MeeTune.sHistoryChanged = mHistoryChanged;
         MeeTune.sHomeMore = mHomeMore;
         MeeTuneLibrary.sChanged = mLibraryChanged;
         sOpen = new java.lang.ref.WeakReference<>(this);
+    }
+
+    private static final String STATE_TAB = "meetune:tab";
+    private static final String STATE_BROWSE_ID = "meetune:browse_id";
+    private static final String STATE_PAGE_TITLE = "meetune:page_title";
+    private static final String STATE_PAGE_PARAMS = "meetune:page_params";
+    private static final String STATE_QUERY = "meetune:query";
+
+    @Override
+    protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_TAB, mTab);
+        if (!mStack.isEmpty()) {
+            Page top = mStack.peek();
+            if (top != null && top.settings == 0 && top.browseId != null && !top.browseId.isEmpty()) {
+                outState.putString(STATE_BROWSE_ID, top.browseId);
+                outState.putString(STATE_PAGE_TITLE, top.title);
+                outState.putString(STATE_PAGE_PARAMS, top.params);
+            }
+        }
+        if (mQuery != null && !mQuery.isEmpty()) {
+            outState.putString(STATE_QUERY, mQuery);
+        }
     }
 
     /** MeeTune's screen while it is open, so Convert to video can close it (Back then lands in MeeTube). */
@@ -360,18 +433,54 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     /** A download moved on: an open Downloads page shows each song's progress and speed as it comes. */
     private final com.newtube.mobile.downloads.DownloadRegistry.Listener mDownloadProgress = () -> {
         Page page = current();
-        if (page == null || page.rows == null || isFinishing() || !MeeTune.DOWNLOADS.equals(page.browseId)) return;
+        if (page == null || page.rows == null || isFinishing() || !MeeTuneDownloads.is(page.browseId)) return;
+        // one pass over the registry, not a copy and scan per row: with thousands of offline songs that
+        // ran on every progress tick and froze the page (#609)
+        java.util.Map<String, com.newtube.mobile.downloads.DownloadItem> songs = new java.util.HashMap<>();
+        for (com.newtube.mobile.downloads.DownloadItem download
+                : com.newtube.mobile.downloads.DownloadRegistry.instance(this).items()) {
+            if (download.song && download.videoId != null) songs.putIfAbsent(download.videoId, download);
+        }
         for (MeeTuneAdapter.Row row : page.rows) {
             if (row.item == null || row.item.videoId == null) continue;
-            com.newtube.mobile.downloads.DownloadItem download = MeeTune.songDownload(this, row.item.videoId);
+            com.newtube.mobile.downloads.DownloadItem download = songs.get(row.item.videoId);
             if (download != null) MeeTune.fillDownload(this, row.item, download);
         }
         mAdapter.notifyItemRangeChanged(0, mAdapter.getItemCount(), MeeTuneAdapter.PROGRESS);
     };
 
+    /** Issue #719: songs downloaded before their descriptions were kept get them, and so their albums and artists. */
+    private void fetchDescriptions(Page page) {
+        new Thread(() -> {
+            if (com.newtube.mobile.downloads.DownloadDescription.fetchMissing(getApplicationContext()) == 0) return;
+            MeeTuneDownloads groups = MeeTuneDownloads.read(this);
+            runOnUiThread(() -> {
+                page.groups = groups;
+                if (isDestroyed() || current() != page) return;
+                if (page.section != 0 && (mDownloadPick == null || !mDownloadPick.isActive())) load(page, true);
+                else mDownloadProgress.onDownloadsChanged();
+            });
+        }, "song-descriptions").start();
+    }
+
     void downloadsChanged() {
         Page page = current();
-        if (page != null && MeeTune.DOWNLOADS.equals(page.browseId)) load(page, true);
+        if (page != null && MeeTuneDownloads.is(page.browseId)) load(page, true);
+    }
+
+    /** Issue #718: songs whose files were deleted outside the app leave Downloads, and the Library's count of it. */
+    private void dropGoneSongs() {
+        Page page = current();
+        boolean library = mStack.isEmpty() && page.tab == LIBRARY;
+        if (!library && !MeeTuneDownloads.is(page.browseId)) return;
+        MeeTune.run(this, () -> com.newtube.mobile.downloads.DownloadsBridge.instance(this).dropGoneSongs(), (dropped, error) -> {
+            if (dropped == null || dropped == 0) return;
+            downloadsChanged();
+            if (library && current() == page && page.rows != null) {
+                countLocalCards(page);
+                mAdapter.notifyDataSetChanged();
+            }
+        });
     }
 
     private Page current() {
@@ -383,7 +492,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         mStack.clear();
         boolean opening = tab == SEARCH && mTab != SEARCH;
         if (opening) {
-            com.newtube.mobile.ui.search.SiriGlow.play(this); // MeeTube's Search glow, as its Search opens
+            com.newtube.mobile.ui.search.SiriGlow.play(this, mTabs[SEARCH].rows == null); // MeeTube's Search glow, as its Search opens
         }
         mTab = tab;
         show(current(), false);
@@ -395,7 +504,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         mSearchField.requestFocus();
         mSearchField.post(() -> { // once the field shows (it was gone off Search)
             InputMethodManager input = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (input != null) input.showSoftInput(mSearchField, InputMethodManager.SHOW_FORCED);
+            if (input != null) input.showSoftInput(mSearchField, InputMethodManager.SHOW_IMPLICIT);
         });
     }
 
@@ -444,7 +553,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     }
 
     private void back() {
-        if (activeSelection() != null) {
+        if (activeSelection() != null && !SELECT.equals(current().browseId)) { // that page is only for picking: Back leaves it
             activeSelection().stop();
             return;
         }
@@ -462,6 +571,90 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         }
     }
 
+    /**
+     * MEETUBE(back peek): the page before shows while the finger is still swiping back. All pages share
+     * one list, so a picture of this one is laid over the list and the list really goes back under it.
+     */
+    private final com.newtube.mobile.ui.common.BackPeek mBackPeek = new com.newtube.mobile.ui.common.BackPeek() {
+        private ImageView mShot;
+        /** The pushed page gone back from, or null for a tab. */
+        private Page mFrom;
+        private int mFromTab;
+
+        @Override
+        protected boolean canPeek() {
+            return activeSelection() == null && mSuggestions.getVisibility() != View.VISIBLE
+                    && (!mStack.isEmpty() || mTab != HOME) && android.os.Build.VERSION.SDK_INT >= 26;
+        }
+
+        @Override
+        protected void prepare(Runnable ready) {
+            View decor = getWindow().getDecorView();
+            if (android.os.Build.VERSION.SDK_INT < 26 || decor.getWidth() == 0 || decor.getHeight() == 0) return;
+            android.graphics.Bitmap shot = android.graphics.Bitmap.createBitmap(
+                    decor.getWidth(), decor.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            try {
+                android.view.PixelCopy.request(getWindow(), shot, result -> {
+                    if (result != android.view.PixelCopy.SUCCESS || isFinishing() || isDestroyed() || !canPeek()) return;
+                    mShot = new ImageView(MeeTuneActivity.this);
+                    mShot.setImageBitmap(shot);
+                    mShot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    ready.run();
+                }, decor.getHandler());
+            } catch (IllegalArgumentException e) { // no surface to copy: Back as before
+                android.util.Log.w("MeeTune", "back peek: " + e.getMessage());
+            }
+        }
+
+        @Override
+        protected View[] open() {
+            ((ViewGroup) getWindow().getDecorView()).addView(mShot, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            saveScroll();
+            mFrom = mStack.isEmpty() ? null : mStack.pop();
+            mFromTab = mTab;
+            if (mFrom == null) {
+                mTab = HOME;
+                mNavBar.select(HOME);
+            }
+            showStill();
+            return new View[] {mShot, findViewById(android.R.id.content)};
+        }
+
+        @Override
+        protected void close(boolean left) {
+            ImageView shot = mShot;
+            mShot = null;
+            if (left) {
+                ((ViewGroup) getWindow().getDecorView()).removeView(shot);
+                return;
+            }
+            if (mFrom != null) {
+                mStack.push(mFrom);
+            } else {
+                mTab = mFromTab;
+                mNavBar.select(mFromTab);
+            }
+            showStill();
+            // The picture goes once the page is back under it.
+            shot.animate().alpha(0f).setStartDelay(80).setDuration(120)
+                    .withEndAction(() -> ((ViewGroup) getWindow().getDecorView()).removeView(shot));
+        }
+
+        /** The page without its own way in: the swipe is that. */
+        private void showStill() {
+            mStill = true;
+            show(current(), false);
+            mStill = false;
+        }
+
+        @Override
+        protected void back() {
+            MeeTuneActivity.this.back();
+        }
+    };
+    private boolean mStill;
+
     private void saveScroll() {
         Page page = current();
         if (mList.getLayoutManager() != null) page.scroll = mList.getLayoutManager().onSaveInstanceState();
@@ -469,12 +662,25 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     // ----------------------------------------------------------------------------- pages
 
+    /** Only Home pulls to refresh. */
+    private void syncPull() {
+        mSwipe.setEnabled(mStack.isEmpty() && mTab == HOME);
+    }
+
+    private final Runnable mSyncPull = this::syncPull;
+
     private void show(Page page, boolean reload) {
+        if (page != mTabs[SEARCH]) com.newtube.mobile.ui.search.SiriGlow.end(this); // left Search
         mGeneration++; // a load still out for the page before lands nowhere (Home's rows came in under Settings)
         if (!reload && activeSelection() != null) activeSelection().stop(); // another page: not the picked rows
         if (mPill != null) mPill.unfold(); // a new page: the bar comes back
         boolean pushed = !mStack.isEmpty();
-        mSwipe.setEnabled(!pushed && page.tab == HOME); // only Home pulls to refresh
+        if (page.settings == 0) {
+            com.newtube.mobile.ui.common.LastSession.saveMeeTuneState(
+                    this, mTab, pushed ? page.browseId : null, pushed ? page.title : null,
+                    pushed ? page.params : null);
+        }
+        syncPull();
         if (!reload) mSwipe.setRefreshing(false);
         boolean search = !pushed && page.tab == SEARCH;
         mBack.setVisibility(pushed ? View.VISIBLE : View.GONE);
@@ -491,6 +697,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         mTitleSpace.setVisibility(search || library ? View.GONE : View.VISIBLE);
         mTitle.setText(pushed ? (page.title != null ? page.title : "") : getString(tabTitle(page.tab)));
         boolean home = !pushed && page.tab == HOME;
+        syncHomeEffect(!pushed, home);
         mSettings.setVisibility(home || search ? View.VISIBLE : View.GONE); // the avatar beside the search bar too
         mSort.setVisibility(View.GONE); // until a list that sorts has loaded
         if (!search) closeSuggestions();
@@ -547,6 +754,9 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                 return;
             }
             page.rows = rows;
+            if (CarMusic.LIKED.equals(page.browseId) && MusicApi.signedIn(this) && page.likedPhone == null) {
+                page.likedPhone = CarMusic.phoneLiked(this, true); // songs liked signed out: a pill away (empty till one)
+            }
             MeeTuneAdapter.Row head = head(rows);
             if (head != null && head.item != null && !MusicApi.signedIn(this)) {
                 head.item.saved = MeeTuneLibrary.isSaved(this, page.browseId); // its Add is the phone's
@@ -555,6 +765,14 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             }
             render(page);
         };
+        if (!pushed && tab == HOME && mOffline) { // MEETUBE(issue #301): offline, Home is the songs on this phone
+            MeeTune.run(this, () -> {
+                List<MusicApi.Shelf> saved = MeeTune.downloads(this);
+                if (!saved.isEmpty() && saved.get(0).title == null) saved.get(0).title = getString(R.string.header_downloads);
+                return MeeTuneAdapter.rows(saved, true, false);
+            }, done);
+            return;
+        }
         if (!pushed && tab == HOME) { // usually loaded before MeeTune opened: no spinner at all
             boolean[] landed = {false};
             MeeTune.home(this, force, rows -> {
@@ -578,7 +796,18 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                 }
                 return MeeTuneAdapter.rows(MeeTune.history(this), true, false);
             }
+            if (pushed && SELECT.equals(page.browseId)) { // restored, or pulled down: its section as it is now
+                for (MusicApi.Shelf shelf : library()) {
+                    if (SELECT.equals(shelf.moreBrowseId) && shelf.moreParams.equals(page.params)) return selectRows(shelf);
+                }
+                return new ArrayList<>();
+            }
+            if (pushed && MeeTuneDownloads.isGroup(page.browseId)) {
+                return MeeTuneAdapter.rows(MeeTuneDownloads.page(this, page.browseId), true, false);
+            }
             if (pushed && MeeTune.DOWNLOADS.equals(page.browseId)) {
+                page.groups = MeeTuneDownloads.read(this);
+                fetchDescriptions(page);
                 return MeeTuneAdapter.rows(MeeTune.downloads(this), true, false);
             }
             if (pushed && MeeTuneLibrary.isPlaylist(page.browseId)) {
@@ -587,21 +816,30 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             if (pushed && MeeTune.CACHED.equals(page.browseId)) {
                 return MeeTuneAdapter.rows(MeeTuneSongCache.songs(this), true, false);
             }
+            if (pushed && MeeTuneAddons.isPage(page.browseId)) {
+                return MeeTuneAdapter.rows(MeeTuneAddons.page(this, page.browseId), true, false);
+            }
             if (pushed && MeeTuneLocal.PAGE.equals(page.browseId)) {
                 return MeeTuneAdapter.rows(MeeTuneLocal.songs(this), true, false);
             }
             if (pushed) {
                 return MeeTuneAdapter.rows(MusicApi.browse(this, page.browseId, page.params), true, false);
             }
-            return tab == EXPLORE ? MeeTuneAdapter.rows(MusicApi.browse(this, "FEmusic_explore", null), false, false)
-                    : grid(MeeTuneAdapter.rows(library(), false, false));
+            if (tab == EXPLORE) { // Discover's card first (#410), then YouTube Music's Explore
+                List<MusicApi.Shelf> explore = new ArrayList<>(MusicApi.browse(this, "FEmusic_explore", null));
+                explore.add(0, MeeTuneDiscover.card(this));
+                return MeeTuneAdapter.rows(explore, false, false);
+            }
+            return grid(MeeTuneAdapter.rows(library(), false, false));
         }, done);
     }
 
-    /** The Library's card rows as grids: every card on screen, three a row. */
+    /** The Library's card rows as grids: every card on screen, three a row; this phone's four as shortcuts, two a row. */
     private static List<MeeTuneAdapter.Row> grid(List<MeeTuneAdapter.Row> rows) {
         for (MeeTuneAdapter.Row row : rows) {
-            if (row.type == MeeTuneAdapter.CAROUSEL && row.style == MeeTuneAdapter.TILE) row.style = MeeTuneAdapter.GRID;
+            if (row.type != MeeTuneAdapter.CAROUSEL || row.shelf == null || row.shelf.items.isEmpty()) continue;
+            if (MeeTune.DOWNLOADS.equals(row.shelf.items.get(0).browseId)) row.style = MeeTuneAdapter.SHORTCUTS;
+            else if (row.style == MeeTuneAdapter.TILE || row.style == MeeTuneAdapter.WIDE) row.style = MeeTuneAdapter.GRID;
         }
         return rows;
     }
@@ -617,7 +855,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                     item.subtitle = getResources().getQuantityString(R.plurals.meetune_history_count, n, n);
                 } else if (MeeTune.DOWNLOADS.equals(item.browseId)) {
                     List<MusicApi.Shelf> saved = MeeTune.downloads(this);
-                    int n = saved.isEmpty() ? 0 : saved.get(0).items.size();
+                    int n = saved.isEmpty() ? 0 : saved.get(saved.size() - 1).items.size();
                     item.subtitle = getResources().getQuantityString(R.plurals.meetune_download_count, n, n);
                 } else if (MeeTune.CACHED.equals(item.browseId)) {
                     item.subtitle = getString(R.string.meetune_cached_summary);
@@ -631,7 +869,13 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         boolean account = MusicApi.signedIn(this);
         if (!account && !MeeTune.noAccount(this)) android.util.Log.w("MeeTune", "library: no YouTube web session, account playlists left out");
         try {
-            if (account) shelves = MusicApi.browse(this, "FEmusic_library_landing", null);
+            // Offline: the library as last loaded (#719), or the phone's cards now, not after a 20 s timeout (#526).
+            if (account && !mOffline) {
+                shelves = MusicApi.browse(this, MeeTunePages.LIBRARY, null);
+            } else if (account) {
+                List<MusicApi.Shelf> last = MeeTunePages.read(this, MeeTunePages.LIBRARY, null);
+                if (last != null) shelves = last;
+            }
         } catch (Exception e) { // a weak spot: the cards on this phone still show, Cached songs among them
             android.util.Log.w("MeeTune", "library landing failed: " + e);
             shelves = new ArrayList<>();
@@ -642,15 +886,15 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         downloads.kind = MusicApi.CARD;
         downloads.title = getString(R.string.meetune_downloads);
         downloads.browseId = MeeTune.DOWNLOADS;
-        downloads.icon = R.drawable.ic_meetune_download;
+        downloads.icon = R.drawable.ic_meetune_card_downloads;
         List<MusicApi.Shelf> saved = MeeTune.downloads(this);
-        int count = saved.isEmpty() ? 0 : saved.get(0).items.size();
+        int count = saved.isEmpty() ? 0 : saved.get(saved.size() - 1).items.size();
         downloads.subtitle = getResources().getQuantityString(R.plurals.meetune_download_count, count, count);
         MusicApi.Item history = new MusicApi.Item(); // the songs played in MeeTune, never MeeTube's History
         history.kind = MusicApi.CARD;
         history.title = getString(R.string.meetune_history);
         history.browseId = MeeTune.HISTORY;
-        history.icon = R.drawable.ic_meetune_history;
+        history.icon = R.drawable.ic_meetune_card_history;
         List<MusicApi.Shelf> played = MeeTune.history(this);
         int plays = played.isEmpty() ? 0 : played.get(0).items.size();
         history.subtitle = getResources().getQuantityString(R.plurals.meetune_history_count, plays, plays);
@@ -658,45 +902,130 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         cached.kind = MusicApi.CARD;
         cached.title = getString(R.string.meetune_cached);
         cached.browseId = MeeTune.CACHED;
-        cached.icon = R.drawable.ic_settings_storage;
+        cached.icon = R.drawable.ic_meetune_card_cached;
         cached.subtitle = getString(R.string.meetune_cached_summary);
         MusicApi.Item local = new MusicApi.Item(); // the music files already on the phone (issue #383)
         local.kind = MusicApi.CARD;
         local.title = getString(R.string.meetune_local);
         local.browseId = MeeTuneLocal.PAGE;
-        local.icon = R.drawable.ic_menu_folder;
+        local.icon = R.drawable.ic_meetune_card_local;
         local.subtitle = getString(R.string.meetune_local_summary);
-        MusicApi.Shelf liked = null; // YouTube Music lists its own Liked Music now: no second one
-        for (MusicApi.Shelf shelf : shelves) {
-            for (MusicApi.Item item : shelf.items) if ("VLLM".equals(item.browseId)) liked = shelf;
-        }
-        if (liked != null) { // Downloads and History first in Liked Music's row, cards like it
-            liked.items.add(0, local);
-            liked.items.add(0, cached);
-            liked.items.add(0, history);
-            liked.items.add(0, downloads);
-            shelves.add(shelves.indexOf(liked) + 1, phone);
-            return shelves;
-        }
         top.items.add(downloads);
         top.items.add(history);
         top.items.add(cached);
         top.items.add(local);
-        if (account) {
-            MusicApi.Item item = new MusicApi.Item();
-            item.kind = MusicApi.CARD;
-            item.title = getString(R.string.meetune_liked);
-            item.browseId = "VLLM";
-            top.items.add(item);
+        // The rest in sections, whoever keeps the card: Playlists (New playlist and Liked Music first), Albums, Artists, Podcasts
+        int[] names = {R.string.meetune_filter_playlists, R.string.meetune_filter_albums, R.string.meetune_filter_artists,
+                R.string.meetune_library_podcasts};
+        MusicApi.Shelf[] sections = new MusicApi.Shelf[names.length];
+        for (int i = 0; i < names.length; i++) {
+            sections[i] = new MusicApi.Shelf();
+            sections[i].title = getString(names[i]);
         }
-        shelves.add(0, phone);
-        shelves.add(0, top);
-        return shelves;
+        // Signed in, the phone's liked list is the Liked page's On this phone pill, not a second card.
+        String phoneLiked = account ? CarMusic.phoneLiked(this, false) : null;
+        if (phoneLiked != null) phone.items.removeIf(item -> phoneLiked.equals(item.browseId));
+        MusicApi.Item liked = null; // YouTube Music lists its own Liked Music now: no second one
+        for (MusicApi.Shelf shelf : shelves) {
+            for (MusicApi.Item item : shelf.items) if ("VLLM".equals(item.browseId)) liked = item;
+        }
+        if (liked == null && account) {
+            liked = new MusicApi.Item();
+            liked.kind = MusicApi.CARD;
+            liked.title = getString(R.string.meetune_liked);
+            liked.browseId = "VLLM";
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>(); // a page saved on the phone and in the account: once
+        List<MusicApi.Item> order = new ArrayList<>();
+        order.add(phone.items.get(0)); // New playlist
+        if (liked != null) order.add(liked);
+        order.addAll(phone.items.subList(1, phone.items.size())); // pinned first, as the phone keeps them
+        for (MusicApi.Item item : order) {
+            if (item.browseId == null || seen.add(item.browseId)) sections[Math.max(0, section(item))].items.add(item);
+        }
+        List<MusicApi.Shelf> out = new ArrayList<>();
+        out.add(top);
+        List<MusicApi.Shelf> others = new ArrayList<>(); // what fits no section stays in YouTube's own shelf, last
+        for (MusicApi.Shelf shelf : shelves) {
+            MusicApi.Shelf left = new MusicApi.Shelf();
+            left.title = shelf.title;
+            for (MusicApi.Item item : shelf.items) {
+                if (item.browseId != null && !seen.add(item.browseId)) continue;
+                int at = section(item);
+                (at < 0 ? left : sections[at]).items.add(item);
+            }
+            if (!left.items.isEmpty()) others.add(left);
+        }
+        for (MusicApi.Item item : sections[0].items) dress(item);
+        for (int i = 0; i < 2; i++) { // issue #719: Playlists and Albums have Select beside their name
+            for (MusicApi.Item item : sections[i].items) {
+                if (item.browseId != null && !MeeTuneLibrary.NEW.equals(item.browseId)) {
+                    sections[i].moreBrowseId = SELECT;
+                    sections[i].moreParams = String.valueOf(i);
+                }
+            }
+        }
+        if (!mOffline) {
+            List<MusicApi.Item> keep = new ArrayList<>(sections[0].items);
+            keep.addAll(sections[1].items);
+            MeeTunePages.fetchAhead(this, keep);
+        }
+        for (MusicApi.Shelf section : sections) if (!section.items.isEmpty()) out.add(section);
+        out.addAll(others);
+        return out;
+    }
+
+    /**
+     * YouTube's own playlists drawn like the phone's cards (a line icon, not its gradient picture), and
+     * each liked list saying what it is: Liked Music holds the songs liked with the heart, while a
+     * playlist merely named so (an empty "Liked Songs" in the account) is not it.
+     */
+    private void dress(MusicApi.Item item) {
+        String id = item.browseId;
+        if (item.art != null && item.art.contains("/pbg/playlist-empty-state")) { // an empty playlist: YouTube's grey stock picture
+            item.art = null;
+            item.icon = R.drawable.ic_meetune_card_playlist;
+        }
+        if ("VLLM".equals(id) || (id != null && id.equals(CarMusic.phoneLiked(this, false)))) { // or the phone's, signed out
+            item.art = null;
+            item.icon = R.drawable.ic_meetune_card_liked;
+            item.subtitle = getString(R.string.meetune_liked_summary);
+        } else if ("VLRDPN".equals(id) || "VLSE".equals(id)) { // New Episodes, Episodes for later
+            item.art = null;
+            item.icon = R.drawable.ic_meetune_card_episodes;
+        } else if (id != null && item.title != null
+                && item.title.toLowerCase(java.util.Locale.ROOT).contains("liked") && !MeeTuneLibrary.NEW.equals(id)) {
+            String sub = item.subtitle;
+            int dot = sub != null ? sub.lastIndexOf(" • ") : -1;
+            item.subtitle = getString(R.string.meetune_liked_named) + (dot >= 0 ? sub.substring(dot) : "");
+        }
+    }
+
+    /** A Library card's section: 0 Playlists, 1 Albums, 2 Artists, 3 Podcasts, -1 none of them (a song). */
+    private static int section(MusicApi.Item item) {
+        String id = item.browseId;
+        if (item.kind == MusicApi.SONG || id == null) return -1;
+        if (item.round || id.startsWith("UC") || id.startsWith("MPLA")) return 2;
+        if (id.startsWith("MPRE")) return 1;
+        if (id.startsWith("MPSP")) return 3;
+        if (id.startsWith("VL") || id.startsWith("PL") || MeeTuneLibrary.isPlaylist(id) || MeeTuneLibrary.NEW.equals(id)) return 0;
+        return -1;
+    }
+
+    private static final int REQUEST_HUM = 384;
+
+    private void humSearch() {
+        closeSuggestions(); // the dialog over the page, not half under the keyboard
+        com.newtube.mobile.ui.search.HumSearch.start(this, song -> {
+            mSearchField.setText(song);
+            search(song);
+        });
     }
 
     private void search(String query) {
         if (query.isEmpty()) return;
         mQuery = query;
+        com.newtube.mobile.ui.common.LastSession.saveMeeTuneSearchQuery(this, query);
         mFilter = 0;
         if (mFilters != null) mFilters.setSelected(0);
         runSearch(query);
@@ -706,6 +1035,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     private void clearResults() {
         if (mQuery == null) return;
         mQuery = null;
+        com.newtube.mobile.ui.common.LastSession.saveMeeTuneSearchQuery(this, null);
         mGeneration++;
         Page page = mTabs[SEARCH];
         page.rows = null;
@@ -718,7 +1048,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     @Nullable
     private String mQuery;
-    /** Search's chip: an index of {@link MusicApi#FILTERS}. */
+    /** Search's chip: an index of {@link MusicApi#FILTERS}, or the one after them, Add-ons. */
     private int mFilter;
     @Nullable
     private com.newtube.mobile.ui.common.GlassChipTrack mFilters;
@@ -837,19 +1167,22 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         if (current() == page) mAdapter.append(rows);
     };
 
-    /** All, Songs, Videos, Albums, Artists, Playlists: MeeTube's glass segment over the results. */
+    /** All, Songs, Videos, Albums, Artists, Playlists (and Add-ons, with one on): MeeTube's glass segment over the results. */
     private View filterRow() {
-        if (mFilterRow == null) {
+        Boolean addons = MeeTuneAddons.on(this);
+        if (mFilterRow == null || !addons.equals(mFilterRow.getTag())) {
             android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
             frame.setPadding(MeeTuneAdapter.dp(this, 14), MeeTuneAdapter.dp(this, 4), MeeTuneAdapter.dp(this, 14),
                     MeeTuneAdapter.dp(this, 8));
             frame.setClipToPadding(false); // the track swells as the pill runs: never cut flat
             mFilters = new com.newtube.mobile.ui.common.GlassChipTrack(this);
             mFilters.setGlassSource(null);
-            mFilters.setChips(java.util.Arrays.asList(getString(R.string.meetune_filter_all),
+            List<String> chips = new ArrayList<>(java.util.Arrays.asList(getString(R.string.meetune_filter_all),
                     getString(R.string.meetune_filter_songs), getString(R.string.meetune_filter_videos),
                     getString(R.string.meetune_filter_albums), getString(R.string.meetune_filter_artists),
                     getString(R.string.meetune_filter_playlists)));
+            if (addons) chips.add(getString(R.string.meetune_filter_addons));
+            mFilters.setChips(chips);
             mFilters.setSelected(mFilter);
             // Each search re-lists the results, taking this row off screen for a moment: the track stops
             // its pill wherever it was. Back on screen, the pill runs on to the picked chip.
@@ -872,6 +1205,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             });
             frame.addView(mFilters, new android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, MeeTuneAdapter.dp(this, 44)));
+            frame.setTag(addons);
             mFilterRow = frame;
         }
         return mFilterRow;
@@ -879,6 +1213,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     private void runSearch(String query) {
         closeSuggestions();
+        if (mFilter == MusicApi.FILTERS.length && !MeeTuneAddons.on(this)) mFilter = 0; // turned off since
         Page page = mTabs[SEARCH];
         int generation = ++mGeneration;
         List<MeeTuneAdapter.Row> waiting = new ArrayList<>();
@@ -886,10 +1221,13 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         mAdapter.setRows(waiting);
         mMessage.setVisibility(View.GONE);
         mProgress.setVisibility(View.VISIBLE);
-        String filter = MusicApi.FILTERS[mFilter];
-        MeeTune.run(this, () -> MeeTuneAdapter.searchRows(MusicApi.search(this, query, filter)), (rows, error) -> {
+        com.newtube.mobile.ui.search.SiriGlow.hold(this); // issue #611
+        int filter = mFilter;
+        MeeTune.run(this, () -> MeeTuneAdapter.searchRows(filter == MusicApi.FILTERS.length
+                ? MeeTuneAddons.search(this, query) : MusicApi.search(this, query, MusicApi.FILTERS[filter])), (rows, error) -> {
             if (generation != mGeneration) return;
             mProgress.setVisibility(View.GONE);
+            com.newtube.mobile.ui.search.SiriGlow.end(this);
             if (rows == null) {
                 message(getString(R.string.meetune_error), getString(R.string.meetune_retry), () -> runSearch(query));
                 return;
@@ -900,6 +1238,23 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             page.scroll = null;
             if (current() == page) render(page);
         });
+    }
+
+    /**
+     * MEETUBE(issue #471): MeeTube's Home effect on Home. The cover backdrop's frame stays empty
+     * there but paints the page colour over the top of the screen, so it steps aside meanwhile.
+     */
+    /** MEETUBE(issue #471): on every tab's own page (not an album's, with its cover), or Home only if picked so. */
+    /** MEETUBE(issue #471): snow on the brand pill while it snows. */
+    private com.newtube.mobile.ui.common.SnowCap mSnowCap;
+
+    private void syncHomeEffect(boolean root, boolean home) {
+        boolean shown = com.newtube.mobile.ui.common.HomeEffect.homeOnly(this) ? home : root;
+        com.newtube.mobile.ui.common.HomeEffect effect = findViewById(R.id.meetune_home_effect);
+        effect.setHome(shown);
+        if (mSnowCap != null) mSnowCap.setSnowing(effect.isSnowing());
+        findViewById(R.id.meetune_cover_source).setVisibility(
+                shown && com.newtube.mobile.ui.common.HomeEffect.running(this) ? View.INVISIBLE : View.VISIBLE);
     }
 
     private void showBackdrop(@Nullable String art) {
@@ -924,7 +1279,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     }
 
     private void render(Page page) {
-        com.newtube.mobile.ui.common.Motion.frostIn(mList); // pages come in out of blur, as MeeTube's
+        if (!mStill) com.newtube.mobile.ui.common.Motion.frostIn(mList); // pages come in out of blur, as MeeTube's
         for (MeeTuneAdapter.Row row : page.rows) { // the head's cover is the big one
             if (row.type == MeeTuneAdapter.HEADER && row.item.art != null && !row.item.art.equals(page.art)) {
                 page.art = row.item.art;
@@ -948,6 +1303,13 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             mList.scrollToPosition(0);
         }
         mList.post(this::followBackdrop); // a page come back to mid-scroll
+        dropGoneSongs();
+        if (!mStill && page.settings == 0 && !page.rows.isEmpty()) {
+            // MeeTube's card pop: once laid out, the page's cards rise in one after another
+            int generation = mGeneration;
+            com.newtube.mobile.ui.common.SkeletonReveal.fadeOverCards(null, mList,
+                    () -> generation == mGeneration, () -> { });
+        }
     }
 
     // ----------------------------------------------------------------------------- a list's order
@@ -1077,6 +1439,18 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
      */
     private List<MeeTuneAdapter.Row> display(Page page) {
         List<MeeTuneAdapter.Row> rows = shown(page);
+        if (page.likedPhone != null) { // Liked music: the account's likes, or the ones kept on this phone
+            List<MeeTuneAdapter.Row> out = new ArrayList<>(rows);
+            out.add(head(rows) != null ? 1 : 0, MeeTuneAdapter.viewRow(sectionChips(page,
+                    java.util.Arrays.asList(getString(R.string.meetune_liked_account), getString(R.string.meetune_on_phone)),
+                    () -> {
+                        page.browseId = page.section == 1 ? page.likedPhone : CarMusic.LIKED;
+                        page.scroll = null;
+                        load(page, false);
+                    })));
+            return out;
+        }
+        if (page.groups != null && head(rows) != null) return downloadsShown(page, rows);
         if (page.browseId == null || !page.browseId.startsWith("UC") || head(rows) == null) return rows;
         List<String> titles = new ArrayList<>();
         titles.add(getString(R.string.meetune_filter_all));
@@ -1088,7 +1462,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         String find = page.find.trim().toLowerCase(java.util.Locale.ROOT);
         List<MeeTuneAdapter.Row> out = new ArrayList<>();
         out.add(rows.get(0));
-        out.add(MeeTuneAdapter.viewRow(sectionChips(page, titles)));
+        out.add(MeeTuneAdapter.viewRow(sectionChips(page, titles, () -> mAdapter.setTail(display(page)))));
         int section = 0;
         MeeTuneAdapter.Row title = null; // shown once its section has something to show
         for (int i = 1; i < rows.size(); i++) {
@@ -1121,8 +1495,50 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         return out;
     }
 
-    /** The artist page's section chips, kept with the page so the pill stays where it was picked. */
-    private View sectionChips(Page page, List<String> titles) {
+    /** Downloads under its chips: the songs, or the cards of the picked chip in the page's order and find words. */
+    private List<MeeTuneAdapter.Row> downloadsShown(Page page, List<MeeTuneAdapter.Row> rows) {
+        List<MeeTuneAdapter.Row> out = new ArrayList<>(rows);
+        View chips = sectionChips(page, java.util.Arrays.asList(getString(R.string.meetune_filter_songs),
+                getString(R.string.meetune_filter_albums), getString(R.string.meetune_filter_artists),
+                getString(R.string.meetune_filter_playlists)), () -> mAdapter.setTail(display(page)));
+        if (page.section > 0) {
+            out.subList(1, out.size()).clear();
+            String find = page.find.trim().toLowerCase(java.util.Locale.ROOT);
+            List<MusicApi.Item> cards = new ArrayList<>();
+            for (MusicApi.Item card : page.groups.cards.get(page.section - 1)) {
+                if (find.isEmpty() || has(card.title, find) || has(card.subtitle, find)) cards.add(card);
+            }
+            java.util.Comparator<MusicApi.Item> byTitle = (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.title, b.title);
+            if (page.sort == SORT_AZ) cards.sort(byTitle);
+            else if (page.sort == SORT_ZA) cards.sort(byTitle.reversed());
+            out.addAll(cardRows(cards));
+            if (cards.isEmpty()) {
+                TextView none = new TextView(this);
+                none.setText(R.string.meetune_empty);
+                none.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.mobile_color_on_surface_secondary));
+                none.setGravity(android.view.Gravity.CENTER);
+                none.setPadding(0, MeeTuneAdapter.dp(this, 32), 0, MeeTuneAdapter.dp(this, 32));
+                out.add(MeeTuneAdapter.viewRow(none));
+            }
+        }
+        out.add(1, MeeTuneAdapter.viewRow(chips));
+        return out;
+    }
+
+    /** Cards one under another, as songs are. */
+    private static List<MeeTuneAdapter.Row> cardRows(List<MusicApi.Item> cards) {
+        List<MeeTuneAdapter.Row> rows = new ArrayList<>();
+        for (MusicApi.Item card : cards) {
+            MeeTuneAdapter.Row row = new MeeTuneAdapter.Row(MeeTuneAdapter.SONG);
+            row.item = card;
+            row.siblings = cards;
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** A page's section chips (an artist's, Liked music's), kept with the page so the pill stays where it was picked. */
+    private View sectionChips(Page page, List<String> titles, Runnable picked) {
         if (page.sections == null) {
             android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
             frame.setPadding(MeeTuneAdapter.dp(this, 14), MeeTuneAdapter.dp(this, 4), MeeTuneAdapter.dp(this, 14),
@@ -1132,11 +1548,23 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             chips.setGlassSource(null); // over the blurred cover, as the watch page's Up next chips
             chips.setChips(titles);
             chips.setSelected(page.section);
+            // A reload takes the row off screen for a moment: back on it, the pill runs on to the picked chip.
+            chips.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    chips.setSelected(-1);
+                    chips.setSelected(page.section);
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                }
+            });
             chips.setOnPicked(index -> {
                 if (index == page.section || current() != page) return;
                 Haptics.click(chips);
                 page.section = index;
-                mAdapter.setTail(display(page));
+                picked.run();
             });
             frame.addView(chips, new android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, MeeTuneAdapter.dp(this, 44)));
@@ -1165,7 +1593,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                 mAdapter.setTail(display(page));
             });
         }
-        popup.showAsDropDown(mSort, 0, MeeTuneAdapter.dp(this, 8), android.view.Gravity.END);
+        MeeTuneSongMenu.place(this, popup, mSort, false);
     }
 
     @Override
@@ -1216,7 +1644,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         android.widget.LinearLayout content = new android.widget.LinearLayout(this);
         android.widget.PopupWindow popup = glassPopup(content, 250);
         Page page = current();
-        if (MeeTune.DOWNLOADS.equals(page.browseId)) {
+        if (MeeTuneDownloads.is(page.browseId)) {
             popupRow(content, getString(R.string.meetune_select), false, () -> {
                 popup.dismiss();
                 selection(true).start(java.util.Collections.emptyList());
@@ -1225,8 +1653,14 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                 popup.dismiss();
                 cancelDownloads(pageSongIds());
             });
-            popup.showAsDropDown(anchor, 0, MeeTuneAdapter.dp(this, 8), android.view.Gravity.END);
+            MeeTuneSongMenu.place(this, popup, anchor, false);
             return;
+        }
+        if (!songs.isEmpty()) {
+            popupRow(content, getString(R.string.meetune_select), false, () -> {
+                popup.dismiss();
+                selection(false).start(java.util.Collections.emptyList());
+            });
         }
         if (!songs.isEmpty()) { // every song ticked; untick the ones to leave out
             popupRow(content, getString(R.string.meetune_download), false, () -> {
@@ -1235,7 +1669,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             });
         }
         if (page.browseId != null && page.browseId.startsWith("meetune:")) { // History, Cached: nothing to share
-            popup.showAsDropDown(anchor, 0, MeeTuneAdapter.dp(this, 8), android.view.Gravity.END);
+            MeeTuneSongMenu.place(this, popup, anchor, false);
             return;
         }
         popupRow(content, getString(R.string.mobile_watch_share), false, () -> {
@@ -1262,10 +1696,10 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                         android.widget.Toast.LENGTH_SHORT).show();
             });
         }
-        popup.showAsDropDown(anchor, 0, MeeTuneAdapter.dp(this, 8), android.view.Gravity.END);
+        MeeTuneSongMenu.place(this, popup, anchor, false);
     }
 
-    /** Tick-to-pick on a page's songs: a playlist's (Download) or Downloads' (Pause, Cancel). By video id. */
+    /** Tick-to-pick on a page's songs: a playlist's (Download) or Downloads' (Pause, Delete). By video id. */
     private com.newtube.mobile.ui.common.ListSelection<String> mSongPick;
     private com.newtube.mobile.ui.common.ListSelection<String> mDownloadPick;
 
@@ -1278,22 +1712,28 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                     public String at(androidx.recyclerview.widget.RecyclerView.ViewHolder holder) {
                         if (holder.getBindingAdapter() != mAdapter) return null;
                         MusicApi.Item song = mAdapter.songAt(holder.getBindingAdapterPosition());
-                        return song != null && song.playable() ? song.videoId : null;
+                        return song == null ? null : song.playable() ? song.videoId
+                                : downloads && MeeTuneDownloads.isGroup(song.browseId) ? song.browseId : null;
                     }
 
                     @Override
                     public List<String> all() {
-                        return pageSongIds();
+                        Page page = current();
+                        if (!downloads || page.section == 0 || page.groups == null) return pageSongIds();
+                        List<String> cards = new ArrayList<>(); // Downloads on its Albums, Artists or Playlists
+                        for (MusicApi.Item card : page.groups.cards.get(page.section - 1)) cards.add(card.browseId);
+                        return cards;
                     }
                 });
         pick.hiding(findViewById(R.id.meetune_nav_glass), findViewById(R.id.meetune_mini),
                 findViewById(R.id.meetune_mini_tab), findViewById(R.id.meetune_mini_search));
         if (downloads) {
-            pick.action(R.string.mobile_download_action_pause, 0, false, this::pauseDownloads)
-                    .action(R.string.mobile_update_cancel, 0, true, this::cancelDownloads);
+            pick.action(R.string.mobile_download_action_pause, 0, false, ids -> pauseDownloads(downloadIds(ids)))
+                    .action(R.string.meetune_delete, 0, true, ids -> deleteDownloads(downloadIds(ids)));
             mDownloadPick = pick;
         } else {
-            pick.action(R.string.mobile_playlist_download_selected, R.drawable.ic_watch_download, true, this::downloadSongs);
+            pick.action(R.string.meetune_more, 0, false, ids -> moreForSongs(pageSongs(ids)))
+                    .action(R.string.mobile_playlist_download_selected, 0, true, ids -> downloadSongs(pageSongs(ids)));
             mSongPick = pick;
         }
         return pick;
@@ -1304,6 +1744,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     private com.newtube.mobile.ui.common.ListSelection<String> activeSelection() {
         if (mSongPick != null && mSongPick.isActive()) return mSongPick;
         if (mDownloadPick != null && mDownloadPick.isActive()) return mDownloadPick;
+        if (mCardPick != null && mCardPick.isActive()) return mCardPick;
         return null;
     }
 
@@ -1319,16 +1760,208 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         return ids;
     }
 
-    private void downloadSongs(List<String> ids) {
-        List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> videos = new java.util.ArrayList<>();
+    /** The page's songs with these video ids, in its order. */
+    private List<MusicApi.Item> pageSongs(List<String> ids) {
+        List<MusicApi.Item> songs = new ArrayList<>();
         Page page = current();
-        if (page == null || page.rows == null) return;
+        if (page == null || page.rows == null) return songs;
         java.util.Set<String> wanted = new java.util.HashSet<>(ids);
         for (MeeTuneAdapter.Row row : page.rows) {
-            if (row.type == MeeTuneAdapter.SONG && row.item != null && wanted.remove(row.item.videoId)) {
-                videos.add(MeeTune.video(row.item));
-            }
+            if (row.type == MeeTuneAdapter.SONG && row.item != null && wanted.remove(row.item.videoId)) songs.add(row.item);
         }
+        return songs;
+    }
+
+    /** Downloads' ticked songs, albums, artists and playlists as song ids. */
+    private List<String> downloadIds(List<String> picked) {
+        MeeTuneDownloads groups = current().groups;
+        return groups != null ? new ArrayList<>(groups.songs(picked)) : picked;
+    }
+
+    /** Issue #719: what else the ticked songs can do. */
+    private void moreForSongs(List<MusicApi.Item> songs) {
+        if (songs.isEmpty()) return;
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        android.widget.PopupWindow popup = glassPopup(content, 250);
+        popupRow(content, getString(R.string.dialog_add_to_playlist), false, () -> {
+            popup.dismiss();
+            MeeTuneLibrary.addSheet(this, songs);
+        });
+        popupRow(content, getString(R.string.meetune_cache), false, () -> {
+            popup.dismiss();
+            cacheSongs(songs);
+        });
+        MeeTuneSongMenu.place(this, popup, null, true);
+    }
+
+    private void cacheSongs(List<MusicApi.Item> songs) {
+        if (MeeTuneSongCache.off(this)) {
+            com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.meetune_cache_off);
+            return;
+        }
+        com.newtube.mobile.ui.common.MobileSnackbar.show(this, getString(R.string.meetune_caching, songs.size()));
+        MeeTuneSongCache.cacheAll(this, songs, kept -> {
+            if (!isFinishing()) com.newtube.mobile.ui.common.MobileSnackbar.show(this, getString(R.string.meetune_cache_done, kept, songs.size()));
+        });
+    }
+
+    // ----------------------------------------------------------------------------- the Library's cards, several at once
+
+    /** A Library section (its params) as a list to tick (issue #719), opened by Select beside its name. */
+    static final String SELECT = "meetune:select";
+    private com.newtube.mobile.ui.common.ListSelection<String> mCardPick;
+
+    private List<MeeTuneAdapter.Row> selectRows(MusicApi.Shelf shelf) {
+        List<MusicApi.Item> cards = new ArrayList<>();
+        for (MusicApi.Item item : shelf.items) {
+            if (item.browseId != null && !MeeTuneLibrary.NEW.equals(item.browseId)) cards.add(item);
+        }
+        return cardRows(cards);
+    }
+
+    private com.newtube.mobile.ui.common.ListSelection<String> cardSelection() {
+        if (mCardPick != null) return mCardPick;
+        mCardPick = new com.newtube.mobile.ui.common.ListSelection<>(findViewById(R.id.meetune_root), findViewById(R.id.meetune_blur), mList,
+                new com.newtube.mobile.ui.common.ListSelection.Items<String>() {
+                    @Override
+                    public String at(androidx.recyclerview.widget.RecyclerView.ViewHolder holder) {
+                        if (holder.getBindingAdapter() != mAdapter) return null;
+                        MusicApi.Item card = mAdapter.songAt(holder.getBindingAdapterPosition());
+                        return card != null ? card.browseId : null;
+                    }
+
+                    @Override
+                    public List<String> all() {
+                        List<String> ids = new ArrayList<>();
+                        Page page = current();
+                        if (page.rows != null) for (MeeTuneAdapter.Row row : page.rows) if (row.item != null) ids.add(row.item.browseId);
+                        return ids;
+                    }
+                });
+        mCardPick.hiding(findViewById(R.id.meetune_nav_glass), findViewById(R.id.meetune_mini),
+                findViewById(R.id.meetune_mini_tab), findViewById(R.id.meetune_mini_search));
+        mCardPick.action(R.string.meetune_more, 0, false, ids -> moreForCards(pageCards(ids)))
+                .action(R.string.mobile_playlist_download_selected, 0, true, ids -> withSongs(pageCards(ids), this::downloadSongs));
+        return mCardPick;
+    }
+
+    private List<MusicApi.Item> pageCards(List<String> ids) {
+        List<MusicApi.Item> cards = new ArrayList<>();
+        Page page = current();
+        if (page.rows == null) return cards;
+        for (MeeTuneAdapter.Row row : page.rows) if (row.item != null && ids.contains(row.item.browseId)) cards.add(row.item);
+        return cards;
+    }
+
+    /** {@code then} with every song of these playlists and albums, each once. */
+    private void withSongs(List<MusicApi.Item> cards, java.util.function.Consumer<List<MusicApi.Item>> then) {
+        mProgress.setVisibility(View.VISIBLE);
+        MeeTune.run(this, () -> {
+            java.util.Map<String, MusicApi.Item> songs = new java.util.LinkedHashMap<>();
+            for (MusicApi.Item card : cards) {
+                try {
+                    List<MusicApi.Shelf> shelves = MeeTuneLibrary.isPlaylist(card.browseId) ? MeeTuneLibrary.songs(this, card.browseId)
+                            : MusicApi.browse(this, card.browseId, null);
+                    for (MeeTuneAdapter.Row row : MeeTuneAdapter.rows(shelves, true, false)) { // gives an album's songs its cover
+                        if (row.type == MeeTuneAdapter.SONG && row.item.playable()) songs.putIfAbsent(row.item.videoId, row.item);
+                    }
+                } catch (Exception e) { // one not reached: the others still go
+                    android.util.Log.w("MeeTune", card.browseId + " not loaded: " + e);
+                }
+            }
+            return new ArrayList<>(songs.values());
+        }, (songs, error) -> {
+            mProgress.setVisibility(View.GONE);
+            if (songs == null || songs.isEmpty()) com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.meetune_error);
+            else then.accept(songs);
+        });
+    }
+
+    private void moreForCards(List<MusicApi.Item> cards) {
+        if (cards.isEmpty()) return;
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        android.widget.PopupWindow popup = glassPopup(content, 250);
+        popupRow(content, getString(R.string.meetune_save_phone), false, () -> {
+            popup.dismiss();
+            for (MusicApi.Item card : cards) {
+                if (!MeeTuneLibrary.isPlaylist(card.browseId)) MeeTuneLibrary.setSaved(this, card.browseId, card, true);
+            }
+            com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.meetune_saved_phone);
+        });
+        popupRow(content, getString(R.string.meetune_cache), false, () -> {
+            popup.dismiss();
+            withSongs(cards, this::cacheSongs);
+        });
+        popupRow(content, getString(R.string.meetune_delete_downloads), false, () -> {
+            popup.dismiss();
+            withSongs(cards, songs -> {
+                List<String> ids = new ArrayList<>();
+                for (MusicApi.Item song : songs) if (MeeTune.songDownload(this, song.videoId) != null) ids.add(song.videoId);
+                if (ids.isEmpty()) com.newtube.mobile.ui.common.MobileSnackbar.show(this, R.string.meetune_no_downloads);
+                else deleteDownloads(ids);
+            });
+        });
+        popupRow(content, getString(R.string.meetune_unsave), false, () -> {
+            popup.dismiss();
+            MeeTuneSongMenu.glassConfirm(this, getString(R.string.meetune_unsave), getString(R.string.meetune_remove_cards_ask, cards.size()),
+                    android.R.string.cancel, R.string.meetune_delete, () -> removeCards(cards));
+        });
+        MeeTuneSongMenu.place(this, popup, null, true);
+    }
+
+    /** Takes cards out of the Library, on the phone and in the account; a playlist the account made is deleted. */
+    private void removeCards(List<MusicApi.Item> cards) {
+        mProgress.setVisibility(View.VISIBLE);
+        MeeTune.run(this, () -> {
+            java.util.Set<String> account = MusicApi.signedIn(this) ? MeeTunePages.libraryIds(this) : java.util.Collections.emptySet();
+            int refused = 0;
+            for (MusicApi.Item card : cards) {
+                String id = card.browseId;
+                if (MeeTuneLibrary.isPlaylist(id) || MeeTuneLibrary.isSaved(this, id)) MeeTuneLibrary.delete(this, id);
+                if (!account.contains(id) || "VLLM".equals(id) || "VLSE".equals(id) || "VLRDPN".equals(id)) continue; // YouTube's own stay
+                try {
+                    removeFromAccount(id);
+                } catch (Exception e) {
+                    refused++;
+                    android.util.Log.w("MeeTune", id + " not removed: " + e);
+                }
+            }
+            return refused;
+        }, (refused, error) -> {
+            mProgress.setVisibility(View.GONE);
+            com.newtube.mobile.ui.common.MobileSnackbar.show(this, refused != null && refused == 0 ? R.string.meetune_playlist_removed : R.string.meetune_playlist_refused);
+            mTabs[LIBRARY].rows = null; // shown fresh
+            Page page = current();
+            if (SELECT.equals(page.browseId)) mStack.pop();
+            if (current() == mTabs[LIBRARY]) show(current(), true);
+        });
+    }
+
+    private void removeFromAccount(String browseId) throws Exception {
+        if (browseId.startsWith("VL")) {
+            String playlistId = browseId.substring(2);
+            try {
+                MusicApi.deletePlaylist(this, playlistId);
+            } catch (MusicApi.HttpError notOwn) { // someone else's: it can only leave the library
+                MusicApi.save(this, playlistId, false);
+            }
+            return;
+        }
+        for (MusicApi.Shelf shelf : MusicApi.browse(this, browseId, null)) { // an album is saved by its playlist's id
+            if (!shelf.header || shelf.items.get(0).saveId == null) continue;
+            MusicApi.save(this, shelf.items.get(0).saveId, false);
+            return;
+        }
+        throw new java.io.IOException("no save id");
+    }
+
+    private void downloadSongs(List<MusicApi.Item> songs) {
+        List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> videos = new java.util.ArrayList<>();
+        for (MusicApi.Item song : songs) {
+            if (MeeTuneAddons.is(song.videoId)) MeeTuneSongMenu.downloadAddon(this, song);
+            else videos.add(MeeTune.video(song));
+        }
+        if (videos.isEmpty()) return;
         com.newtube.mobile.downloads.PlaylistDownloads.enqueue(this, videos, MeeTune.downloadQuality(this), true, (queued, unavailable) -> {
             if (isFinishing()) return;
             com.newtube.mobile.ui.common.MobileSnackbar.show(this, unavailable == 0 ? getString(R.string.meetune_download_all_queued, queued)
@@ -1356,6 +1989,29 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         } else {
             com.newtube.mobile.ui.common.MobileSnackbar.show(this, getString(R.string.meetune_downloads_none_coming), null, null);
         }
+    }
+
+    /** Issue #718: deletes the picked songs, files and all, once confirmed; one still coming is cancelled. */
+    private void deleteDownloads(List<String> ids) {
+        java.util.Set<String> wanted = new java.util.HashSet<>(ids);
+        MeeTuneSongMenu.glassConfirm(this, getString(R.string.meetune_downloads_delete_title, wanted.size()),
+                getString(R.string.meetune_downloads_delete_body), android.R.string.cancel, R.string.meetune_delete,
+                () -> MeeTune.run(this, () -> {
+                    int deleted = 0;
+                    for (com.newtube.mobile.downloads.DownloadItem d
+                            : com.newtube.mobile.downloads.DownloadRegistry.instance(this).items()) {
+                        if (!d.song || !wanted.contains(d.videoId)) continue;
+                        if (d.isActive()) com.newtube.mobile.downloads.MobileDownloadService.cancel(this, d);
+                        else com.newtube.mobile.downloads.DownloadMenu.delete(this, d);
+                        com.newtube.mobile.ui.playback.MeeTunePlayerSkin.forgetLyrics(this, d.videoId);
+                        deleted++;
+                    }
+                    return deleted;
+                }, (deleted, error) -> {
+                    if (deleted != null) com.newtube.mobile.ui.common.MobileSnackbar.show(this,
+                            getString(R.string.meetune_downloads_deleted, deleted), null, null);
+                    downloadsChanged();
+                }));
     }
 
     /** Cancels the picked songs still coming (or paused, or failed); finished downloads stay. */
@@ -1451,30 +2107,44 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     private void showAvatar() {
         com.newtube.mobile.ui.signin.WebSignInSheet.loadAvatar(this, findViewById(R.id.meetune_account_avatar),
-                MeeTune.signedIn(this) ? com.newtube.mobile.ui.signin.WebSignInState.accountPhoto(this) : null);
+                MeeTune.signedIn(this) ? MeeTune.photo(this) : null);
     }
 
-    /** The avatar's popup: the web accounts (a tap switches), Add account (or Sign in), then Settings. */
+    /**
+     * The avatar's popup: MeeTube's accounts, the same list as its Accounts sheet (a tap switches
+     * MeeTune alone: MeeTube keeps its own account), Add account (or Sign in), then Settings.
+     */
     private void showAccountMenu() {
         android.widget.LinearLayout content = new android.widget.LinearLayout(this);
         android.widget.PopupWindow popup = glassPopup(content, 280);
         int pad = MeeTuneAdapter.dp(this, 6);
         // A tap on the ticked account takes the tick off: MeeTune then runs without an account.
-        int selected = MeeTune.signedIn(this) ? com.newtube.mobile.ui.signin.WebSignInState.selectedSlot(this) : -1;
-        for (com.newtube.mobile.ui.signin.WebSignInState.Account account
-                : com.newtube.mobile.ui.signin.WebSignInState.accounts(this)) {
+        int selected = MeeTune.signedIn(this) ? MeeTune.slot(this) : -1;
+        for (com.liskovsoft.mediaserviceinterfaces.oauth.Account account : com.newtube.mobile.ui.signin.OneAccount.accounts()) {
+            com.newtube.mobile.ui.signin.WebSignInState.Account web =
+                    com.newtube.mobile.ui.signin.OneAccount.webFor(this, account);
             View row = getLayoutInflater().inflate(R.layout.item_mobile_account_row, content, false);
-            ((TextView) row.findViewById(R.id.mobile_account_row_name)).setText(account.name);
-            row.findViewById(R.id.mobile_account_row_email).setVisibility(View.GONE);
-            row.findViewById(R.id.mobile_account_row_check)
-                    .setVisibility(account.slot == selected ? View.VISIBLE : View.INVISIBLE);
+            ((TextView) row.findViewById(R.id.mobile_account_row_name)).setText(
+                    account.getName() != null ? account.getName() : account.getEmail());
+            TextView again = row.findViewById(R.id.mobile_account_row_email);
+            again.setText(R.string.mobile_accounts_sign_in_again); // signed in before one sign-in
+            again.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    again, androidx.appcompat.R.attr.colorPrimary));
+            again.setVisibility(web == null ? View.VISIBLE : View.GONE);
+            boolean ticked = web != null && web.slot == selected;
+            row.findViewById(R.id.mobile_account_row_check).setVisibility(ticked ? View.VISIBLE : View.INVISIBLE);
             com.newtube.mobile.ui.signin.WebSignInSheet.loadAvatar(this,
-                    row.findViewById(R.id.mobile_account_row_avatar), account.photo);
+                    row.findViewById(R.id.mobile_account_row_avatar), account.getAvatarImageUrl());
             row.setOnClickListener(v -> {
                 popup.dismiss();
-                boolean off = account.slot == selected;
-                MeeTune.setNoAccount(this, off);
-                if (!off) com.newtube.mobile.ui.signin.WebSignInState.select(this, account.slot);
+                if (web == null) { // signed in before one sign-in: sign in first
+                    com.newtube.mobile.ui.signin.OneAccount.signInFirst(this, account);
+                    return;
+                }
+                MeeTune.setNoAccount(this, ticked);
+                if (!ticked) {
+                    MeeTune.setSlot(this, web.slot); // MeeTube's account stays as it is
+                }
                 showAvatar();
                 for (Page page : mTabs) page.rows = null; // the music is the new account's
                 show(current(), true);
@@ -1485,8 +2155,9 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         accountMenuRow(content, R.drawable.ic_mobile_add,
                 getString(signedIn ? R.string.meetune_add_account : R.string.meetune_sign_in), () -> {
                     popup.dismiss();
-                    mSignIn.launch(signedIn ? com.newtube.mobile.ui.signin.WebSignInSheet.addAccountIntent(this)
-                            : new Intent(this, MobileWebSignInActivity.class));
+                    MeeTune.setNoAccount(this, false); // the account added speaks; onResume reloads
+                    MeeTune.setSlot(this, -1); // sign-in selects it in MeeTube: follow that
+                    com.liskovsoft.smartyoutubetv2.common.app.presenters.YTSignInPresenter.instance(this).start();
                 });
         View line = new View(this);
         line.setBackgroundColor(getColor(R.color.mobile_color_on_surface_secondary));
@@ -1499,7 +2170,9 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
             popup.dismiss();
             push(settingsPage(MeeTuneSettings.SETTINGS));
         });
-        popup.showAsDropDown(mSettings, 0, MeeTuneAdapter.dp(this, 8), android.view.Gravity.END);
+        // Keyboard down first (Search): the menu took its focus and it slid away under the opening menu.
+        hideKeyboard();
+        MeeTuneSongMenu.place(this, popup, mSettings, false);
     }
 
     private void accountMenuRow(ViewGroup parent, int icon, String label, Runnable onClick) {
@@ -1534,22 +2207,41 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
                 R.id.meetune_meetube_hint_close, () -> MeeTune.leave(this), () -> MeeTune.closeMeeTubeHint(this));
     }
 
+    private boolean mOffline;
+    private com.newtube.mobile.ui.common.OfflineWatch mOfflineWatch;
+
+    /** MEETUBE(issue #301): with no connection the brand pill grows a red Offline label, as MeeTube's. */
+    private void syncOffline() {
+        boolean offline = com.newtube.mobile.ui.common.OfflineWatch.offline(this);
+        if (offline == mOffline) return;
+        mOffline = offline;
+        android.transition.TransitionManager.beginDelayedTransition((ViewGroup) findViewById(R.id.meetune_brand).getParent());
+        showBrand();
+        // Home switches between YouTube Music and the songs on this phone, and Library gains or loses the
+        // account's playlists: now if shown, else on its next visit.
+        for (Page tab : new Page[] {mTabs[HOME], mTabs[LIBRARY]}) {
+            tab.rows = null;
+            if (current() == tab) show(tab, true);
+        }
+    }
+
     /** Home's brand pill: the heart and "MeeTune", or the heart alone on a round glass (Customization). */
     private void showBrand() {
         boolean name = MeeTune.brandName(this);
         TextView label = findViewById(R.id.meetune_brand_name);
         com.newtube.mobile.ui.common.BrandLabel.fit(label, MeeTune.brandLabel(this), "meetune");
         label.setVisibility(name ? View.VISIBLE : View.GONE);
+        findViewById(R.id.meetune_offline_badge).setVisibility(mOffline ? View.VISIBLE : View.GONE);
         android.widget.LinearLayout row = (android.widget.LinearLayout) label.getParent();
         View heart = row.getChildAt(0);
         ViewGroup.MarginLayoutParams heartLp = (ViewGroup.MarginLayoutParams) heart.getLayoutParams();
         heartLp.setMarginEnd(name ? MeeTuneAdapter.dp(this, 8) : 0);
         heart.setLayoutParams(heartLp); // a start/end margin only re-resolves on setLayoutParams: the old 8dp stayed, heart off-centre
         // YouTube mode: no pill, the heart flush with the page's 16dp edge, as MeeTube's logo.
-        boolean pill = name || mYouTubeBar;
+        boolean pill = name || mYouTubeBar || mOffline; // offline, the heart alone grows into a pill
         row.setGravity(pill ? android.view.Gravity.CENTER_VERTICAL : android.view.Gravity.CENTER);
         row.setPaddingRelative(pill && !mYouTubeBar ? MeeTuneAdapter.dp(this, 14) : 0, 0,
-                name ? MeeTuneAdapter.dp(this, 16) : 0, 0);
+                mOffline ? MeeTuneAdapter.dp(this, 10) : name ? MeeTuneAdapter.dp(this, 16) : 0, 0);
         row.getLayoutParams().width = pill ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
         View brand = findViewById(R.id.meetune_brand);
         brand.getLayoutParams().width = pill ? ViewGroup.LayoutParams.WRAP_CONTENT : MeeTuneAdapter.dp(this, 44);
@@ -1563,6 +2255,11 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQUEST_HUM) {
+            if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) humSearch();
+            else android.widget.Toast.makeText(this, R.string.mobile_search_hum_mic, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         if (requestCode != MeeTuneLocal.REQUEST || mAskedLocal == null) return;
         MusicApi.Item card = mAskedLocal;
         open(card, java.util.Collections.emptyList());
@@ -1575,60 +2272,44 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     public void open(MusicApi.Item item, List<MusicApi.Item> siblings) {
         com.newtube.mobile.ui.common.ListSelection<String> pick = activeSelection();
         if (pick != null) { // selecting: a tap ticks a song instead of playing it
-            if (item.kind == MusicApi.SONG && item.playable()) pick.toggle(item.videoId);
+            if (pick == mCardPick || (pick == mDownloadPick && MeeTuneDownloads.isGroup(item.browseId))) pick.toggle(item.browseId);
+            else if (item.kind == MusicApi.SONG && item.playable()) pick.toggle(item.videoId);
+            return;
+        }
+        if (SELECT.equals(current().browseId)) { // the bar was closed: a tap picks again
+            cardSelection().start(java.util.Collections.singletonList(item.browseId));
             return;
         }
         Haptics.click(mList);
         if (mSuggestions.getVisibility() == View.VISIBLE) closeSuggestions(); // a suggested song or artist picked
         if (item.playable()) {
             // The player grows its cover out of the tapped card's (startOpenMorph).
-            if (mTapX >= 0 && mTapY >= 0) {
-                View tapped = tappedAt(getWindow().getDecorView(), mTapX, mTapY);
-                View art = tapped != null ? tapped.findViewById(R.id.meetune_art) : null;
-                if (art != null) com.newtube.mobile.ui.playback.PlayerTransitionBridge.prepare(art);
-            }
+            View tapped = tappedAt(getWindow().getDecorView(), mTapX, mTapY);
+            if (tapped != null) com.newtube.mobile.ui.playback.PlayerTransitionBridge.prepare(tapped.findViewById(R.id.meetune_art));
             Page here = current();
             List<MusicApi.Item> then = new java.util.ArrayList<>();
             String id = here.browseId;
-            // Songs after this one on the same page (album, playlist, search): siblings already
-            // lists the page's songs in order, so the rest play after the tapped one.
-            if (siblings != null && !siblings.isEmpty()) {
-                int at = -1;
-                for (int i = 0; i < siblings.size(); i++) {
-                    if (siblings.get(i).videoId != null && siblings.get(i).videoId.equals(item.videoId)) {
-                        at = i;
-                        break;
-                    }
-                }
-                if (at >= 0) {
-                    for (int i = at + 1; i < siblings.size(); i++) {
-                        MusicApi.Item song = siblings.get(i);
-                        if (song.playable()) then.add(song);
-                    }
-                }
-            }
-            // Fallback for page types where siblings isn't populated: scan the page rows.
-            if (then.isEmpty() && id != null && (MeeTune.CACHED.equals(id) || MeeTune.DOWNLOADS.equals(id)
-                    || MeeTuneLocal.PAGE.equals(id) || MeeTuneLibrary.isPlaylist(id) || id.startsWith("VL")
-                    || id.startsWith("MPRE") || id.startsWith("OLA")) // albums, playlists (#394)
-                    && here.rows != null) { // the songs after it on the page play on
+            if ((MeeTuneAddons.is(item.videoId) || id != null && (MeeTune.CACHED.equals(id) || MeeTuneDownloads.is(id) || MeeTuneLocal.PAGE.equals(id)
+                    || MeeTuneLibrary.isPlaylist(id) || id.startsWith("VL") || id.startsWith("MPRE"))) // albums, playlists (#394)
+                    && siblings != null) { // the songs after it on the page play on, in the order shown
+                // The tapped row's own list: a playlist's song rows carry no shelf, so scanning rows for
+                // shelves found nothing on an untitled list and the player fell back to radio.
                 boolean after = false;
-                for (MeeTuneAdapter.Row row : here.rows) {
-                    if (row.shelf == null) continue;
-                    for (MusicApi.Item song : row.shelf.items) {
-                        if (after && song.playable()) then.add(song);
-                        if (song.videoId != null && song.videoId.equals(item.videoId)) after = true;
-                    }
+                for (MusicApi.Item song : siblings) {
+                    if (after && song.playable()) then.add(song);
+                    if (song == item) after = true;
                 }
             }
-            // No songs after this one on this page: continue with downloaded songs if not already
-            // on Downloads (avoid hijacking a Downloads-page tap into itself).
-            if (then.isEmpty() && !MeeTune.DOWNLOADS.equals(id)) then = MeeTune.downloadsAfter(this, item.videoId);
-            // No songs after this one: play just this song.
+            // A downloaded song from anywhere else: the other downloads play on, and only they (#353).
+            if (then.isEmpty() && !MeeTuneDownloads.is(id)) then = MeeTune.downloadsAfter(this, item.videoId);
             MeeTune.play(this, item, 0, then);
             return;
         }
         if (item.browseId == null) return;
+        if (MeeTuneDiscover.PAGE.equals(item.browseId)) {
+            MeeTuneDiscover.open(this);
+            return;
+        }
         if (MeeTuneLibrary.NEW.equals(item.browseId)) {
             MeeTuneLibrary.askName(this, null, name -> MeeTuneLibrary.create(this, name));
             return;
@@ -1641,7 +2322,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         Page page = new Page(mTab);
         page.browseId = item.browseId;
         page.params = item.params;
-        page.title = item.kind == MusicApi.MOOD || MeeTune.DOWNLOADS.equals(item.browseId)
+        page.title = item.kind == MusicApi.MOOD || MeeTuneDownloads.is(item.browseId)
                 || MeeTune.CACHED.equals(item.browseId) || MeeTuneLocal.PAGE.equals(item.browseId)
                 || MeeTuneLibrary.isPlaylist(item.browseId)
                 || MeeTune.HISTORY.equals(item.browseId) ? item.title : null;
@@ -1653,6 +2334,14 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     public void playAll(List<MusicApi.Item> songs) {
         MusicApi.Item first = null;
         List<MusicApi.Item> then = new java.util.ArrayList<>();
+        if (mOffline) { // a playlist opened offline: only its songs on this phone, when it has any
+            List<MusicApi.Item> here = new ArrayList<>();
+            for (MusicApi.Item song : songs) {
+                if (song.playable() && (MeeTuneLocal.is(song.videoId) || MeeTuneSongCache.cachedUri(this, song.videoId) != null
+                        || com.newtube.mobile.downloads.DownloadsBridge.instance(this).localSongUri(song.videoId) != null)) here.add(song);
+            }
+            if (!here.isEmpty()) songs = here;
+        }
         for (MusicApi.Item song : songs) {
             if (!song.playable()) continue;
             if (first == null) first = song; else then.add(song);
@@ -1669,7 +2358,9 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     @Override
     public void cardMenu(View anchor, MusicApi.Item card) {
-        if (MeeTuneLibrary.isPlaylist(card.browseId) || MeeTuneLibrary.isSaved(this, card.browseId)) {
+        if (MeeTuneLocal.PAGE.equals(card.browseId)) { // issue #428: which folders Phone music reads
+            MeeTuneLocal.pickFolders(this, null);
+        } else if (MeeTuneLibrary.isPlaylist(card.browseId) || MeeTuneLibrary.isSaved(this, card.browseId)) {
             MeeTuneLibrary.cardMenu(this, anchor, card);
         } else if (current() == mTabs[LIBRARY]) {
             accountPlaylistMenu(anchor, card); // only in the Library: Home's playlists are not the account's
@@ -1725,6 +2416,12 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         page.browseId = shelf.moreBrowseId;
         page.params = shelf.moreParams;
         page.title = shelf.title;
+        if (SELECT.equals(shelf.moreBrowseId)) {
+            page.rows = selectRows(shelf);
+            push(page);
+            cardSelection().start(java.util.Collections.emptyList());
+            return;
+        }
         push(page);
     }
 
@@ -1750,7 +2447,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
 
     // ----------------------------------------------------------------------------- the bar
 
-    private float mTapX = -1, mTapY = -1;
+    private float mTapX, mTapY;
 
     /** The innermost clickable view under (x, y) that holds a cover: the song card or row just tapped. */
     @Nullable
@@ -1870,7 +2567,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         View heart = ((ViewGroup) name.getParent()).getChildAt(0);
         heart.getLayoutParams().width = heart.getLayoutParams().height = MeeTuneAdapter.dp(this, 28);
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
-        name.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+        name.setTypeface(com.newtube.mobile.ui.common.AppFont.system("sans-serif-condensed", android.graphics.Typeface.BOLD));
         name.setLetterSpacing(-0.02f);
     }
 
@@ -1895,13 +2592,20 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     @Override
     protected void onResume() {
         super.onResume();
+        com.newtube.mobile.ui.playback.WatchLook.lightParty(this);
+        com.newtube.mobile.ui.common.LastSession.saveMode(this, true);
         MiniPlayerBridge.registerMiniHost(this);
+        if (mOfflineWatch == null) mOfflineWatch = new com.newtube.mobile.ui.common.OfflineWatch(this, this::syncOffline);
+        mOfflineWatch.start();
+        mSwipe.postDelayed(mSyncPull, 1000); // off since onPause
         placeMiniCard();
         syncMini();
         mNavBar.syncLabels(); // MeeTube's Settings > Tabs may have changed while away
+        syncHomeEffect(mStack.isEmpty(), mStack.isEmpty() && mTab == HOME); // a new pick in Settings lands here
+        ((com.newtube.mobile.ui.common.HomeEffect) findViewById(R.id.meetune_home_effect)).setPaused(false);
         // MEETUBE(nav style): the mini player and the circles the bar folds into wear the bar's style.
         for (int id : new int[] {R.id.meetune_mini, R.id.meetune_mini_tab, R.id.meetune_mini_search}) {
-            com.newtube.mobile.ui.common.NavStyle.applyGlass(findViewById(id));
+            com.newtube.mobile.ui.common.NavStyle.applyGlass(findViewById(id), id == R.id.meetune_mini);
         }
         showAvatar(); // signed in or switched on MeeTube's You page meanwhile
         String account = accountKey();
@@ -1917,6 +2621,7 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
         String browse = MeeTune.takeOpenOnReturn(); // the music player's Open album or Open artist
         if (MeeTune.EQUALIZER.equals(browse)) push(settingsPage(MeeTuneSettings.EQUALIZER)); // its Equalizer
         else if (browse != null) openBrowse(browse);
+        dropGoneSongs(); // back from a file manager
     }
 
     @Nullable
@@ -1929,6 +2634,11 @@ public class MeeTuneActivity extends MobileActivity implements MiniPlayerBridge.
     @Override
     protected void onPause() {
         if (mMiniPlayer != null) mMiniPlayer.onHostPause();
+        if (mOfflineWatch != null) mOfflineWatch.stop();
+        // A second swipe down right after the one that closed the player landed here and reloaded Home.
+        mSwipe.removeCallbacks(mSyncPull);
+        if (!mSwipe.isRefreshing()) mSwipe.setEnabled(false);
+        ((com.newtube.mobile.ui.common.HomeEffect) findViewById(R.id.meetune_home_effect)).setPaused(true); // still under the music player
         super.onPause();
     }
 

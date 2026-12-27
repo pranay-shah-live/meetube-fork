@@ -238,6 +238,8 @@
   <string name="app_backup_restore">النسخ الاحتياطي/الاستعادة</string>
   <string name="app_backup">نسخ احتياطي للبيانات</string>
   <string name="app_restore">استعادة البيانات من النسخة الاحتياطية</string>
+  <string name="backup_import_confirm">استيراد هذه النسخة الاحتياطية؟</string>
+  <string name="backup_restore_failed">تعذرت استعادة النسخة الاحتياطية</string>
   <string name="skip_each_segment_once">لا تتخطى المقاطع مرة أخرى</string>
   <string name="disable_ok_long_press">تعطيل الضغط المطوّل على زر OK</string>
   <string name="player_time_correction">عرض الوقت مع مراعاة السرعة</string>
@@ -539,7 +541,6 @@
   <string name="old_home_look">المظهر القديم لقسم الصفحة الرئيسية</string>
   <string name="hide_shorts_everywhere">إخفاء فيديوهات Shorts في كل مكان</string>
   <string name="update_found">تحديث</string>
-  <string name="volume_boost_warning">قد يؤدي تجاوز الحد المسموح به إلى إتلاف مكبرات الصوت</string>
   <string name="play_video_incognito">التشغيل بوضع التصفّح المتخفي</string>
   <string name="header_kids_home">أطفال</string>
   <string name="player_section_playlist">استخدم محتويات القسم الحالي كقائمة تشغيل</string>

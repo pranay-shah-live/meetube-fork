@@ -42,6 +42,10 @@
     <string name="mobile_settings_privacy_summary">Lịch sử xem và tìm kiếm</string>
     <string name="mobile_settings_downloads_summary">Thư mục, chất lượng, tự động tải</string>
     <string name="mobile_settings_download_quality">Chất lượng tải xuống</string>
+    <string name="mobile_settings_download_audio_format">Định dạng âm thanh tải xuống</string>
+    <string name="mobile_settings_download_audio_m4a">M4A (bản gốc của YouTube)</string>
+    <string name="mobile_settings_download_audio_m4a_desc">Lưu đúng như YouTube gửi, không mất chất lượng, có ngay</string>
+    <string name="mobile_settings_download_audio_mp3_desc">Chuyển đổi trên điện thoại sau khi tải xong, phát được trên mọi trình phát. Âm thanh YouTube thường là 128 kbps, nên bitrate cao hơn giữ được nhiều hơn nhưng không thêm chi tiết</string>
     <string name="mobile_settings_download_ask">Hỏi mỗi lần</string>
     <string name="mobile_settings_download_best">Cao nhất hiện có</string>
     <string name="mobile_settings_auto_download">Tự động tải xuống</string>
@@ -77,9 +81,9 @@
     <string name="mobile_settings_storage_summary">Dung lượng máy và bộ nhớ đệm</string>
     <!-- MEETUBE(issue #93) -->
     <string name="mobile_settings_battery">Tiết kiệm pin</string>
-    <string name="mobile_settings_battery_manual">Chế độ tiết kiệm pin</string>
-    <string name="mobile_settings_battery_manual_summary">Tắt hiệu ứng ngay lập tức, bất kể điện thoại có bật Tiết kiệm pin hay không</string>
-    <string name="mobile_settings_battery_manual_on">Đang bật chế độ tiết kiệm pin</string>
+    <string name="mobile_settings_battery_manual">Chế độ Lite</string>
+    <string name="mobile_settings_battery_manual_summary">Cho điện thoại chậm và pin lâu hơn: không hoạt ảnh, không làm mờ, không quầng sáng quanh video, không tự phát xem trước</string>
+    <string name="mobile_settings_battery_manual_on">Đang bật chế độ Lite</string>
     <string name="mobile_settings_battery_when">Khi bật Tiết kiệm pin</string>
     <string name="mobile_settings_battery_light">Tắt hiệu ứng</string>
     <string name="mobile_settings_battery_light_desc">Tắt hoạt ảnh và dùng kính thường thay cho hiệu ứng làm mờ</string>
@@ -341,6 +345,8 @@
     <string name="mobile_settings_video_layout_cards_desc">Ảnh thu nhỏ kích thước lớn cho mỗi video</string>
     <string name="mobile_settings_video_layout_list">Danh sách</string>
     <string name="mobile_settings_video_layout_list_desc">Ảnh thu nhỏ bên cạnh tiêu đề, hiển thị được nhiều video hơn trên màn hình</string>
+    <string name="mobile_settings_video_layout_grid">Lưới</string>
+    <string name="mobile_settings_video_layout_grid_desc">Hai video cạnh nhau, tiêu đề nằm dưới mỗi video</string>
 
     <!-- Playback -->
     <!-- MEETUBE(background): the battery-optimization exemption row (Playback). -->
@@ -353,7 +359,7 @@
     <string name="mobile_settings_seek_thumb_picture_desc">Chọn ảnh từ điện thoại; ảnh GIF sẽ chuyển động được</string>
     <string name="mobile_settings_seek_thumb_failed">Không thể dùng ảnh đó (tối đa 5 MB)</string>
     <string name="mobile_settings_mini_type">Kiểu trình phát thu nhỏ</string>
-    <string name="mobile_settings_mini_type_default">Mặc định</string>
+    <string name="mobile_settings_mini_type_default">Thẻ</string>
     <string name="mobile_settings_mini_type_default_desc">Một thẻ nổi. Chụm hoặc tách hai ngón tay để chỉnh kích thước</string>
     <string name="mobile_settings_mini_type_minimal">Tối giản</string>
     <string name="mobile_settings_mini_type_minimal2">Tối giản 2</string>
@@ -361,6 +367,8 @@
     <string name="mobile_settings_mini_type_disabled_desc">Vuốt trình phát xuống sẽ đóng luôn video thay vì thu nhỏ</string>
     <string name="mobile_settings_auto_pip">Hình trong hình (PiP)</string>
     <string name="mobile_settings_auto_pip_summary">Khi rời ứng dụng lúc đang phát video, video sẽ thu nhỏ thành cửa sổ nổi</string>
+    <string name="mobile_settings_shorts_edge">Tràn viền</string>
+    <string name="mobile_settings_shorts_edge_summary">Short dọc lấp đầy cả màn hình, kể cả dưới thanh trạng thái, cắt bớt hai bên khi cần</string>
     <string name="mobile_settings_shorts_pip">Hình trong hình (PiP)</string>
     <string name="mobile_settings_shorts_pip_summary">Khi rời ứng dụng lúc đang phát Short, Short sẽ thu nhỏ thành cửa sổ nổi</string>
     <string name="mobile_settings_shorts_background">Phát trong nền</string>
@@ -391,6 +399,7 @@
     <string name="mobile_settings_natural_voice">Giữ giọng nói tự nhiên ở tốc độ khác</string>
     <string name="mobile_settings_natural_voice_summary">Giữ cao độ giọng nói bình thường khi bạn tua nhanh hoặc phát chậm</string>
     <string name="mobile_settings_sleep_timer">Hẹn giờ tắt</string>
+    <string name="mobile_settings_pause_dim">Làm tối màn hình khi tạm dừng</string>
     <string name="mobile_settings_sleep_timer_summary">Tạm dừng sau %1$s kể từ khi bạn mở video</string>
     <string name="mobile_settings_audio_focus">Tạm dừng khi có âm thanh khác</string>
     <string name="mobile_settings_audio_focus_summary">Tạm dừng khi có cuộc gọi hoặc âm thanh từ ứng dụng khác. Áp dụng từ video tiếp theo</string>
@@ -431,7 +440,6 @@
     <string name="mobile_settings_hdr_summary">Phát video HDR ở chuẩn HDR, sáng hơn và màu sắc rực rỡ hơn. Tốn nhiều dữ liệu hơn. Áp dụng từ video tiếp theo</string>
     <string name="mobile_settings_loudness">Cân bằng độ lớn âm lượng</string>
     <string name="mobile_settings_loudness_summary">Giảm âm lượng các video quá to về mức chuẩn của YouTube</string>
-    <string name="mobile_settings_player_volume">Âm lượng trình phát</string>
     <string name="mobile_settings_quality_data_saver_note">Khi bật Trình tiết kiệm dữ liệu của Android, MeeTube sẽ tải trước ít hơn trên mạng di động.</string>
 
     <!-- Captions -->
@@ -440,6 +448,10 @@
     <string name="mobile_settings_caption_position">Khoảng cách từ cạnh dưới</string>
     <string name="mobile_settings_caption_second">Ngôn ngữ phụ đề thứ hai</string>
     <string name="mobile_settings_caption_second_off">Tắt</string>
+    <string name="mobile_settings_caption_language">Ngôn ngữ phụ đề</string>
+    <string name="mobile_settings_caption_language_last">Lần chọn gần nhất</string>
+    <string name="mobile_settings_caption_shorts">Phụ đề trên Shorts</string>
+    <string name="mobile_settings_caption_shorts_summary">Tắt: Shorts phát mà không có phụ đề</string>
     <string name="mobile_settings_caption_per_channel">Nhớ phụ đề theo từng kênh</string>
     <string name="mobile_settings_caption_per_channel_summary">Phụ đề bạn bật chỉ tự hiện lại trên kênh đó. Khi tắt: ngôn ngữ phụ đề gần nhất sẽ áp dụng cho mọi video</string>
     <string name="mobile_settings_caption_system">Cài đặt phụ đề của Android</string>
@@ -504,6 +516,8 @@
     <string name="mobile_settings_dns_ipv4_desc">Mặc định. Khắc phục các mạng bị lỗi IPv6</string>
     <string name="mobile_settings_dns_system">DNS của điện thoại</string>
     <string name="mobile_settings_dns_google">Google DNS</string>
+    <string name="mobile_settings_dns_cloudflare">Cloudflare DNS</string>
+    <string name="mobile_settings_dns_quad9">Quad9 DNS</string>
     <string name="mobile_settings_conscrypt">Conscrypt</string>
     <string name="mobile_settings_conscrypt_summary">Thư viện bảo mật tích hợp cho kết nối mạng. Hữu ích ở nơi YouTube bị chặn, dùng kèm các ứng dụng như ByeByeDPI</string>
     <string name="mobile_settings_accounts">Tài khoản</string>
@@ -513,6 +527,8 @@
     <string name="mobile_settings_legacy_feeds_summary">Tải Kênh đăng ký, kênh và danh sách phát theo cách ứng dụng YouTube TV thực hiện. Hãy thử bật nếu các mục này bị trống</string>
     <string name="mobile_settings_channel_tabs">Thẻ kênh như YouTube</string>
     <string name="mobile_settings_channel_tabs_summary">Trang kênh hiện các thẻ của YouTube: Video, Shorts, Trực tiếp, Danh sách phát. Khi tắt, trang hiện các kệ của ứng dụng TV</string>
+    <string name="mobile_settings_web_home">Trang chủ YouTube web</string>
+    <string name="mobile_settings_web_home_summary">Khi đăng nhập, Trang chủ hiện đề xuất và thẻ lọc của trang web YouTube. Khi tắt, hiện đề xuất của ứng dụng TV</string>
 
     <!-- About -->
     <string name="mobile_settings_version">Phiên bản</string>
@@ -566,6 +582,8 @@
     <string name="mobile_settings_progress_glow_summary">Tỏa ánh sáng dịu ở đầu thanh tua và vạch đã xem trên video</string>
     <string name="mobile_settings_search_glow">Ánh sáng tìm kiếm</string>
     <string name="mobile_settings_search_glow_summary">Viền màn hình phát sáng theo dải màu kiểu Siri khi mở Tìm kiếm</string>
+    <string name="mobile_settings_search_glow_keep">Giữ ánh sáng tìm kiếm</string>
+    <string name="mobile_settings_search_glow_keep_summary">Ánh sáng tìm kiếm ở lại đến khi có kết quả, thay vì tắt ngay</string>
     <string name="mobile_settings_typing_glow">Ánh sáng khi gõ</string>
     <string name="mobile_settings_typing_glow_summary">Ô tìm kiếm phát sáng theo dải màu kiểu Siri trong lúc bạn gõ</string>
     <string name="mobile_settings_short_ends">Khi một Short kết thúc</string>
@@ -580,6 +598,10 @@
     <string name="mobile_settings_home_cast">Nút Truyền phát</string>
     <string name="mobile_settings_home_chips">Thẻ chủ đề Trang chủ</string>
     <string name="mobile_settings_home_chips_summary">Hiện các thẻ chủ đề bên dưới thanh trên của Trang chủ</string>
+    <string name="mobile_settings_subs_strip">Kênh trong Kênh đăng ký</string>
+    <string name="mobile_settings_subs_strip_summary">Hiện hàng ảnh kênh ở đầu trang Kênh đăng ký</string>
+    <string name="mobile_settings_subs_posts">Bài đăng cộng đồng trong Kênh đăng ký</string>
+    <string name="mobile_settings_subs_posts_summary">Hiện bài đăng mới nhất của các kênh giữa các video</string>
     <string name="mobile_settings_haptics">Rung phản hồi</string>
     <string name="mobile_settings_haptics_summary">Rung nhẹ khi chạm, kéo hoặc nhấn giữ</string>
     <string name="mobile_settings_haptics_strength">Cường độ</string>
@@ -608,8 +630,11 @@
     <string name="mobile_settings_transfer_failed">Không thể lưu tệp cài đặt</string>
     <string name="mobile_settings_transfer_not_settings">Đó không phải là tệp cài đặt của MeeTube</string>
     <!-- MEETUBE(issue #177): phone player audio. -->
+    <string name="mobile_settings_volume_boost">Tăng âm lượng</string>
+    <string name="mobile_settings_volume_boost_summary">Phát mọi thứ to hơn bản gốc. Tắt nếu ngay cả mức âm lượng thấp nhất vẫn quá to</string>
     <string name="mobile_settings_stable_volume">Âm lượng ổn định</string>
-    <string name="mobile_settings_stable_volume_summary">Cho phép nén âm thanh của YouTube làm dịu bớt các đoạn quá to hoặc quá nhỏ. Áp dụng từ video tiếp theo</string>
+    <string name="mobile_settings_stable_volume_summary">Cân bằng phần to và nhỏ trong video và bài hát</string>
+    <string name="mobile_settings_stable_volume_summary_none">Cần Android 9 trở lên, điện thoại này không thể cân bằng âm lượng</string>
     <string name="mobile_settings_audio_language">Ngôn ngữ âm thanh</string>
     <string name="mobile_settings_audio_language_original">Bản gốc</string>
     <string name="mobile_settings_audio_language_original_desc">Ngôn ngữ gốc của video</string>
@@ -660,6 +685,8 @@
     <string name="mobile_settings_coffee_elsewhere_emoji">🌍</string>
     <string name="mobile_settings_coffee_elsewhere">Nơi khác</string>
     <string name="mobile_settings_coffee_elsewhere_summary">Buy Me a Coffee · $</string>
+    <string name="mobile_settings_coffee_russia">Nga</string>
+    <string name="mobile_settings_coffee_russia_summary">Dành cho người ủng hộ ở Nga · Boosty</string>
     <string name="mobile_settings_coffee_upi_label">UPI ID</string>
     <string name="mobile_settings_coffee_copy">Sao chép</string>
     <string name="mobile_settings_coffee_copied">Đã sao chép UPI ID</string>
@@ -672,6 +699,15 @@
     <string name="mobile_settings_tv_summary">Cài MeeTube TV lên Android TV ngay từ điện thoại này</string>
     <string name="mobile_settings_tv_android">Google TV / Android TV</string>
     <string name="mobile_settings_tv_fire">Fire TV</string>
+    <string name="mobile_settings_tv_code_title">Bằng mã</string>
+    <string name="mobile_settings_tv_code_steps">1. Trên TV, cài Downloader của AFTVnews từ Cửa hàng Play (Fire TV: Appstore).\n2. Mở Downloader, nhập mã ở trên rồi nhấn Go. Nó luôn tải bản MeeTube TV mới nhất.\n3. Nhấn Cài đặt. Lần đầu, TV sẽ hỏi cho phép cài từ Downloader: bật lên, quay lại và nhấn Cài đặt lần nữa.\n4. Mở MeeTube TV. Đăng nhập bằng mã, hoặc bỏ qua.</string>
+    <string name="mobile_settings_tv_phone_title">Từ điện thoại này</string>
+    <string name="mobile_settings_tv_code_hint">Chạm vào mã để sao chép</string>
+    <string name="mobile_settings_tv_code_copied">Đã sao chép! Giờ nhập vào Downloader</string>
+    <string name="mobile_settings_tv_code_progress">Đánh dấu từng bước: xong %1$d/%2$d</string>
+    <string name="mobile_settings_tv_code_all_done">Xong rồi! Thưởng thức MeeTube TV trên màn hình lớn 🎉</string>
+    <string name="mobile_settings_tv_step_done">Xong</string>
+    <string name="mobile_settings_tv_step_todo">Chưa xong</string>
     <string name="mobile_settings_tv_step_one">1</string>
     <string name="mobile_settings_tv_step_two">2</string>
     <string name="mobile_settings_tv_step_three">3</string>
@@ -715,6 +751,9 @@
     <string name="mobile_settings_seek_line_summary">Vạch mảnh hiển thị đoạn đã xem ở cạnh dưới video khi ẩn nút điều khiển ở chế độ dọc</string>
     <string name="mobile_settings_progress_color">Bảng màu nhấn</string>
     <string name="mobile_settings_progress_color_player">Thanh tiến trình trình phát</string>
+    <string name="mobile_settings_progress_color_mini">Thanh tiến trình trình phát thu nhỏ</string>
+    <string name="mobile_settings_progress_color_preview">Thanh tiến trình thẻ xem trước</string>
+    <string name="mobile_settings_progress_color_match_player">Theo trình phát</string>
     <string name="mobile_settings_progress_color_shorts">Thanh tiến trình Shorts</string>
     <string name="mobile_settings_progress_color_default">Mặc định</string>
     <string name="mobile_settings_accent">Màu nhấn</string>
@@ -750,6 +789,8 @@
     <string name="mobile_settings_notify_channels_master_summary">Tắt: không kênh nào gửi thông báo. Chuông của từng kênh vẫn giữ như bạn đã đặt</string>
     <string name="mobile_settings_notify_select_all">Chọn tất cả</string>
     <string name="mobile_settings_widget_glass">Độ trong suốt của tiện ích</string>
+    <string name="mobile_settings_shorts_icon">Biểu tượng Shorts của YouTube</string>
+    <string name="mobile_settings_shorts_icon_summary">Biểu tượng Shorts nghiêng như trên YouTube ở thẻ Shorts</string>
     <string name="mobile_settings_shorts_nav">Thanh điều hướng trên Shorts</string>
     <string name="mobile_settings_shorts_nav_summary">Giữ thanh điều hướng bên dưới short. Khi tắt, Shorts sẽ lấp đầy màn hình và thanh sẽ trượt ẩn đi</string>
     <string name="mobile_settings_shake_report">Lắc để báo lỗi</string>
@@ -758,6 +799,8 @@
     <string name="mobile_settings_format_info_summary">Hiển thị codec (H.264, VP9, AV1) và bitrate của từng chất lượng trong menu Chất lượng của trình phát</string>
     <string name="mobile_settings_seek_keep_playing">Tiếp tục phát khi tua</string>
     <string name="mobile_settings_seek_keep_playing_summary">Kéo thanh tua không tạm dừng video. Video nhảy đến vị trí mới khi bạn thả tay</string>
+    <string name="mobile_settings_fullscreen_info">Thông tin khi toàn màn hình</string>
+    <string name="mobile_settings_fullscreen_info_summary">Thời gian còn lại, pin và đồng hồ ở trên cùng video toàn màn hình</string>
     <string name="mobile_settings_seek_preview_quality">Chất lượng xem trước khi tua</string>
     <string name="mobile_settings_seek_preview_quality_default">Mặc định</string>
     <string name="mobile_settings_seek_preview_quality_same">Giống video</string>
@@ -787,6 +830,16 @@
     <string name="mobile_settings_smart_no_limit">Không giới hạn</string>
     <string name="mobile_settings_smart_mobile_data">Dùng dữ liệu di động</string>
     <string name="mobile_settings_smart_mobile_data_summary">Tắt, chờ Wi-Fi</string>
+    <string name="mobile_settings_smart_when">Khi nào tải</string>
+    <string name="mobile_settings_smart_when_start">Đợt mới bắt đầu</string>
+    <string name="mobile_settings_smart_when_any">Bất cứ lúc nào</string>
+    <string name="mobile_settings_smart_when_any_desc">Ngay khi đợt trước hết</string>
+    <string name="mobile_settings_smart_when_night">Ban đêm</string>
+    <string name="mobile_settings_smart_when_night_desc">Chờ đến khung giờ bên dưới</string>
+    <string name="mobile_settings_smart_night_from">Đêm bắt đầu</string>
+    <string name="mobile_settings_smart_night_until">Đêm kết thúc</string>
+    <string name="mobile_settings_smart_charging">Chỉ khi đang sạc</string>
+    <string name="mobile_settings_smart_charging_summary">Chờ đến khi điện thoại được cắm sạc</string>
     <string name="mobile_settings_smart_note">Lưu video không bao giờ được tính là lượt xem. Video được tính là đã xem khi bạn xem hết, Short khi bạn phát nó. Video không có bản nào bằng hoặc thấp hơn chất lượng đã chọn sẽ bị bỏ qua. Video chưa xem không bao giờ bị xóa để lấy chỗ.</string>
     <plurals name="mobile_offline_saved_batch">
         <item quantity="other">NGOẠI TUYẾN: %d video Smart Offline đã lưu của bạn</item>
@@ -807,4 +860,50 @@
     <string name="mobile_settings_home_effect_home_only">Chỉ trên Trang chủ</string>
     <string name="mobile_settings_home_effect_home_only_summary">Chỉ hiện trên Trang chủ của MeeTube và MeeTune, không hiện ở các trang khác</string>
     <string name="mobile_effects_hint">Thử hiệu ứng nền</string>
+    <string name="mobile_settings_shorts_side_place">Nút bên cạnh</string>
+    <string name="mobile_settings_shorts_side_right">Phải</string>
+    <string name="mobile_settings_shorts_side_left">Trái (người thuận tay trái)</string>
+    <string name="mobile_settings_shorts_side_gap">Khoảng cách giữa các nút</string>
+    <string name="mobile_settings_player_menu">Menu trình phát</string>
+    <string name="mobile_settings_player_menu_summary">Những mục hiện trong menu bánh răng, cho video và Shorts</string>
+    <string name="mobile_settings_player_menu_note">Tắt những mục bạn không dùng trong menu bánh răng. Mục Thêm luôn được giữ lại, và mỗi mục chỉ hiện ở nơi áp dụng được.</string>
+    <string name="mobile_feed_new_uploads">Video mới: %d</string>
+    <string name="mobile_settings_romanized_lyrics">Lời bài hát phiên âm Latinh</string>
+    <string name="mobile_settings_romanized_lyrics_summary">Dưới mỗi dòng tiếng Tamil, Hindi, Hàn và các chữ viết khác là chính lời đó bằng chữ cái Latinh</string>
+    <string name="mobile_settings_info_place">Kéo thông tin đến vị trí trên màn hình</string>
+    <string name="mobile_settings_info_time">Thời gian còn lại</string>
+    <string name="mobile_settings_info_battery">Pin</string>
+    <string name="mobile_settings_info_clock">Đồng hồ</string>
+    <string name="mobile_settings_info_icons">Biểu tượng</string>
+    <string name="mobile_settings_info_background">Nền tối</string>
+    <string name="mobile_settings_info_stacked">Xếp chồng theo hàng dọc</string>
+    <string name="mobile_settings_search_recent">Tìm kiếm gần đây</string>
+    <string name="mobile_settings_search_suggested">Đề xuất</string>
+    <string name="mobile_settings_search_forget">Xóa khỏi tìm kiếm gần đây</string>
+    <string name="mobile_settings_new_ring">Vòng báo video mới</string>
+    <string name="mobile_settings_new_ring_accent">Màu nhấn</string>
+    <string name="mobile_settings_new_ring_google">Cầu vồng Google</string>
+    <string name="mobile_settings_restore_session">Khôi phục phiên trước</string>
+    <string name="mobile_settings_restore_session_summary">Mở lại MeeTube hoặc MeeTune ở nơi bạn dừng, gồm thẻ, danh sách phát, tìm kiếm hoặc video đang tạm dừng gần nhất</string>
+    <string name="mobile_settings_nav_style_liquid">Kính lỏng</string>
+    <string name="mobile_settings_nav_liquid_warning">Thanh này là kính lỏng thật: nó bẻ cong trang bên dưới ở từng khung hình. Nó tốn pin hơn, có thể làm điện thoại nóng lên và cuộn trang có thể kém mượt hơn. Bạn có thể đổi lại kiểu khác bất cứ lúc nào.</string>
+    <string name="mobile_settings_nav_liquid_weak">Điện thoại này chậm hơn mức thanh Kính lỏng cần (bộ nhớ 6 GB và chip 2,6 GHz), nên MeeTube có thể bị giật.</string>
+    <string name="mobile_settings_nav_liquid_old_android">Kính bẻ cong trang cần Android 13 trở lên. Trên điện thoại này, thanh sẽ trông giống kiểu Glassy.</string>
+    <string name="mobile_settings_nav_liquid_use">Dùng Kính lỏng</string>
+
+    <!-- issue #740 -->
+    <string name="mobile_settings_renderer">Trình kết xuất video</string>
+    <string name="mobile_settings_renderer_auto_desc">Lựa chọn tốt nhất cho từng video: SurfaceView cho HDR và tốc độ khung hình cao, TextureView cho phần còn lại</string>
+    <string name="mobile_settings_renderer_texture_desc">Luôn dùng TextureView. Mượt nhất với hoạt ảnh và hiệu ứng kính của trình phát; video HDR sẽ mất chất HDR</string>
+    <string name="mobile_settings_renderer_surface_desc">Luôn dùng SurfaceView. Nhẹ máy hơn và giữ được HDR; Shorts và trình phát thu nhỏ vẫn dùng TextureView</string>
+    <string name="mobile_settings_solid">Tắt độ trong suốt</string>
+    <string name="mobile_settings_solid_summary">Thanh, nút, menu và bảng dùng màu đặc, không nhìn xuyên qua được. Dùng được cả khi bật hay tắt Chế độ OG</string>
+    <string name="mobile_settings_codec_auto">Tự động</string>
+
+    <!-- issue #757 -->
+    <string name="mobile_settings_links">Mở liên kết YouTube bằng MeeTube</string>
+    <string name="mobile_settings_links_on">Đang bật. Liên kết YouTube từ ứng dụng khác sẽ mở tại đây</string>
+    <string name="mobile_settings_links_some">Đang bật cho %1$d trong %2$d địa chỉ. Chạm để thêm phần còn lại</string>
+    <string name="mobile_settings_links_off">Đang tắt. Chạm rồi thêm tất cả địa chỉ. Nếu ứng dụng YouTube vẫn mở chúng, hãy tắt cả liên kết được hỗ trợ của ứng dụng đó</string>
+    <string name="mobile_settings_links_choose">Chọn trong cài đặt Android xem liên kết YouTube từ ứng dụng khác có mở tại đây không</string>
 </resources>

@@ -19,22 +19,28 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.GlassView;
 import com.newtube.mobile.ui.common.GlassSource;
+import com.newtube.mobile.ui.meetune.MeeTuneMiniPill;
 
 /**
  * MEETUBE(issue #188): the floating mini player's type and size (Settings > Customization), and
  * its compact corner buttons, small and set in from the corners so a tap on the picture to expand
  * does not land on Close or Audio.
  *
- * <p>Default is the 16:9 card (pinch to resize it). Minimal is a bar that is the video itself,
+ * <p>Default (called Card) is the 16:9 card (pinch to resize it). Minimal is a bar that is the video itself,
  * cropped to fill it, with the title and channel, pause and close over it (issue #226). Minimal 2
  * is a frosted pill with the whole video in a 16:9 window, then the title. Disabled has no card:
  * minimizing closes.
+ *
+ * <p>MEETUBE(issue #543): Pill is MeeTune's mini player for videos: the video as a
+ * rounded square cover, title and channel, pause in a progress ring. As a scroll folds the bar into
+ * bubbles it goes down into the row between them (NavFold.cardHomeY).
  */
 public final class MiniSize {
     public static final int DEFAULT = 0;
     public static final int MINIMAL = 1; // the bar is the video (issue #226), title and buttons over it
     public static final int MINIMAL2 = 2; // frosted glass pill, the picture then the title
     public static final int DISABLED = 3;
+    public static final int PILL = 4; // MEETUBE(issue #543): MeeTune's pill, the video its cover
 
     private static final String PREFS = "mini_pip";
     private static final String KEY = "size_percent";
@@ -98,7 +104,7 @@ public final class MiniSize {
 
     static boolean isBar(Context context) {
         int type = type(context);
-        return type == MINIMAL || type == MINIMAL2;
+        return type == MINIMAL || type == MINIMAL2 || type == PILL;
     }
 
     public static int percent(Context context) {
@@ -116,6 +122,9 @@ public final class MiniSize {
 
     /** The picture's size: the whole card, or the bar's 16:9 window. */
     public static int height(Context context) {
+        if (type(context) == PILL) {
+            return Math.round(40 * dp(context)); // its cover (#543)
+        }
         if (isBar(context)) {
             return Math.round(64 * dp(context)); // a pinch sizes only the Default card
         }
@@ -139,12 +148,20 @@ public final class MiniSize {
             return width(context);
         }
         float dp = dp(context);
-        return Math.round(Math.min(context.getResources().getDisplayMetrics().widthPixels - 24 * dp, 520 * dp));
+        // MEETUBE(issue #616): no wider than the nav bar, which it sits over (endMargin centres it)
+        return Math.round(Math.min(context.getResources().getDisplayMetrics().widthPixels - 24 * dp,
+                context.getResources().getDimension(R.dimen.meetube_nav_max_width)));
     }
 
-    /** Where the picture starts inside the card: always its left edge. */
+    /** The card's height: the picture's, but for the pill, which is the bubbles' (#543). */
+    static int cardHeight(Context context) {
+        return type(context) == PILL ? Math.round(56 * dp(context)) : height(context);
+    }
+
+    /** Where the picture starts inside the card: its left edge; the pill's 16:9 centres on its square cover. */
     public static int pictureOffset(Context context) {
-        return 0;
+        return type(context) == PILL
+                ? Math.round(8 * dp(context)) - (width(context) - height(context)) / 2 : 0;
     }
 
     private static float baseWidth(Context context) {
@@ -174,45 +191,46 @@ public final class MiniSize {
     }
 
     /** The card's gap from the screen's end edge; the minimize morph lands on it too (issue #273). */
-    static int endMargin(Context context) {
-        return Math.round((isBar(context) ? 12 : 8) * dp(context));
+    public static int endMargin(Context context) {
+        if (!isBar(context)) {
+            return Math.round(8 * dp(context));
+        }
+        // MEETUBE(issue #616): a bar is centred like the nav bar under it; on a tablet or a phone on its
+        // side the bar is capped and centred while the card hugged the right edge, half over it
+        return Math.max(Math.round(12 * dp(context)),
+                (context.getResources().getDisplayMetrics().widthPixels - cardWidth(context)) / 2);
     }
 
     /** Sizes and styles the card and its buttons; call where the card's buttons are styled. */
     public static void apply(Activity activity) {
         float dp = dp(activity);
         boolean bar = isBar(activity);
+        int type = type(activity);
+        boolean pill = type == PILL;
         MaterialCardView card = activity.findViewById(R.id.mobile_mini_player);
+        // NavFold has the pill between its bubbles: this screen coming back keeps it there (#543)
+        boolean inRow = pill && card != null && Boolean.TRUE.equals(card.getTag());
         if (card != null) {
             ViewGroup.LayoutParams params = card.getLayoutParams();
-            params.width = bar ? cardWidth(activity) : Math.round(Math.min(width(activity), maxWidth(card)));
-            params.height = bar ? height(activity) : Math.round(params.width * 9f / 16f);
-            ((ViewGroup.MarginLayoutParams) params).setMarginEnd(endMargin(activity));
+            if (!inRow) {
+                params.width = bar ? cardWidth(activity) : Math.round(Math.min(width(activity), maxWidth(card)));
+                setEndMargin((ViewGroup.MarginLayoutParams) params, endMargin(activity));
+            }
+            params.height = bar ? cardHeight(activity) : Math.round(params.width * 9f / 16f);
             card.setLayoutParams(params);
-            boolean frosted = type(activity) == MINIMAL2;
+            boolean frosted = type == MINIMAL2 || pill;
             card.setCardBackgroundColor(frosted ? Color.TRANSPARENT : Color.BLACK);
             // a shadow shows through a see-through card; the Default card's can be turned off (#528)
             card.setCardElevation(frosted || (!bar && !shadow(activity)) ? 0 : 8 * dp);
-            card.setRadius(frosted ? height(activity) / 2f : (bar ? CORNER_DEFAULT : cornerDp(activity)) * dp);
-            card.setStrokeWidth(bar ? Math.round(dp) : 0);
+            card.setRadius(frosted ? cardHeight(activity) / 2f : (bar ? CORNER_DEFAULT : cornerDp(activity)) * dp);
+            card.setStrokeWidth(bar && !pill ? Math.round(dp) : 0); // the pill's glass draws its own rim
             card.setPreventCornerOverlap(bar); // MEETUBE(issue #233): the picture reaches the rounded edge
-            frost((ViewGroup) card.getChildAt(0), frosted, activity);
-            scrim((ViewGroup) card.getChildAt(0), type(activity) == MINIMAL);
+            frost((ViewGroup) card.getChildAt(0), type, activity);
+            scrim((ViewGroup) card.getChildAt(0), type == MINIMAL);
         }
         View frame = activity.findViewById(R.id.mobile_mini_player_frame);
         if (frame != null) {
-            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
-            params.width = bar ? width(activity) : ViewGroup.LayoutParams.MATCH_PARENT;
-            params.height = ViewGroup.LayoutParams.MATCH_PARENT;
-            params.gravity = bar && type(activity) != MINIMAL ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER;
-            params.setMarginStart(bar ? pictureOffset(activity) : 0);
-            frame.setLayoutParams(params);
-            if (frame instanceof AspectRatioFrameLayout) {
-                // MEETUBE(issue #226): Minimal's video fills the bar, cropped; elsewhere it is
-                // whole, letterboxed in its window (issue #9, #225).
-                ((AspectRatioFrameLayout) frame).setResizeMode(type(activity) == MINIMAL
-                        ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM : AspectRatioFrameLayout.RESIZE_MODE_FIT);
-            }
+            styleFrame(frame, type);
         }
         int box = Math.round(36 * dp);
         int pad = Math.round(9 * dp);
@@ -228,6 +246,9 @@ public final class MiniSize {
             params.setMargins(margin, margin, margin, margin);
             close.setLayoutParams(params);
             close.setPadding(pad, pad, pad, pad);
+            close.setScaleX(1f); // the folded pill's is 0 (pillEnd)
+            close.setScaleY(1f);
+            close.setClickable(true); // and its taps, which pillEnd took off
         }
         if (audio != null) {
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) audio.getLayoutParams();
@@ -245,63 +266,196 @@ public final class MiniSize {
         }
         if (pause != null) {
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) pause.getLayoutParams();
-            params.width = box;
+            params.width = pill ? Math.round(44 * dp) : box;
             params.height = params.width;
             params.gravity = bar ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.TOP | Gravity.START;
             // MEETUBE(issue #233): small corner controls; the bars keep their original placement.
             params.setMargins(bar ? 0 : margin, bar ? 0 : margin, bar ? Math.round(48 * dp) : margin, bar ? 0 : margin);
+            setEndMargin(params, params.rightMargin); // pillEnd's end margin would win over the right one
             pause.setLayoutParams(params);
+            int icon = pill ? Math.round(12 * dp) : pad;
+            pause.setPadding(icon, icon, icon, icon);
+            ((android.widget.ImageView) pause).setImageTintList(pill ? ColorStateList.valueOf(
+                    androidx.core.content.ContextCompat.getColor(activity, R.color.mobile_color_on_surface)) : null);
+            if (!pill) {
+                pause.setForeground(null); // the pill's ring (bindText)
+            }
         }
         ProgressBar progress = activity.findViewById(R.id.mobile_mini_progress);
         if (progress != null) {
-            progress.setProgressTintList(ColorStateList.valueOf(bar
-                    ? androidx.core.content.ContextCompat.getColor(activity, R.color.mobile_color_progress) : Color.RED));
+            progress.setScaleY(pill ? 0f : 1f); // the pill's ring shows it
+            int color = com.newtube.mobile.ui.common.ProgressColor.miniColor(activity); // MEETUBE(progress colour)
+            progress.setProgressTintList(ColorStateList.valueOf(color));
+            if (pause != null && pause.getForeground() instanceof MeeTuneMiniPill.ProgressRing) {
+                ((MeeTuneMiniPill.ProgressRing) pause.getForeground()).setColor(color); // picked while this screen stayed alive
+            }
         }
         View text = activity.findViewById(R.id.mobile_mini_text);
         if (text != null) {
             text.setVisibility(bar ? View.VISIBLE : View.GONE);
             if (bar) {
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) text.getLayoutParams();
-                boolean over = type(activity) == MINIMAL; // over the video, left of the buttons
+                boolean over = type == MINIMAL; // over the video, left of the buttons
                 params.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-                params.width = over ? cardWidth(activity) - Math.round(124 * dp)
+                params.width = pill ? ViewGroup.LayoutParams.MATCH_PARENT // between pillEnd's margins
+                        : over ? cardWidth(activity) - Math.round(124 * dp)
                         : cardWidth(activity) - width(activity) - Math.round(108 * dp);
                 params.setMarginStart(over ? Math.round(14 * dp) : width(activity) + Math.round(10 * dp));
+                params.setMarginEnd(0);
                 text.setLayoutParams(params);
                 for (int id : new int[] {R.id.mobile_mini_title, R.id.mobile_mini_channel}) {
                     TextView line = activity.findViewById(id);
                     if (line != null) { // readable over a bright frame
                         line.setShadowLayer(over ? 4 * dp : 0, 0, over ? dp : 0, 0xCC000000);
+                        boolean title = id == R.id.mobile_mini_title;
+                        // the pill's glass is light in the white theme; the other bars are always dark
+                        line.setTextColor(pill ? androidx.core.content.ContextCompat.getColor(activity,
+                                title ? R.color.mobile_color_on_surface : R.color.mobile_color_on_surface_secondary)
+                                : title ? Color.WHITE : 0xB3FFFFFF);
+                        line.setMaxLines(title && !pill ? 2 : 1);
                     }
                 }
             }
         }
+        if (pill && card != null) {
+            pillEnd(card, !inRow);
+        } else if (card != null) {
+            card.setTag(null);
+        }
+    }
+
+    /**
+     * An end margin wins over a right one (the layout direction resolves it), and code here reads
+     * both: set both.
+     */
+    public static void setEndMargin(ViewGroup.MarginLayoutParams params, int end) {
+        params.rightMargin = end;
+        params.setMarginEnd(end);
+    }
+
+    /**
+     * MEETUBE(issue #543): the pill's right end: pause alone. {@code close}: the bar is open, not
+     * folded between the bubbles (the card's tag).
+     */
+    public static void pillEnd(View card, boolean close) {
+        float dp = dp(card.getContext());
+        card.setTag(!close);
+        View x = card.findViewById(R.id.mobile_mini_close);
+        // No Close on the pill, open or folded: a swipe left, right or down closes it, as MeeTune's.
+        x.setScaleX(0f); // scale, as the audio button: the fades set alpha and visibility
+        x.setScaleY(0f);
+        // pause sits on the X's spot, and a view scaled to 0 still takes taps there: pause closed the video
+        x.setClickable(false);
+        View pause = card.findViewById(R.id.mobile_mini_play_pause);
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) pause.getLayoutParams();
+        params.setMargins(0, 0, 0, 0);
+        setEndMargin(params, Math.round(6 * dp));
+        pause.setLayoutParams(params);
+        // the open pill's cover is the video's 16:9; folded between the bubbles, a square
+        View frame = card.findViewById(R.id.mobile_mini_player_frame);
+        int cover = close ? width(card.getContext()) : height(card.getContext());
+        if (frame.getLayoutParams().width != cover) {
+            frame.getLayoutParams().width = cover;
+            frame.requestLayout();
+        }
+        View text = card.findViewById(R.id.mobile_mini_text);
+        params = (FrameLayout.LayoutParams) text.getLayoutParams();
+        params.setMarginStart(Math.round(18 * dp) + cover);
+        params.setMarginEnd(Math.round(54 * dp));
+        text.setLayoutParams(params);
+    }
+
+    /** The picture's window in the card for {@code type}; a floating window sets Default's and back. */
+    static void styleFrame(View frame, int type) {
+        Context context = frame.getContext();
+        float dp = dp(context);
+        boolean pill = type == PILL;
+        boolean bar = type == MINIMAL || type == MINIMAL2 || pill;
+        int side = Math.round(40 * dp);
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) frame.getLayoutParams();
+        params.width = pill ? side : bar ? width(context) : ViewGroup.LayoutParams.MATCH_PARENT;
+        params.height = pill ? side : ViewGroup.LayoutParams.MATCH_PARENT;
+        params.gravity = bar && type != MINIMAL ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER;
+        params.setMarginStart(pill ? Math.round(8 * dp) : 0);
+        frame.setLayoutParams(params);
+        if (frame instanceof AspectRatioFrameLayout) {
+            // MEETUBE(issue #226): Minimal's video fills the bar and the pill's its cover, cropped;
+            // elsewhere it is whole, letterboxed in its window (issue #9, #225).
+            ((AspectRatioFrameLayout) frame).setResizeMode(type == MINIMAL || pill
+                    ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM : AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        }
+        if (pill) {
+            frame.addOnLayoutChangeListener(COVER_CENTRE);
+            frame.setOutlineProvider(COVER_SQUARE);
+            frame.setClipToOutline(true);
+        } else {
+            frame.removeOnLayoutChangeListener(COVER_CENTRE);
+            frame.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+            frame.setClipToOutline(false);
+            frame.setTranslationX(0f);
+        }
+    }
+
+    /** ZOOM grows the pill's frame past its square (the layout height): slide its middle into place. */
+    private static final View.OnLayoutChangeListener COVER_CENTRE = (v, l, t, r, b, ol, ot, or, ob) -> {
+        float shift = (v.getLayoutParams().width - (r - l)) / 2f;
+        v.setTranslationX(v.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -shift : shift);
+        v.invalidateOutline();
+    };
+
+    private static final android.view.ViewOutlineProvider COVER_SQUARE = new android.view.ViewOutlineProvider() {
+        @Override
+        public void getOutline(View view, android.graphics.Outline outline) {
+            int w = view.getLayoutParams().width;
+            int h = view.getLayoutParams().height;
+            int x = (view.getWidth() - w) / 2;
+            int y = (view.getHeight() - h) / 2;
+            outline.setRoundRect(x, y, x + w, y + h, 8 * dp(view.getContext()));
+        }
+    };
+
+    /** A floating window is the video alone, whatever the type: no glass, black behind. */
+    static void fill(MaterialCardView card) {
+        frost((ViewGroup) card.getChildAt(0), DEFAULT, null);
+        scrim((ViewGroup) card.getChildAt(0), false);
+        card.setCardBackgroundColor(Color.BLACK);
+        styleFrame(card.findViewById(R.id.mobile_mini_player_frame), DEFAULT);
+        card.findViewById(R.id.mobile_mini_text).setVisibility(View.GONE); // apply() shows it again
     }
 
     /**
      * Minimal 2's frost: a GlassView (the nav pill's glass) under the bar's content, blurring the
      * page (Home's or a channel's glass source; elsewhere its tint alone).
      */
-    private static void frost(ViewGroup inner, boolean on, Activity activity) {
-        View existing = inner.findViewWithTag("mini_frost");
-        if (!on) {
-            if (existing != null) {
+    private static void frost(ViewGroup inner, int type, Activity activity) {
+        String tag = type == PILL ? "mini_pill_glass" : type == MINIMAL2 ? "mini_frost" : null;
+        for (String old : new String[] {"mini_frost", "mini_pill_glass"}) {
+            View existing = inner.findViewWithTag(old);
+            if (existing != null && !old.equals(tag)) {
                 inner.removeView(existing);
             }
-            return;
         }
-        if (existing != null) {
+        if (tag == null || inner.findViewWithTag(tag) != null) {
             return;
         }
         GlassView glass = new GlassView(activity);
-        glass.setTag("mini_frost");
+        glass.setTag(tag);
         View source = activity.findViewById(R.id.mobile_blur_target);
         if (source == null) {
             source = activity.findViewById(R.id.mobile_channel_glass_source);
         }
+        if (source == null) {
+            source = activity.findViewById(R.id.mobile_search_glass_source);
+        }
         glass.setSource(source instanceof GlassSource ? (GlassSource) source : null);
         inner.addView(glass, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        if (type == PILL) { // the nav bubbles' glass and tint, so the three read as one set
+            android.util.TypedValue tint = new android.util.TypedValue();
+            activity.getTheme().resolveAttribute(R.attr.meetubeNavTint, tint, true);
+            glass.setTint(tint.data);
+            com.newtube.mobile.ui.common.NavStyle.applyPill(glass);
+        }
     }
 
     /**
@@ -343,6 +497,27 @@ public final class MiniSize {
         }
         set(title, video.getTitle());
         set(channel, video.getAuthor());
+        if (type(activity) == PILL) {
+            ring(activity);
+        }
+    }
+
+    /** MEETUBE(issue #543): the position as MeeTune's ring round pause; the hosts tick this. */
+    private static void ring(Activity activity) {
+        View pause = activity.findViewById(R.id.mobile_mini_play_pause);
+        ProgressBar progress = activity.findViewById(R.id.mobile_mini_progress);
+        androidx.media3.exoplayer.ExoPlayer player = MiniPlayerBridge.getPlayer();
+        if (pause == null || progress == null || player == null) {
+            return;
+        }
+        if (!(pause.getForeground() instanceof MeeTuneMiniPill.ProgressRing)) {
+            MeeTuneMiniPill.ProgressRing ring = new MeeTuneMiniPill.ProgressRing((int) dp(activity),
+                    androidx.core.content.ContextCompat.getColor(activity, R.color.mobile_color_on_surface));
+            ring.setColor(com.newtube.mobile.ui.common.ProgressColor.miniColor(activity));
+            pause.setForeground(ring);
+        }
+        ((MeeTuneMiniPill.ProgressRing) pause.getForeground())
+                .setLevel(progress.getProgress() / 1000f, player.getPlayWhenReady());
     }
 
     private static void set(TextView view, CharSequence text) {
