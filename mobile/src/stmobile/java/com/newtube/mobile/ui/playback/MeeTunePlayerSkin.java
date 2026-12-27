@@ -1468,6 +1468,9 @@ public final class MeeTunePlayerSkin {
         return null;
     }
 
+    /** The volume bar's positions per volume step, so a drag glides instead of jumping step to step. */
+    private static final int VOLUME_FINE = 100;
+
     /** The volume step the drag last ticked at. */
     private int mFeltVolume = -1;
 
