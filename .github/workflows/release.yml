@@ -56,7 +56,7 @@ jobs:
         id: meta
         run: |
           mkdir dist
-          cp mobile/build/outputs/renamed_apks/stmobileRelease/*universal*.apk dist/
+          cp mobile/build/outputs/renamed_apks/stmobileRelease/*arm64-v8a*.apk dist/
           ls -l dist
           # The stmobile flavor's versionName, e.g. "3.2.0 Rebirth" (defaultConfig's comes first). It's the
           # last quoted name on the line, after the betas' -PbetaVersion ternary.
@@ -87,8 +87,6 @@ jobs:
             echo "| Your phone | APK |"
             echo "| :-- | :-- |"
             echo "| **Most phones** | [arm64-v8a](${url}_arm64-v8a.apk) |"
-            echo "| **Low end phones** (older or 32-bit) | [armeabi-v7a](${url}_armeabi-v7a.apk) |"
-            echo "| **Universal** (not sure? this one works on all) | [universal](${url}_universal.apk) |"
             if [ -n "$tv" ]; then
               echo "| **TV** (Android TV, Google TV, Fire TV) | [universal](https://github.com/$tv_repo/releases/download/$tv/MeeTubeTV_${tv#tv-v}_universal.apk) |"
             fi

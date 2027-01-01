@@ -34,6 +34,10 @@ abstract class CopyRenamedApks extends DefaultTask {
     @Input
     abstract Property<String> getNameTag()
 
+    /** Fallback ABI label when AGP produces a single non-split APK (no ABI filter metadata). */
+    @Input
+    abstract Property<String> getDefaultAbi()
+
     @TaskAction
     void copyApks() {
         def outputDirectory = output.get().asFile
@@ -46,7 +50,7 @@ abstract class CopyRenamedApks extends DefaultTask {
         }
 
         builtArtifacts.elements.each { artifact ->
-            def abi = artifact.filters.find { it.filterType.toString() == 'ABI' }?.identifier ?: 'universal'
+            def abi = artifact.filters.find { it.filterType.toString() == 'ABI' }?.identifier ?: defaultAbi.get()
             def version = (artifact.versionName ?: 'unknown').split(' ')[0] // without the code name
             def outputFile = new File(outputDirectory, "MeeTube_${version}_${nameTag.get()}${abi}.apk")
             Files.copy(new File(artifact.outputFile).toPath(), outputFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -129,6 +133,8 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+def defaultBuildAbi = project.hasProperty('buildAbi') ? project.property('buildAbi').toString() : 'arm64-v8a'
+
 android {
     // NOTE: this is the R package the code imports (unchanged from the TV era on purpose).
     namespace = 'com.liskovsoft.smartyoutubetv2.tv'
@@ -173,9 +179,13 @@ android {
         // its inclusion policy forbids self-updates that aren't an explicit opt-in.
         buildConfigField "boolean", "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"
 
-        // The content of Universal apk
+        // Default: arm64-v8a only (-PbuildAbi=universal restores both ABIs; -PbuildAbi=<abi> targets one)
         ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a'
+            if (defaultBuildAbi == 'universal') {
+                abiFilters 'armeabi-v7a', 'arm64-v8a'
+            } else {
+                abiFilters defaultBuildAbi
+            }
             // -PemulatorAbi adds native x86_64 libs so an x86_64 AVD runs Cronet/J2V8 natively
             // instead of through ARM translation (which inflates JS-solve and CPU timings ~10x).
             if (project.hasProperty('emulatorAbi')) {
@@ -185,22 +195,10 @@ android {
     }
 
     // https://stackoverflow.com/questions/37382057/android-apk-how-to-exclude-a-so-file-from-a-3rd-party-dependency-using-gradle
-    // armeabi-v7a backward compatible with arm64-v8a, x86 -> x86_64 etc
-    // -PbuildAbi=arm64-v8a builds a single installable APK for that ABI (no splits, no universal)
-    def buildAbi = project.hasProperty('buildAbi') ? project.property('buildAbi') : null
-    if (buildAbi) {
-        // Single ABI build: disable splits, produce one installable APK
-        splits {
-            abi {
-                enable = false
-            }
-        }
-    } else {
-        // Default: one universal APK (all ABIs included, no per-ABI splits)
-        splits {
-            abi {
-                enable = false
-            }
+    // Single installable APK (no splits); controlled by defaultBuildAbi above.
+    splits {
+        abi {
+            enable = false
         }
     }
 
@@ -217,9 +215,9 @@ android {
     
     buildTypes {
         release {
-            // Enable minification
-            // shrinkResources true
-            // minifyEnabled true
+            // Enable R8 code shrinking, optimization, and resource shrinking
+            shrinkResources true
+            minifyEnabled true
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
@@ -352,6 +350,7 @@ androidComponents {
             // A -Pfdroid build is a different APK (updater off, Maven J2V8): its files must not
             // overwrite the regular release files when both are built in one checkout.
             nameTag.set(project.hasProperty('fdroid') ? 'fdroid_' : '')
+            defaultAbi.set(defaultBuildAbi)
         }
         variant.artifacts.use(copyTask).wiredWith { it.input }.toListenTo(SingleArtifact.APK.INSTANCE)
     }

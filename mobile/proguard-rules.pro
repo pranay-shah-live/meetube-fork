@@ -35,4 +35,7 @@
 -dontwarn retrofit2.**
 -dontwarn org.slf4j.**
 
+# LiveDashManifestParser reflects into media3 DASH manifest fields via Helpers.getField/setField.
+-keep class androidx.media3.exoplayer.dash.manifest.** { *; }
+
 # End Enable minification

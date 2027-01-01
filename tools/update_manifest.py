@@ -180,10 +180,11 @@ def main():
             package[f"downloadUrlList_{abi}"] = [f"{base}/{apk}"]
             package[f"downloadSize_{abi}"] = (dist / apk).stat().st_size
     universal = f"MeeTube_{name}_universal.apk"
-    if not (dist / universal).is_file():
-        sys.exit(f"{universal} is missing from {dist}")
-    package["downloadUrlList"] = [f"{base}/{universal}"]
-    package["downloadSize"] = (dist / universal).stat().st_size
+    fallback = universal if (dist / universal).is_file() else f"MeeTube_{name}_arm64-v8a.apk"
+    if not (dist / fallback).is_file():
+        sys.exit(f"Neither {universal} nor {fallback} found in {dist}")
+    package["downloadUrlList"] = [f"{base}/{fallback}"]
+    package["downloadSize"] = (dist / fallback).stat().st_size
 
     manifest = {"package": package}
     for version in list(english)[:args.versions]:
