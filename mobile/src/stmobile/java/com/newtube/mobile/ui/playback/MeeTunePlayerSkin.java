@@ -3049,8 +3049,14 @@ public final class MeeTunePlayerSkin {
             else showLine(dots);
             mInBreak = true;
             mSung = sung;
-            if (jump && sung >= 0 && sung < mLyricLines.getChildCount()) {
-                scrollToLyric(mLyricLines.getChildAt(sung), false);
+            if (jump && sung >= 0 && sung < mLyricLines.getChildCount()
+                    && (mMode == LYRICS || mMode == FULL)
+                    && android.os.SystemClock.uptimeMillis() - mTouchedAt > HANDS_OFF_MS) {
+                View line = mLyricLines.getChildAt(sung);
+                mLyricsScroll.post(() -> {
+                    if (mLyricsGlide != null) mLyricsGlide.cancel();
+                    mLyricsScroll.scrollTo(0, Math.max(0, mLyricLines.getTop() + line.getTop() - ((LyricsScroll) mLyricsScroll).room() / 3));
+                });
             }
             return;
         }
