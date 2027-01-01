@@ -92,6 +92,7 @@ public final class MobileMiniPlayerController {
         mBar = activity.findViewById(R.id.mobile_mini_player);
         mFrame = activity.findViewById(R.id.mobile_mini_player_frame);
         mFreeze = activity.findViewById(R.id.mobile_mini_freeze);
+        com.newtube.mobile.player.VideoColors.track(mFreeze);
         mPlayPause = activity.findViewById(R.id.mobile_mini_play_pause);
         mClose = activity.findViewById(R.id.mobile_mini_close);
         mProgress = activity.findViewById(R.id.mobile_mini_progress);
@@ -144,12 +145,11 @@ public final class MobileMiniPlayerController {
     }
 
     /**
-     * NEWTUBE(motion): X - the sound stops at once and the card, frozen on its last frame, shrinks
+     * NEWTUBE(motion): X - the sound fades out with the card, which, frozen on its last frame, shrinks
      * and fades away instead of vanishing in one frame. The session closes once the card is gone
      * (see MobileBrowseActivity#closeMiniPlayer for why not first).
      */
     private boolean mClosing;
-    private float mVolumeBeforeClose = 1f;
 
     private void close() {
         close(null, 0);
@@ -162,14 +162,11 @@ public final class MobileMiniPlayerController {
         }
         mClosing = true;
         com.newtube.mobile.ui.common.LastSession.clearVideo(mActivity);
-        if (MiniPlayerBridge.isActive()) {
-            mVolumeBeforeClose = MiniPlayerBridge.getVolume();
-            MiniPlayerBridge.setVolume(0f); // released with the session right after
-        }
         MiniPlayerBridge.setClosing(this::abortClose);
         MiniPlayerBridge.clearPendingCardFold(mCardFold);
         detachTexture();
         mSwipe.stop();
+        MiniPlayerBridge.fadeCard(0f, flyToX != null ? flyMs : Motion.EXIT_MS); // released with the session right after
         mBar.animate().cancel();
         android.view.ViewPropertyAnimator exit;
         if (flyToX != null) {
@@ -198,7 +195,7 @@ public final class MobileMiniPlayerController {
         MiniPlayerBridge.setClosing(null);
         fold();
         if (MiniPlayerBridge.close()) { // MEETUNE: the other side's session lives on, paused: its sound back
-            MiniPlayerBridge.setVolume(mVolumeBeforeClose);
+            MiniPlayerBridge.fadeCard(1f, 0);
         }
     }
 
@@ -208,7 +205,7 @@ public final class MobileMiniPlayerController {
             return;
         }
         mClosing = false;
-        MiniPlayerBridge.setVolume(mVolumeBeforeClose);
+        MiniPlayerBridge.fadeCard(1f, 0);
     }
 
     /**
@@ -427,6 +424,7 @@ public final class MobileMiniPlayerController {
         if (mTexture == null) {
             final TextureView texture = new TextureView(mActivity);
             texture.setOpaque(false); // NEWTUBE(texture-opaque): see MobilePlaybackActivity
+            com.newtube.mobile.player.VideoColors.track(texture);
             texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
                 /** The session texture this view adopted: the player's, never released here. */
                 private SurfaceTexture mAdopted;
@@ -562,7 +560,7 @@ public final class MobileMiniPlayerController {
             return;
         }
         long duration = player.getDuration();
-        if (duration > 0) {
+        if (duration > 0 && !mSwipe.isScrubbing()) {
             mProgress.setProgress((int) (player.getCurrentPosition() * 1000 / duration));
         }
         updatePlayPause(player);

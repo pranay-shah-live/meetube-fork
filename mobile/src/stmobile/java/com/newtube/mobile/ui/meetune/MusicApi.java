@@ -78,6 +78,8 @@ final class MusicApi {
         boolean saved;
         /** Signed out, an album or playlist head whose Add saves the page on the phone (#331). */
         boolean phoneSave;
+        /** An artist head's channel, for its Subscribe (issue #772); {@link #saved} then says subscribed. */
+        String subscribeId;
         /** The album and the first artist its line links to: the song menu's Open album and Open artist. */
         String album;
         String albumId;
@@ -161,7 +163,7 @@ final class MusicApi {
 
     @SuppressWarnings("unchecked")
     static List<Shelf> browse(Context context, String browseId, @Nullable String params) throws Exception {
-        String key = browseId + "|" + params + "|" + signedIn(context);
+        String key = pageKey(context, browseId, params);
         Object[] kept = keep(browseId) ? PAGES.get(key) : null;
         if (kept != null && System.currentTimeMillis() - (Long) kept[0] < PAGE_TTL_MS) {
             return copy((List<Shelf>) kept[1]);
@@ -175,6 +177,8 @@ final class MusicApi {
         List<Shelf> shelves;
         try {
             shelves = fetch(context, browseId, params);
+        } catch (Partial e) { // shown, never kept: opened again, it asks for the rest
+            return fuller(onPhone ? MeeTunePages.read(context, browseId, params) : null, e.shelves);
         } catch (HttpError e) { // YouTube Music's own answer (a deleted playlist): not hidden by an old copy
             throw e;
         } catch (IOException e) {
@@ -196,8 +200,10 @@ final class MusicApi {
         if (params != null) body.put("params", params);
         JSONObject response = post(context, "browse", body);
         boolean whole = true;
+        // The account's sign-in ran out: an error to sign in for, not an empty list.
+        if ("VLLM".equals(browseId) && asksSignIn(response)) throw new HttpError(401);
         if (browseId.startsWith("VL")) {
-            restOfPlaylist(response, token -> post(context, "browse", new JSONObject().put("continuation", token)));
+            wholePlaylist(response, browseId, token -> post(context, "browse", new JSONObject().put("continuation", token)));
         }
         if (browseId.startsWith("FEmusic_library") || browseId.startsWith("FEmusic_liked")) {
             try {
@@ -210,6 +216,82 @@ final class MusicApi {
         List<Shelf> shelves = shelves(response, browseId);
         if (whole && MeeTunePages.keeps(browseId)) MeeTunePages.save(context, browseId, params, shelves);
         return shelves;
+    }
+
+    interface Fuller {
+        /** The page so far; false: left, stop there. */
+        boolean came(List<Shelf> shelves);
+    }
+
+    /**
+     * Issue #819: a podcast's page has its first 20 episodes, the rest come 100 at a time, over a second each.
+     * So {@link #browse} shows those and this brings the others: after pages 1, 2, 4, 8... and at the end.
+     */
+    static void wholePodcast(Context context, String browseId, @Nullable String params, Fuller fuller) throws Exception {
+        String key = pageKey(context, browseId, params);
+        Object[] kept = PAGES.get(key);
+        if (kept != null && kept.length > 2) return; // whole already, as browse gave it
+        JSONObject body = new JSONObject().put("browseId", browseId);
+        if (params != null) body.put("params", params);
+        JSONObject response = post(context, "browse", body);
+        int[] pages = {0};
+        boolean[] left = {false};
+        restOfLibrary(response, (path, next) -> {
+            int page = pages[0]++;
+            if (page > 0 && (page & (page - 1)) == 0) left[0] = !fuller.came(shelves(response, browseId));
+            if (left[0]) throw new IOException("page left");
+            return post(context, path, next);
+        });
+        if (pages[0] == 0) return;
+        List<Shelf> shelves = shelves(response, browseId);
+        PAGES.put(key, new Object[] {System.currentTimeMillis(), copy(shelves), true});
+        fuller.came(shelves);
+    }
+
+    private static String pageKey(Context context, String browseId, @Nullable String params) {
+        return browseId + "|" + params + "|"
+                + (signedIn(context) ? MeeTune.slot(context) : ""); // what is saved or subscribed is the account's
+    }
+
+    /** A playlist whose later pages didn't all come: the tracks that did. */
+    static final class Partial extends IOException {
+        final List<Shelf> shelves;
+
+        Partial(List<Shelf> shelves, Exception cause) {
+            super("Playlist cut short: " + cause, cause);
+            this.shelves = shelves;
+        }
+    }
+
+    /**
+     * {@link #restOfPlaylist}, a page that fails costing only the tracks after it. It lost the whole list:
+     * thousands of liked songs come in dozens of pages, and one refused left Liked Music an error.
+     */
+    static void wholePlaylist(JSONObject response, String browseId, NextPage next) throws Partial {
+        try {
+            restOfPlaylist(response, next);
+        } catch (Exception e) {
+            android.util.Log.w("MeeTune", browseId + ": rest not loaded: " + e);
+            throw new Partial(shelves(response, browseId), e);
+        }
+    }
+
+    /** The copy kept on the phone when it has more songs than what just came, else what came. */
+    static List<Shelf> fuller(@Nullable List<Shelf> saved, List<Shelf> came) {
+        return saved != null && songs(saved) > songs(came) ? saved : came;
+    }
+
+    private static int songs(List<Shelf> shelves) {
+        int songs = 0;
+        for (Shelf shelf : shelves) {
+            for (Item item : shelf.items) if (item.kind == SONG) songs++;
+        }
+        return songs;
+    }
+
+    /** Liked Music asked as no one: a Sign in button and no list ("Looking for what you've liked?"). */
+    static boolean asksSignIn(JSONObject response) {
+        return find(response.opt("contents"), "signInEndpoint") != null && shelves(response, "VLLM").isEmpty();
     }
 
     /** A page changed or gone: neither its memory nor its file shows again. */
@@ -278,7 +360,13 @@ final class MusicApi {
             JSONObject command = obj(last, "continuationItemRenderer", "continuationEndpoint", "continuationCommand");
             String token = command != null ? command.optString("token", null) : null;
             if (token == null) return;
-            JSONObject more = find(next.get(token).opt("onResponseReceivedActions"), "appendContinuationItemsAction");
+            JSONObject answer;
+            try {
+                answer = next.get(token);
+            } catch (IOException e) { // a hiccup in a long list: once more
+                answer = next.get(token);
+            }
+            JSONObject more = find(answer.opt("onResponseReceivedActions"), "appendContinuationItemsAction");
             rows = more != null ? more.optJSONArray("continuationItems") : null;
             items(rows, rest);
         }
@@ -289,6 +377,14 @@ final class MusicApi {
      * the first page's grid or list, by whichever kind of continuation it carries (a last row, or old style).
      */
     private static void restOfLibrary(Context context, JSONObject response) throws Exception {
+        restOfLibrary(response, (path, body) -> post(context, path, body));
+    }
+
+    interface Post {
+        JSONObject send(String path, JSONObject body) throws Exception;
+    }
+
+    static void restOfLibrary(JSONObject response, Post post) throws Exception {
         JSONObject list = find(response.opt("contents"), "gridRenderer", "musicShelfRenderer");
         if (list == null) return;
         String key = list.has("items") ? "items" : "contents";
@@ -300,7 +396,7 @@ final class MusicApi {
             JSONArray more;
             if (command != null) {
                 items.remove(items.length() - 1);
-                JSONObject action = find(post(context, "browse", new JSONObject().put("continuation", command.optString("token")))
+                JSONObject action = find(post.send("browse", new JSONObject().put("continuation", command.optString("token")))
                         .opt("onResponseReceivedActions"), "appendContinuationItemsAction");
                 more = action != null ? action.optJSONArray("continuationItems") : null;
             } else {
@@ -308,7 +404,7 @@ final class MusicApi {
                 String token = data != null ? data.optString("continuation", null) : null;
                 if (token == null) return;
                 String t = java.net.URLEncoder.encode(token, "UTF-8");
-                JSONObject rest = find(post(context, "browse?ctoken=" + t + "&continuation=" + t + "&type=next", new JSONObject())
+                JSONObject rest = find(post.send("browse?ctoken=" + t + "&continuation=" + t + "&type=next", new JSONObject())
                         .opt("continuationContents"), "gridContinuation", "musicShelfContinuation");
                 more = rest != null ? rest.optJSONArray(key) : null;
                 next = rest != null ? rest.optJSONArray("continuations") : null;
@@ -330,13 +426,14 @@ final class MusicApi {
     /** Home's first page ({@code token} null; {@code params}: a chip's filter), or the page after {@code token}. */
     static HomePage home(Context context, @Nullable String params, @Nullable String token) throws Exception {
         JSONObject response;
+        boolean own = com.liskovsoft.youtubeapi.app.ProfileScope.sOwnFeed; // not what the profile it shares an account with hears
         if (token == null) {
             JSONObject body = new JSONObject().put("browseId", "FEmusic_home");
             if (params != null) body.put("params", params);
-            response = post(context, "browse", body);
+            response = post(context, "browse", body, own);
         } else {
             String t = java.net.URLEncoder.encode(token, "UTF-8");
-            response = post(context, "browse?ctoken=" + t + "&continuation=" + t + "&type=next", new JSONObject());
+            response = post(context, "browse?ctoken=" + t + "&continuation=" + t + "&type=next", new JSONObject(), own);
         }
         HomePage page = new HomePage();
         walk(response.opt(token == null ? "contents" : "continuationContents"), page.shelves);
@@ -380,10 +477,19 @@ final class MusicApi {
     }
 
     static List<Shelf> search(Context context, String query, @Nullable String filter) throws Exception {
+        return search(context, query, filter, false);
+    }
+
+    /** {@link #search} for the app's own lookups: not sent as the account, whose search history would fill with them. */
+    static List<Shelf> lookup(Context context, String query, @Nullable String filter) throws Exception {
+        return search(context, query, filter, true);
+    }
+
+    private static List<Shelf> search(Context context, String query, @Nullable String filter, boolean anonymous) throws Exception {
         List<Shelf> shelves = new ArrayList<>();
         JSONObject body = new JSONObject().put("query", query);
         if (filter != null) body.put("params", filter);
-        walk(post(context, "search", body).opt("contents"), shelves);
+        walk(post(context, "search", body, anonymous).opt("contents"), shelves);
         if (filter == null) songFirst(shelves);
         return shelves;
     }
@@ -453,6 +559,14 @@ final class MusicApi {
         post(context, save ? "like/like" : "like/removelike",
                 new JSONObject().put("target", new JSONObject().put("playlistId", playlistId)));
         return save;
+    }
+
+    /** Subscribes MeeTune's account to an artist, or unsubscribes; {@code browseId}: the page it was tapped on. */
+    static boolean subscribe(Context context, String channelId, String browseId, boolean on) throws Exception {
+        post(context, on ? "subscription/subscribe" : "subscription/unsubscribe",
+                new JSONObject().put("channelIds", new JSONArray().put(channelId)));
+        PAGES.keySet().removeIf(key -> key.startsWith(browseId + "|")); // kept with the old state
+        return true;
     }
 
     /** Deletes a playlist the account made. Someone else's playlist is refused (an HTTP error throws). */
@@ -566,7 +680,7 @@ final class MusicApi {
     static Item findSong(Context context, String title, List<String> artists, long durationMs) throws Exception {
         String plain = title.replaceFirst("\\s+-\\s+.*$", "");
         String wantTitle = MeeTuneCanvas.normal(plain);
-        for (Shelf shelf : search(context, plain + " " + (artists.isEmpty() ? "" : artists.get(0)), FILTERS[1])) {
+        for (Shelf shelf : lookup(context, plain + " " + (artists.isEmpty() ? "" : artists.get(0)), FILTERS[1])) {
             for (Item item : shelf.items) {
                 if (item.kind != SONG || item.videoId == null) continue;
                 if (!MeeTuneCanvas.sameTitle(wantTitle, MeeTuneCanvas.normal(item.title))) continue;
@@ -663,6 +777,10 @@ final class MusicApi {
     }
 
     private static JSONObject post(Context context, String endpoint, JSONObject body) throws Exception {
+        return post(context, endpoint, body, false);
+    }
+
+    private static JSONObject post(Context context, String endpoint, JSONObject body, boolean noAccount) throws Exception {
         SimpleDateFormat day = new SimpleDateFormat("yyyyMMdd", Locale.US);
         day.setTimeZone(TimeZone.getTimeZone("UTC"));
         String version = "1." + day.format(new Date()) + ".01.00"; // as music.youtube.com sends today
@@ -683,14 +801,16 @@ final class MusicApi {
         // one visitor, as the real site does, not as a new stranger each time.
         String visitor = signedIn(context) ? null : visitor(context);
         if (visitor != null) client.put("visitorData", visitor);
-        body.put("context", new JSONObject().put("client", client));
+        body.put("context", new JSONObject().put("client", client)
+                .put("user", com.liskovsoft.youtubeapi.app.ProfileScope.restrictedUser()));
         // A 400 changes one thing and asks again: first a kept visitor id YouTube no longer takes
         // (forgotten; the answer brings a new one), then the country.
         while (true) {
             try {
                 Request.Builder request = request(endpoint, body, version, visitor);
                 // Incognito: a search sent as the account lands in its search history.
-                boolean anonymous = com.liskovsoft.youtubeapi.app.Incognito.sOn && "search".equals(endpoint);
+                boolean anonymous = noAccount || (com.liskovsoft.youtubeapi.app.Incognito.sOn
+                        || com.liskovsoft.youtubeapi.app.ProfileScope.sOwnFeed) && "search".equals(endpoint);
                 return keepVisitor(context, visitor, anonymous ? execute(request.build(), null, null) : signed(context, request));
             } catch (HttpError e) {
                 if (e.code != 400) throw e;
@@ -1113,6 +1233,12 @@ final class MusicApi {
             Object id = path(like, "target", "playlistId");
             if (id instanceof String) item.saveId = (String) id;
             item.saved = "LIKE".equals(like.optString("likeStatus"));
+        }
+        // After the like: an artist page's first like button is its top song's.
+        JSONObject subscribe = obj(found, "subscriptionButton", "subscribeButtonRenderer");
+        if (subscribe != null) {
+            item.subscribeId = subscribe.optString("channelId", null);
+            item.saved = subscribe.optBoolean("subscribed");
         }
         Object thumbnail = path(found, "thumbnail", "musicThumbnailRenderer");
         if (thumbnail == null) thumbnail = path(found, "thumbnail", "croppedSquareThumbnailRenderer");

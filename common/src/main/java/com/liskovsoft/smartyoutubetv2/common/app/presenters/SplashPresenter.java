@@ -14,7 +14,6 @@ import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
-import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.AccountSelectionPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.BootDialogPresenter;
@@ -93,7 +92,8 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             initGlobalPrefs();
             initProxy();
             prefetchLinkedVideo();
-            initVideoStateService();
+            // MEETUBE: the watch history is read by the app's own worker (MobileMainApplication), not here:
+            // Splash only waited for it.
             initStreamReminderService();
         }
     }
@@ -178,12 +178,6 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private void checkForUpdates() {
         BootDialogPresenter updatePresenter = BootDialogPresenter.instance(getContext());
         updatePresenter.start();
-    }
-
-    private void initVideoStateService() {
-        if (getContext() != null) {
-            VideoStateService.instance(getContext());
-        }
     }
 
     private void initStreamReminderService() {
@@ -311,7 +305,7 @@ public class SplashPresenter extends BasePresenter<SplashView> {
                 boolean incognito = IntentExtractor.isIncognitoIntent(intent);
                 // MEETUBE(shorts): a /shorts/ link opens the Shorts player, the Shorts feed after it
                 // (ShortsOverlay), unless Settings > Advanced turned Shorts off (the phone's ShortsFilter.off).
-                if (IntentExtractor.isShortsUrl(intent) && !getContext()
+                if (IntentExtractor.isShortsUrl(intent) && !com.liskovsoft.smartyoutubetv2.common.misc.ProfileLimits.sNoShorts && !getContext()
                         .getSharedPreferences("meetube_shorts", Context.MODE_PRIVATE).getBoolean("off", false)) {
                     Video video = Video.from(videoId);
                     video.isShorts = true;

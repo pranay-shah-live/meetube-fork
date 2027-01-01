@@ -91,8 +91,8 @@ public final class MeeTuneSongMenu {
 
     private static void openFromPlayer(Activity activity, String browseId, Runnable minimize) {
         MeeTune.openOnReturn(browseId);
+        showMeeTune(activity); // first: the player docks under it
         minimize.run();
-        showMeeTune(activity);
     }
 
     /** The player's artist name (issue #709). A song that came without its artist's page is looked up first. */
@@ -123,8 +123,8 @@ public final class MeeTuneSongMenu {
         Row[] rows = new Row[tail.length + 2];
         rows[0] = new Row(R.drawable.ic_player_equalizer, R.string.meetune_eq, () -> {
             MeeTune.openOnReturn(MeeTune.EQUALIZER);
+            showMeeTune(activity); // first: the player docks under it
             minimize.run();
-            showMeeTune(activity);
         });
         rows[1] = new Row(R.drawable.ic_mobile_tune, R.string.meetune_slowed, () -> activity.getString(
                 MeeTuneSlowed.isActive(activity) ? R.string.mobile_menu_on : R.string.mobile_menu_off),
@@ -151,14 +151,15 @@ public final class MeeTuneSongMenu {
                 p -> String.format(java.util.Locale.getDefault(), "%.2fx", 0.5f + p * 0.05f));
         android.widget.SeekBar reverb = slider(content, R.string.meetune_slowed_reverb, 20, p -> p * 5 + "%");
         android.widget.SeekBar bass = slider(content, R.string.meetune_slowed_bass, 20, p -> p * 5 + "%");
-        boolean[] keep = {MeeTuneSlowed.keepPitch(a)};
+        boolean on = MeeTuneSlowed.isOn(a);
+        boolean[] keep = {on && MeeTuneSlowed.keepPitch(a)};
         TextView[] pitchRow = new TextView[1];
         Runnable showPitch = () -> setRowText(pitchRow[0], a.getString(R.string.meetune_slowed_keep_pitch),
                 a.getString(keep[0] ? R.string.mobile_menu_on : R.string.mobile_menu_off));
         // on: what the sliders say, played now (the speed through the song's own, the pitch through the hook)
-        java.util.function.Consumer<Boolean> apply = on -> {
-            MeeTune.setSpeed(a, on ? 0.5f + speed.getProgress() * 0.05f : 1f);
-            MeeTuneSlowed.set(a, on, reverb.getProgress() * 0.05f, bass.getProgress() * 0.05f, keep[0]);
+        java.util.function.Consumer<Boolean> apply = play -> {
+            MeeTune.setSpeed(a, play ? 0.5f + speed.getProgress() * 0.05f : 1f);
+            MeeTuneSlowed.set(a, play, reverb.getProgress() * 0.05f, bass.getProgress() * 0.05f, keep[0]);
             if (a instanceof com.newtube.mobile.ui.playback.MobilePlaybackActivity) {
                 com.newtube.mobile.ui.playback.MobilePlaybackActivity p = (com.newtube.mobile.ui.playback.MobilePlaybackActivity) a;
                 p.setSpeed(MeeTune.speed(a));
@@ -180,7 +181,12 @@ public final class MeeTuneSongMenu {
         button(presets, R.drawable.ic_meetune_rewind, R.string.meetune_slowed_preset, () -> preset.accept(MeeTuneSlowed.SLOWED));
         button(presets, R.drawable.ic_meetune_forward, R.string.meetune_slowed_nightcore, () -> preset.accept(MeeTuneSlowed.NIGHTCORE));
         button(presets, R.drawable.ic_meetune_broom, R.string.mobile_menu_off, () -> {
+            // Everything back, not just the speed: what stayed here came on again with the next touch
             speed.setProgress(10);
+            reverb.setProgress(0);
+            bass.setProgress(0);
+            keep[0] = false;
+            showPitch.run();
             apply.accept(false);
         });
         pitchRow[0] = row(content, R.drawable.ic_player_speed, "", null, () -> {
@@ -189,10 +195,9 @@ public final class MeeTuneSongMenu {
             apply.accept(true);
         });
         showPitch.run();
-        boolean on = MeeTuneSlowed.isOn(a);
         speed.setProgress(Math.round((MeeTune.speed(a) - 0.5f) / 0.05f));
-        reverb.setProgress(Math.round((on ? MeeTuneSlowed.reverb(a) : MeeTuneSlowed.SLOWED[1]) * 20));
-        bass.setProgress(Math.round((on ? MeeTuneSlowed.bass(a) : MeeTuneSlowed.SLOWED[2]) * 20));
+        reverb.setProgress(Math.round((on ? MeeTuneSlowed.reverb(a) : 0f) * 20));
+        bass.setProgress(Math.round((on ? MeeTuneSlowed.bass(a) : 0f) * 20));
         for (android.widget.SeekBar s : new android.widget.SeekBar[] {speed, reverb, bass}) {
             s.setTag(apply); // the slider's listener plays the change
         }
@@ -441,6 +446,8 @@ public final class MeeTuneSongMenu {
         for (Row r : tail) switches |= r != null && r.on != null;
         // a switch takes 58dp of the row: wider, "Pulse to the beat" still fits beside it
         PopupWindow popup = glassPopup(a, content, switches ? 280 : 264, 28);
+        com.newtube.mobile.ui.common.SlideLens.over((View) content.getParent(), true,
+                com.newtube.mobile.ui.common.ThemeMode.isLight(a));
         LinearLayout top = new LinearLayout(a);
         top.setPadding(MeeTuneAdapter.dp(a, 8), MeeTuneAdapter.dp(a, 6), MeeTuneAdapter.dp(a, 8), MeeTuneAdapter.dp(a, 2));
         content.addView(top);
@@ -800,8 +807,9 @@ public final class MeeTuneSongMenu {
     private static long sMenuMovedAt;
 
     /**
-     * A glass menu is up and still: the player behind it moves on. While the menu pops in, scrolls or
-     * closes the player rests, as drawing both made the menu stutter (issue #488).
+     * A glass menu is up: the player behind it moves on, also while the menu pops in and closes (its
+     * wave stood still for half a second each time). While the menu scrolls the player rests, as
+     * drawing both made the scrolling stutter (issue #488).
      */
     public static boolean resting() {
         PopupWindow menu = sMenu.get();
@@ -848,7 +856,6 @@ public final class MeeTuneSongMenu {
                     return;
                 }
                 mClosing = true;
-                menuMoved();
                 glass.animate().cancel();
                 glass.animate().setUpdateListener(null).scaleX(0.15f).scaleY(0.15f).alpha(0f).setDuration(220)
                         .setInterpolator(new android.view.animation.AnticipateInterpolator(0.8f))
@@ -903,7 +910,7 @@ public final class MeeTuneSongMenu {
             pivotY = height / 2f;
         }
         sMenu = new java.lang.ref.WeakReference<>(popup);
-        menuMoved();
+        sMenuMovedAt = 0;
         popup.setAnimationStyle(0); // the pop below instead of the window's fade
         popup.showAtLocation(decor, Gravity.TOP | Gravity.LEFT, x, y);
         glass.setPivotX(Math.max(0, Math.min(pivotX, width)));

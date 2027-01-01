@@ -74,6 +74,7 @@
     <!-- Player gear bottom-sheet menu -->
     <string name="mobile_player_more">Diğer seçenekler</string>
     <string name="mobile_menu_more">Diğer</string>
+    <string name="mobile_menu_customize">Menüyü özelleştir</string>
     <string name="mobile_menu_watch_regular">Normal oynatıcıda izle</string>
     <string name="mobile_shorts_autoscroll">Otomatik kaydırma</string>
     <string name="mobile_player_skip_segment">Atla</string>
@@ -215,6 +216,7 @@
     <string name="mobile_launch_ripple_desc">Oynat simgesi belirir ve cam halka dalga gibi yayılır</string>
     <string name="mobile_launch_off">Kapalı</string>
     <string name="mobile_launch_off_desc">Doğrudan Ana Sayfa’yı açar</string>
+    <string name="mobile_launch_original_desc">İlk animasyon: oynat simgesi eriyip buzlu cama dönüşür</string>
     <string name="mobile_hype_title">Bu videoyu öne çıkar</string>
     <string name="mobile_hype_points">Öne çıkarma puanı</string>
     <string name="mobile_comments_title">Yorumlar</string>
@@ -286,6 +288,8 @@
     <string name="mobile_live_chat_all_summary">Spam olabilecekler dahil tüm mesajları gösterir</string>
     <string name="mobile_live_chat_gift">Hediye gönderdi</string>
     <string name="mobile_live_chat_name_copied">%1$s kopyalandı</string>
+    <string name="mobile_live_chat_copy_name">Adı kopyala</string>
+    <string name="mobile_live_chat_action_failed">Bu işlem yapılamadı. Tekrar dene.</string>
     <string name="mobile_live_chat_latest">En yeni mesaja git</string>
     <string name="mobile_live_chat_pin_hide">Sabitlenmiş mesajı gizle</string>
 
@@ -496,6 +500,8 @@
     <string name="mobile_settings_experimental">Deneysel</string>
     <!-- NEWTUBE(gestures): Settings > Player, the switches for the optional player swipes (#12). -->
     <string name="mobile_settings_gestures">Hareketler</string>
+    <string name="mobile_settings_gesture_fullscreen">Tam ekran için kaydır</string>
+    <string name="mobile_settings_gesture_fullscreen_summary">Girmek için videoda yukarı, çıkmak için ortada aşağı kaydırın</string>
     <string name="mobile_settings_gesture_brightness">Parlaklık için kaydır</string>
     <string name="mobile_settings_gesture_brightness_summary">Tam ekranda videonun solunda yukarı veya aşağı kaydırın</string>
     <string name="mobile_settings_gesture_remember_brightness">Parlaklığı hatırla</string>
@@ -506,6 +512,10 @@
     <string name="mobile_settings_gesture_seek_summary">Videoda sağa veya sola kaydırın</string>
     <string name="mobile_settings_gesture_hold_speed">2 kat hız için basılı tut</string>
     <string name="mobile_settings_gesture_hold_speed_summary">Daha hızlı oynatmak için videoya basılı tutun</string>
+    <string name="mobile_settings_gesture_shorts_hold">Shorts\'ta basılı tutma</string>
+    <string name="mobile_settings_gesture_shorts_hold_hide">Düğmeleri gizle</string>
+    <string name="mobile_settings_gesture_hold_mode">Basılı tutarken hız modu</string>
+    <string name="mobile_settings_gesture_hold_mode_summary">Hızı değiştirmek için basılı tutarken sola veya sağa kaydırın. Kapalı: yalnızca 2x</string>
     <string name="mobile_settings_auto_fullscreen">Videoları tam ekranda aç</string>
     <string name="mobile_settings_auto_fullscreen_summary">Geniş ekranlı bir video başladığında ekran yatay konuma geçer</string>
     <string name="mobile_settings_pull_down_action">Aşağı çekme hareketi</string>
@@ -630,6 +640,8 @@
     <string name="mobile_dislike_removed">Beğenmeme işareti kaldırıldı</string>
     <string name="mobile_rate_not_ready">Video hâlâ yükleniyor. Birazdan tekrar deneyin.</string>
     <string name="mobile_rating_not_saved">Değerlendirmeniz kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="mobile_download_waiting_title">İndirmeler şimdilik duraklatıldı</string>
+    <string name="mobile_download_waiting_text">İndirilecek kalan: %1$d. Gerisi kendiliğinden devam eder.</string>
     <string name="mobile_download_started">İndirme başladı</string>
     <string name="mobile_download_started_size">İndirme başladı • %1$s</string>
     <string name="mobile_download_done">İndirildi</string>
@@ -663,6 +675,11 @@
     <string name="mobile_download_open_folder">Klasörde aç</string>
     <string name="mobile_download_saved_in">Şuraya kaydedildi: %1$s</string>
     <string name="mobile_download_retry">İndirmeyi yeniden dene</string>
+    <string name="mobile_download_again">Yeniden indir</string>
+    <string name="mobile_download_keep_both">İkisini de tut</string>
+    <string name="mobile_download_keep_both_description">Yeni indirme eskisinin yanına kaydedilir</string>
+    <string name="mobile_download_replace">Değiştir</string>
+    <string name="mobile_download_replace_description">Yeni indirme bitince eskisi silinir</string>
     <string name="mobile_download_folder">İndirme klasörü</string>
     <string name="mobile_download_folder_video">Video klasörü</string>
     <string name="mobile_download_folder_audio">Müzik klasörü</string>
@@ -975,4 +992,25 @@
     <string name="mobile_incognito_turn_off">Gizli modu kapat</string>
     <string name="mobile_incognito_sub">İzlemeler ve aramalar kaydedilmez</string>
     <string name="mobile_incognito_summary">Siz kapatana kadar izledikleriniz, çaldıklarınız ve aramalarınız bu telefona da hesabınıza da kaydedilmez</string>
+    <string name="mobile_player_speed_mode">Hız modu</string>
+    <string name="mobile_player_speed_mode_title">%1$s× HIZ</string>
+    <string name="mobile_player_speed_lock">Kilitlemek için aşağı çekin</string>
+    <string name="mobile_comments_report">Bildir</string>
+    <string name="mobile_comments_report_title">Yorumu bildir</string>
+    <string name="mobile_comments_reported">Bildirim gönderildi</string>
+    <string name="mobile_comments_report_failed">Yorum bildirilemedi</string>
+    <string name="mobile_download_cancel_all">Tüm indirmeleri iptal et</string>
+    <string name="mobile_download_cancel_all_title">Tüm indirmeler (%1$d) iptal edilsin mi?</string>
+    <string name="mobile_download_cancel_all_body">Hâlâ indirilen, bekleyen veya duraklatılan her şey kaldırılır. Tamamlanan indirmeler kalır.</string>
+    <string name="mobile_download_cancel_all_smart">Smart Offline, siz ayarlarından isteyene kadar yeni bir grup indirmeye başlamaz.</string>
+    <string name="mobile_download_cancel_all_keep">İndirmeye devam et</string>
+    <string name="mobile_look_page">Sayfa rengi</string>
+    <string name="mobile_look_cards">Kartlar ve menüler</string>
+    <string name="mobile_look_pattern">Sayfa deseni</string>
+    <string name="mobile_look_glow">Parıltı</string>
+    <string name="mobile_look_lines">Çizgiler</string>
+    <string name="mobile_look_dots">Noktalar</string>
+    <string name="mobile_look_save">Tema olarak kaydet</string>
+    <string name="mobile_look_mine">Temalarınız</string>
+    <string name="mobile_look_make">Kendinizinkini yapın</string>
 </resources>

@@ -435,10 +435,15 @@
     <string name="mobile_settings_caption_style">Stil</string>
     <string name="mobile_settings_caption_size">Boyut</string>
     <string name="mobile_settings_caption_position">Alt kenardan uzaklık</string>
+    <string name="mobile_settings_caption_lines">Altyazı satırları</string>
+    <string name="mobile_settings_caption_lines_auto">Videodaki gibi. Bir sayı seçilirse satırlar o sayıya kadar birikir, sonra baştan başlar</string>
     <string name="mobile_settings_caption_second">İkinci altyazı dili</string>
     <string name="mobile_settings_caption_second_off">Kapalı</string>
     <string name="mobile_settings_caption_language">Altyazı dili</string>
     <string name="mobile_settings_caption_language_last">Son seçtiğiniz</string>
+    <string name="mobile_settings_caption_always">Altyazıları her zaman dilimde göster</string>
+    <string name="mobile_settings_caption_always_summary">Önce bir altyazı dili seçin. Altyazılar kendiliğinden açılır; videoda o dil yoksa kendi altyazıları Google ile çevrilir. Altyazısı olmayan videolar altyazısız kalır</string>
+    <string name="mobile_settings_caption_cycle">CC düğmesi için ikinci dil</string>
     <string name="mobile_settings_caption_shorts">Shorts\'ta altyazı</string>
     <string name="mobile_settings_caption_shorts_summary">Kapalı: Shorts altyazısız başlar</string>
     <string name="mobile_settings_caption_per_channel">Altyazı ayarını kanala göre hatırla</string>
@@ -590,6 +595,7 @@
     <string name="mobile_settings_subs_strip_summary">Abonelikler sayfasının üstünde kanal resimleri sırasını göster</string>
     <string name="mobile_settings_subs_posts">Aboneliklerde topluluk gönderileri</string>
     <string name="mobile_settings_subs_posts_summary">Kanallarının son gönderilerini videoların arasında göster</string>
+    <string name="mobile_settings_home_posts">Ana Sayfada topluluk gönderileri</string>
     <string name="mobile_settings_haptics">Dokunsal geri bildirim</string>
     <string name="mobile_settings_haptics_summary">Dokunurken, sürüklerken ve basılı tutarken hafifçe titrer</string>
     <string name="mobile_settings_haptics_strength">Güç</string>
@@ -790,7 +796,7 @@
     <string name="mobile_settings_seek_preview_quality_default">Varsayılan</string>
     <string name="mobile_settings_seek_preview_quality_same">Videoyla aynı</string>
     <string name="mobile_settings_background_play">Arka planda oynatma</string>
-    <string name="mobile_settings_background_play_summary">MeeTube\'dan çıkınca, ekranı kilitleyince veya son uygulamalardan kaldırınca ses çalmaya devam eder. Kapalıysa video duraklar (MeeTune şarkıları çalmaya devam eder)</string>
+    <string name="mobile_settings_background_play_summary">MeeTube\'dan çıkınca veya ekranı kilitleyince ses çalmaya devam eder, son uygulamalardan kaldırınca durur. Kapalıysa video duraklar (MeeTune şarkıları çalmaya devam eder)</string>
     <string name="mobile_settings_smart_offline">Smart Offline</string>
     <string name="mobile_settings_on">Açık</string>
     <string name="mobile_settings_smart_offline_summary">Ana sayfa, Shorts, abonelikler veya oynatma listelerinden bir grubu bağlantısız izlemek için Wi-Fi ile kaydeder. Sonraki grup, ancak bu gruptaki her videoyu izlediğinizde veya sildiğinizde gelir.</string>
@@ -843,6 +849,7 @@
     <string name="mobile_settings_home_effect_stars_desc">Parıldayan sakin bir yıldızlı gökyüzü</string>
     <string name="mobile_settings_home_effect_note">MeeTube ve MeeTune\'da akışlarınızın, Siz sayfasının ve arama sonuçlarının arkasında ya da yalnızca Ana Sayfada görünür. Biraz daha fazla pil kullanır ve eski telefonlarda kaydırma biraz daha az akıcı olabilir. Pil tasarrufunda veya telefonun animasyonları kapalıyken durur, bu sırada MeeTune kapak parıltısı dinlenir.</string>
     <string name="mobile_settings_home_effect_glow_rest">Bir arka plan efekti açıkken kaydırma akıcı kalsın diye duraklatılır</string>
+    <string name="mobile_settings_home_effect_still">Animasyonlar kapalı (telefon ayarları veya Pil tasarrufu), bu yüzden sayfalarda efekt görünmez</string>
     <string name="mobile_settings_home_effect_home_only">Yalnızca Ana Sayfada</string>
     <string name="mobile_settings_home_effect_home_only_summary">Yalnızca MeeTube ve MeeTune Ana Sayfasında göster, diğer sayfalarda değil</string>
     <string name="mobile_effects_hint">Arka plan efektlerini deneyin</string>
@@ -850,9 +857,12 @@
     <string name="mobile_settings_shorts_side_right">Sağ</string>
     <string name="mobile_settings_shorts_side_left">Sol (solaklar için)</string>
     <string name="mobile_settings_shorts_side_gap">Düğmeler arası boşluk</string>
+    <string name="mobile_settings_pin_chips">Sıradaki filtrelerini sabitle</string>
+    <string name="mobile_settings_pin_chips_summary">Sıradaki listesinin filtreleri, siz kaydırırken oynatıcının hemen altında kalır</string>
     <string name="mobile_settings_player_menu">Oynatıcı menüsü</string>
-    <string name="mobile_settings_player_menu_summary">Dişli menüsünün videolarda ve Shorts\'ta hangi satırları göstereceği</string>
-    <string name="mobile_settings_player_menu_note">Dişli menüsünde kullanmadıklarınızı kapatın. Diğer her zaman kalır; bir satır yalnızca geçerli olduğu yerde görünür.</string>
+    <string name="mobile_settings_player_menu_summary">Videolarda ve Shorts\'ta hangi satırların dişli menüsünde, Diğer bölümünde veya gizli olacağı</string>
+    <string name="mobile_settings_player_menu_note">Her satırın yerini seçin: dişli menüsünün kendisi, Diğer bölümü veya gizli. Bir satır yalnızca geçerli olduğu yerde görünür.</string>
+    <string name="mobile_settings_player_menu_main">Ana menü</string>
     <string name="mobile_feed_new_uploads">Yeni videolar: %d</string>
     <string name="mobile_settings_romanized_lyrics">Latin harfleriyle şarkı sözleri</string>
     <string name="mobile_settings_romanized_lyrics_summary">Tamilce, Hintçe, Korece ve diğer yazılardaki her satırın altında aynı sözler Latin harfleriyle</string>
@@ -1007,6 +1017,7 @@
     <string name="mobile_settings_sheet_amoled_desc">Koyu modda tam siyah, açık modda düz beyaz</string>
     <string name="mobile_settings_sheet_mist">Sis</string>
     <string name="mobile_settings_sheet_mist_desc">Sayfa ince bir sis perdesinin ardında bulanık görünür</string>
+    <string name="mobile_settings_sheet_liquid_desc">Kenarlarda sayfayı büken saydam cam</string>
     <string name="mobile_settings_shorts_sharp_ends">Shorts videolarında belirgin üst ve alt kenarlar</string>
     <string name="mobile_settings_shorts_sharp_ends_summary">Kısa videonun üst ve alt kenarları parıltıya karışmaz. Yan kenarlar gibi belirgin ve yuvarlatılmış görünür</string>
     <string name="mobile_settings_customize_nav">Gezinme çubuğu</string>
@@ -1049,6 +1060,7 @@
     <string name="discord_addon_remove">Kaldır</string>
     <string name="discord_account">Discord hesabı</string>
     <string name="discord_signed_out">Oturum açık değil</string>
+    <string name="discord_signed_out_by">Discord bu oturumu sonlandırdı. Yeniden giriş yap</string>
     <string name="discord_signed_in">%1$s olarak oturum açıldı</string>
     <string name="discord_signed_in_plain">Oturum açık</string>
     <string name="discord_signin_title">Discord oturumu açılsın mı?</string>
@@ -1078,7 +1090,7 @@
 
     <!-- issue #740 -->
     <string name="mobile_settings_renderer">Video işleyici</string>
-    <string name="mobile_settings_renderer_auto_desc">Her video için en uygunu: HDR ve yüksek kare hızında SurfaceView, diğerlerinde TextureView</string>
+    <string name="mobile_settings_renderer_auto_desc">Her video için en uygunu: HDR, 4K ve yüksek kare hızında SurfaceView, diğerlerinde TextureView</string>
     <string name="mobile_settings_renderer_texture_desc">Her zaman TextureView. Oynatıcının animasyonları ve cam görünümüyle en akıcı seçenek; HDR videolar HDR görünümünü kaybeder</string>
     <string name="mobile_settings_renderer_surface_desc">Her zaman SurfaceView. Telefonu daha az yorar ve HDR’yi korur; Shorts ve mini oynatıcı yine TextureView kullanır</string>
     <string name="mobile_settings_solid">Saydamlığı kapat</string>
@@ -1090,4 +1102,17 @@
     <string name="mobile_settings_links_some">%2$d adresten %1$d tanesi açık. Kalanları eklemek için dokunun</string>
     <string name="mobile_settings_links_off">Kapalı. Dokunun ve tüm adresleri ekleyin. Bağlantıları hâlâ YouTube uygulaması açıyorsa onun desteklenen bağlantılarını da kapatın</string>
     <string name="mobile_settings_links_choose">Diğer uygulamalardaki YouTube bağlantılarının burada açılıp açılmayacağını Android ayarlarından seçin</string>
+    <string name="mobile_settings_chips_spread">Eşit aralıklı düğmeler</string>
+    <string name="mobile_settings_chips_spread_summary">Abonelikler, arama, bildirimler, Sırada ve kanal sekmeleri sığdıklarında tüm genişliğe yayılır</string>
+    <string name="mobile_settings_thread_lines">Yanıtlarda bağlantı çizgileri</string>
+    <string name="mobile_settings_thread_lines_summary">Çizgiler her yanıtı cevapladığı yoruma bağlar, böylece kimin kiminle konuştuğunu görürsünüz</string>
+    <string name="mobile_settings_shorts_count_up">Sayarak artan sayılar</string>
+    <string name="mobile_settings_shorts_count_up_summary">Her Shorts videosunda beğeni, yorum ve görüntüleme sayıları sıfırdan başlayarak artar. Kapalıyken bulanıklıktan belirir</string>
+    <string name="voice_offline">Çevrimdışı sesli arama</string>
+    <string name="voice_offline_summary">Seçtiğiniz dillerde bu telefonda dinler</string>
+    <string name="voice_offline_note">Konuştuğunuz dilleri açın. Her biri bir kez indirilir. Ardından Arama\'daki mikrofon bu telefonda dinler ve sesiniz telefondan hiç çıkmaz.</string>
+    <string name="voice_offline_mic">Sesli arama için mikrofon gerekli</string>
+    <string name="voice_offline_listening">Dinleniyor…</string>
+    <string name="voice_offline_none">Anlaşılamadı</string>
+    <string name="voice_offline_failed">Dil indirilemedi. Bağlantınızı kontrol edin.</string>
 </resources>

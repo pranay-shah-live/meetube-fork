@@ -156,6 +156,8 @@ public class MobileMainApplication extends MainApplication {
         if (isPhoenixProcess()) {
             return;
         }
+        Profiles.install(this); // MEETUBE(profiles): before anything reads a setting or an account
+        ProfileLock.install(this);
         com.newtube.mobile.ui.settings.StoragePage.autoClear(this); // MEETUBE(issue #474)
         // MEETUNE(play mode): songs play by MeeTune's own mode; MeeTube's Autoplay is for videos.
         com.liskovsoft.smartyoutubetv2.common.app.models.playback.QueuePlaybackMode.setOwnMode(video ->
@@ -179,6 +181,12 @@ public class MobileMainApplication extends MainApplication {
         // Optional WEB auth: installing the bridge does not load WebView or construct OkHttp.
         com.liskovsoft.youtubeapi.web.WebSession.setCookieStore(new com.liskovsoft.youtubeapi.web.CookieStore() {
             @Override public String get(String url) {
+                // MEETUBE(profiles): a profile without an account reads as signed out everywhere; the main one's
+                // cookies stay. Not while the sign-in page is open: it has to see the account coming in.
+                if (com.liskovsoft.youtubeapi.app.ProfileScope.sWebOff
+                        && com.newtube.mobile.ui.signin.MobileWebSignInActivity.sOpen == 0) {
+                    return null;
+                }
                 return android.webkit.CookieManager.getInstance().getCookie(url);
             }
             @Override public void put(String url, String setCookie) {
@@ -228,6 +236,11 @@ public class MobileMainApplication extends MainApplication {
         // Keep ALL existing TV init: Conscrypt, GlobalPreferences, multidex, the
         // global exception handler and every other View->Activity mapping.
         super.onCreate();
+        // LAUNCH: read on workers what Home needs in a moment, instead of on the main thread there.
+        getSharedPreferences("notify_history", MODE_PRIVATE); // the bell's dot; the call starts the read
+        com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.instance(this); // made here: the worker only uses it
+        new Thread(() -> com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService
+                .instance(this), "VideoStates").start();
         com.newtube.mobile.player.Media3PlayerController.watchHdrDisplay(this); // MEETUBE(issues #35, #618)
         // MEETUBE(glass): which screen a sheet in its own activity frosts.
         com.newtube.mobile.ui.common.SheetGlass.track(this, com.newtube.mobile.ui.dialog.MobileAppDialogActivity.class);
@@ -256,11 +269,6 @@ public class MobileMainApplication extends MainApplication {
         com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AboutSimpleSettingsPresenter.setPhoneExtraRows(
                 com.newtube.mobile.ui.about.AboutShareRows::create);
 
-        // NETWORK FORENSICS (mobile-only): observe default-network replacements/capability changes
-        // so a Wi-Fi -> 5G transition can be correlated with URL remints, media errors and ABR
-        // resets. The monitor is read-only and logs no SSID, carrier, IP, DNS or account data.
-        NetworkDiagnostics.start(this);
-
         // DIAGNOSTIC LOG (mobile-only): keep this app's own recent logcat lines in memory so
         // About > "Send diagnostic log" still holds a failure minutes later. Its own thread, and
         // the logcat spawn waits past launch; nothing is shared unless the user sends it.
@@ -284,8 +292,12 @@ public class MobileMainApplication extends MainApplication {
         // 2026-07 leaves an entry on its first launch (ThemeMode.isExistingInstall).
         boolean existingInstall = ThemeMode.isExistingInstall(this, migrations);
         ThemeMode.init(this, existingInstall);
+        if (!Profiles.isMain() && migrations.getAll().isEmpty()) { // MEETUBE(profiles): its first start
+            com.newtube.mobile.ui.settings.EffectsTier.applyRecommended(this);
+        }
         // The marker outlives a restore, which drops the migrations file: no second setup after one.
-        if (!existingInstall && com.newtube.mobile.ui.settings.MobileSetupActivity.markOffered(this)) {
+        // Nor for an added profile, which starts from the defaults (MEETUBE(profiles)).
+        if (Profiles.isMain() && !existingInstall && com.newtube.mobile.ui.settings.MobileSetupActivity.markOffered(this)) {
             com.newtube.mobile.ui.settings.MobileSetupActivity.setDue(this, true); // MEETUBE(setup)
         }
         com.newtube.mobile.ui.common.AppFont.applyTo(this, getTheme()); // MEETUBE(font): views built on the app context
@@ -668,7 +680,9 @@ public class MobileMainApplication extends MainApplication {
         // the account route's benches survive a restart within the boot, so a cold open under a
         // wall resumes its short plan instead of re-walking the ring. Restored off the main
         // thread; see VideoInfoService.setBotWallStore. TV never calls this.
-        VideoInfoService.setBotWallStore(new com.newtube.mobile.player.BotWallPrefsStore(this));
+        // On a worker: it builds VideoInfoService and the shared HTTP client (~9 ms).
+        new Thread(() -> VideoInfoService.setBotWallStore(
+                new com.newtube.mobile.player.BotWallPrefsStore(this)), "BotWallStore").start();
 
         // EMBED IDENTITY MEMORY (mobile-only): WEB_EMBED's embed-page identity (flags + the visitor
         // they are bound to) survives a restart inside its 6 h TTL, so a new process's first
@@ -784,7 +798,9 @@ public class MobileMainApplication extends MainApplication {
         if (System.currentTimeMillis() - home.getLong("at", 0) < HOME_RESUME_MS) {
             com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.setWebHomeResume(home.getString("page", null));
         }
-        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.setHomeFeedOff(!com.newtube.mobile.ui.settings.AppPages.homeFeed(this)); // issue #545
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter.setHomeFeedOff(Profiles.hidesHomeFeed()
+                || !com.newtube.mobile.ui.settings.AppPages.homeFeed(this)); // issue #545
+        ApprovedChannels.install(this); // MEETUBE(profiles): what this profile goes without, for the code in common
 
         // SEARCH HISTORY (mobile-only): a typed query the suggest endpoint has nothing for used to
         // list the user's WHOLE search history as its suggestions; now only the past searches that
@@ -823,10 +839,8 @@ public class MobileMainApplication extends MainApplication {
                                 context != null ? context : MobileMainApplication.this);
                     }
                 });
-        // MEETUBE(update notify): a new version shows up in the notification shade, app closed or not
-        com.newtube.mobile.update.UpdateNotifyWorker.schedule(this);
-        // MEETUBE(issue #220): new uploads from subscriptions in the notification shade
-        com.newtube.mobile.notify.NewUploadsWorker.schedule(this);
+        LaunchMilestones.runAfterFirstFrame(TOKEN_WARMUP_FALLBACK_MS,
+                () -> new Thread(this::startAfterFirstFrame, "AfterFirstFrame").start());
 
         // FEED FIRST-PAINT (mobile-only, round 2): Home's eager row-pad continuations exist to
         // fill short TV shelf rows to MIN_ROW_GROUP_SIZE=5; the phone flattens every row into one
@@ -1006,8 +1020,7 @@ public class MobileMainApplication extends MainApplication {
         // that connection dies silently when the default network is replaced (Wi-Fi -> cellular,
         // handover, VPN up/down). Nothing signals it, so the next call takes a pooled half-open
         // socket and stalls for the full read timeout - and they all stall, together. Drop the pool
-        // the moment the default network changes.
-        startConnectionPoolEviction();
+        // the moment the default network changes: startConnectionPoolEviction, from startAfterFirstFrame.
 
         // NOTE(in-stream ABR): "Auto" quality mapping to real adaptive selection is native on
         // media3 (a preset becomes maxVideoSize/frameRate constraints under which
@@ -1058,6 +1071,7 @@ public class MobileMainApplication extends MainApplication {
                 (context, intent) -> com.newtube.mobile.ui.party.Party.openLink(context, intent) // MEETUBE(party)
                         || com.newtube.mobile.ui.meetune.MeeTune.openLink(context, intent);
         MediaServiceManager.instance().addAccountListener(account -> {
+            Profiles.onAccount(this, account); // MEETUBE(profiles)
             FeedCache.clear();
             getSharedPreferences(HOME_PREFS, MODE_PRIVATE).edit().clear().apply(); // issue #678: the old account's Home page
         });
@@ -1080,6 +1094,7 @@ public class MobileMainApplication extends MainApplication {
         }, "TubePreconnect");
         preconnect.setDaemon(true);
         if (!offlineBenchmark) preconnect.start();
+        new Thread(() -> com.newtube.mobile.player.VideoRenderer.leaveCrashingSurface(this), "SurfaceCrashCheck").start();
 
         // NEWTUBE(downloads): the shared menus offer "Download" only once a handler is installed;
         // the Downloads section reads its cards through the same seam.
@@ -1129,6 +1144,22 @@ public class MobileMainApplication extends MainApplication {
         viewManager.register(MobileSettingsActivity.class, MobileSettingsActivity.class, MobileBrowseActivity.class);
 
         viewManager.setRoot(MobileBrowseActivity.class);
+    }
+
+    /** LAUNCH: nothing Home waits for; on a worker, once its first frame is up. */
+    private void startAfterFirstFrame() {
+        // NETWORK FORENSICS (mobile-only): observe default-network replacements/capability changes
+        // so a Wi-Fi -> 5G transition can be correlated with URL remints, media errors and ABR
+        // resets. The monitor is read-only and logs no SSID, carrier, IP, DNS or account data.
+        NetworkDiagnostics.start(this);
+        startConnectionPoolEviction();
+        // MEETUBE(update notify): a new version shows up in the notification shade, app closed or not
+        com.newtube.mobile.update.UpdateNotifyWorker.schedule(this);
+        // MEETUBE(issue #220): new uploads from subscriptions in the notification shade
+        com.newtube.mobile.notify.NewUploadsWorker.schedule(this);
+        if (Profiles.isUsed(this)) { // MEETUBE(profiles): what downloads by itself is a setting of each profile
+            com.newtube.mobile.downloads.AutoDownload.schedule(this);
+        }
     }
 
     /**
@@ -1187,15 +1218,27 @@ public class MobileMainApplication extends MainApplication {
         }
     }
 
+    private static final String HOME_PREFS = "meetube_home_resume";
+    /** ponytail: a fixed 6 h, after which YouTube's own first page has changed anyway. */
+    private static final long HOME_RESUME_MS = 6 * 60 * 60 * 1000L;
+
+    /**
+     * Issue #656: the next open goes on from here. Kept as Home's videos arrive, not only when the app
+     * is left: closed by force or by a crash while on screen, it opened on the same videos again.
+     */
+    public static void saveHomePlace(android.content.Context context) {
+        String next = com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.getWebHomeNext();
+        if (next != null) {
+            context.getSharedPreferences(HOME_PREFS, MODE_PRIVATE).edit()
+                    .remove("next").putString("page", next).putLong("at", System.currentTimeMillis()).apply();
+        }
+    }
+
     /**
      * The retained signature-solver V8 runtime is the one sizeable native allocation this app holds
      * purely as a cache, so hand it back the moment the system asks for memory. It is rebuilt lazily
      * on the next video open (costing that one open what every open used to cost).
      */
-    private static final String HOME_PREFS = "meetube_home_resume";
-    /** ponytail: a fixed 6 h, after which YouTube's own first page has changed anyway. */
-    private static final long HOME_RESUME_MS = 6 * 60 * 60 * 1000L;
-
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -1206,16 +1249,14 @@ public class MobileMainApplication extends MainApplication {
                 && com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(this).getView() == null) {
             com.newtube.mobile.ui.common.AppIcon.applyPending(this);
         }
-        String homeNext = com.liskovsoft.youtubeapi.browse.v2.BrowseServiceGates.getWebHomeNext();
-        if (level == TRIM_MEMORY_UI_HIDDEN && homeNext != null) { // issue #656: the next open goes on from here
-            getSharedPreferences(HOME_PREFS, MODE_PRIVATE).edit()
-                    .remove("next").putString("page", homeNext).putLong("at", System.currentTimeMillis()).apply();
+        if (level == TRIM_MEMORY_UI_HIDDEN) {
+            saveHomePlace(this);
         }
 
-        if (level >= TRIM_MEMORY_RUNNING_LOW) {
-            if (level != TRIM_MEMORY_UI_HIDDEN) {
-                SessionWarmup.onMemoryPressure();
-            }
+        // UI_HIDDEN only says the app left the screen, not that memory is short: dropping the solver
+        // there made the first video after listening with the phone locked open ~0.9 s later.
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) {
+            SessionWarmup.onMemoryPressure();
             VideoInfoService.releaseSigRuntime();
         }
     }

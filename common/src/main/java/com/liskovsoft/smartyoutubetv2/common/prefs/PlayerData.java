@@ -76,6 +76,8 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     private FormatItem mAudioFormat;
     // NEWTUBE(pin-rescue): session-scoped audio override, mirrors mTempVideoFormat (never persisted).
     private FormatItem mTempAudioFormat;
+    // MEETUBE(issue #798): captions off for this video only, after YouTube refused them.
+    private FormatItem mTempSubtitleFormat;
     private FormatItem mVideoVideoFormat;
     private String mVideoVideoFormatVideoId;
     private FormatItem mVideoAudioFormat;
@@ -436,6 +438,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
             case FormatItem.TYPE_SUBTITLE:
                 setLastSubtitleFormat(format);
                 mSubtitleFormat = format;
+                mTempSubtitleFormat = null; // the user's pick wins
                 break;
         }
         
@@ -512,6 +515,14 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
     public FormatItem getTempAudioFormat() {
         return mTempAudioFormat;
+    }
+
+    public void setTempSubtitleFormat(FormatItem format) {
+        mTempSubtitleFormat = format;
+    }
+
+    public FormatItem getTempSubtitleFormat() {
+        return mTempSubtitleFormat;
     }
 
     /**
@@ -990,8 +1001,11 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mIsRemainingTimeEnabled = Helpers.parseBoolean(split, 6, true);
         mBackgroundMode = Helpers.parseInt(split, 7, PlayerEngine.BACKGROUND_MODE_DEFAULT);
         // afrData was there
-        mVideoFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 9)), getDefaultVideoFormat());
-        mAudioFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 10)), getDefaultAudioFormat());
+        // MEETUBE: the defaults ask the phone's codecs (~40 ms), so only when nothing is saved: this runs at every launch
+        FormatItem videoFormat = ExoFormatItem.from(Helpers.parseStr(split, 9));
+        mVideoFormat = videoFormat != null ? videoFormat : getDefaultVideoFormat();
+        FormatItem audioFormat = ExoFormatItem.from(Helpers.parseStr(split, 10));
+        mAudioFormat = audioFormat != null ? audioFormat : getDefaultAudioFormat();
         mSubtitleFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 11)), getDefaultSubtitleFormat());
         mVideoBufferType = Helpers.parseInt(split, 12, PlayerEngine.BUFFER_MEDIUM);
         mSubtitleStyleIndex = Helpers.parseInt(split, 13, whiteOnSemiBgSubIdx);
@@ -1044,7 +1058,8 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mIsVideoFlipEnabled = Helpers.parseBoolean(split, 61, false);
         mIsAudioDelayEnabled = Helpers.parseBoolean(split, 62, false);
         mCellularVideoFormat = ExoFormatItem.from(Helpers.parseStr(split, 63));
-        mShortsVideoFormat = Helpers.firstNonNull(ExoFormatItem.from(Helpers.parseStr(split, 64)), getDefaultVideoFormat());
+        FormatItem shortsFormat = ExoFormatItem.from(Helpers.parseStr(split, 64));
+        mShortsVideoFormat = shortsFormat != null ? shortsFormat : getDefaultVideoFormat();
 
         if (speeds != null) {
             for (String speedSpec : speeds) {
@@ -1068,7 +1083,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
 
     private void persistState() {
         onDataChange();
-        Utils.postDelayed(mPersistStateInt, 10_000);
+        Utils.saveSoon(mPersistStateInt);
     }
 
     private void persistStateInt() {

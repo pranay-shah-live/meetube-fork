@@ -40,6 +40,9 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         /** The head's Add: save the page to the library, or take it out (the icon follows). */
         void save(MusicApi.Item head, ImageView icon);
 
+        /** An artist head's Subscribe: subscribe, or unsubscribe (the button follows). */
+        void subscribe(MusicApi.Item head, TextView button);
+
         /** The head's More. */
         void pageMenu(View anchor, MusicApi.Item head, List<MusicApi.Item> songs);
 
@@ -107,6 +110,19 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         mRows.addAll(rows);
         if (old > 1) notifyItemRangeRemoved(1, old - 1);
         if (rows.size() > 1) notifyItemRangeInserted(1, rows.size() - 1);
+    }
+
+    /** The same page with more rows in it: what is on screen stays put, only bound anew. */
+    void setMore(List<Row> rows) {
+        int old = mRows.size();
+        if (rows.size() < old) {
+            setRows(rows);
+            return;
+        }
+        mRows.clear();
+        mRows.addAll(rows);
+        if (rows.size() > old) notifyItemRangeInserted(old, rows.size() - old);
+        if (old > 1) notifyItemRangeChanged(1, old - 1, "more"); // with a payload: no cross-fade
     }
 
     /** Hairlines between a list's songs, from under their titles. */
@@ -506,6 +522,15 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             Motion.pop(v);
             mHost.save(head, addIcon);
         });
+        TextView subscribe = view.findViewById(R.id.meetune_subscribe);
+        subscribe.setTag(head);
+        subscribe.setEnabled(true);
+        subscribe.setVisibility(head.subscribeId != null ? View.VISIBLE : View.GONE);
+        showSubscribed(subscribe, head);
+        subscribe.setOnClickListener(v -> {
+            Motion.pop(v);
+            mHost.subscribe(head, subscribe);
+        });
         view.findViewById(R.id.meetune_play).setOnClickListener(v -> {
             Motion.pop(v);
             if (!row.siblings.isEmpty()) mHost.open(row.siblings.get(0), row.siblings);
@@ -561,6 +586,15 @@ final class MeeTuneAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 if (input != null) input.showSoftInput(field, 0);
             }
         });
+    }
+
+    /** The Subscribe pill as {@code head} is now, unless the view shows another page's head by then. */
+    static void showSubscribed(TextView button, MusicApi.Item head) {
+        if (button.getTag() != head) return;
+        button.setSelected(head.saved); // bg_watch_subscribe: solid pill, glass once subscribed
+        button.setText(head.saved ? R.string.mobile_watch_subscribed : R.string.mobile_watch_subscribe);
+        button.setTextColor(button.getContext().getColor(head.saved
+                ? R.color.mobile_color_on_surface : R.color.mobile_color_on_inverse_surface));
     }
 
     private static void line(TextView view, @Nullable String text) {

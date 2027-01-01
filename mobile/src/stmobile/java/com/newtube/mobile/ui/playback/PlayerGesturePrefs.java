@@ -4,10 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * NEWTUBE(gestures): the switches for the player's optional swipes (issue #12), both on by default:
+ * NEWTUBE(gestures): the switches for the player's optional swipes (issue #12), on by default:
  * up and down on the sides of the fullscreen video set the brightness (left) and the volume
- * (right), and sideways anywhere on the video seeks. The fullscreen swipes (up into it, down out
- * of it) and swipe down to minimize are YouTube's own and always on.
+ * (right), sideways anywhere on the video seeks, and up goes into fullscreen, down out of it
+ * (issue #710). Swipe down to minimize is YouTube's own and always on.
  *
  * <p>A private preferences file, like the mobile flavor's other one-off stores (CastPrefs,
  * ThemeMode). The player reads the switches when a swipe starts, so a change applies to the next
@@ -18,11 +18,14 @@ public final class PlayerGesturePrefs {
     private static final String PREFS_NAME = "newtube_gestures";
     private static final String KEY_LEVEL_SWIPES = "level_swipes";
     private static final String KEY_SEEK_SWIPE = "seek_swipe";
+    private static final String KEY_FULLSCREEN_SWIPE = "fullscreen_swipe";
     private static final String KEY_BRIGHTNESS_SWIPE = "brightness_swipe";
     private static final String KEY_VOLUME_SWIPE = "volume_swipe";
     private static final String KEY_REMEMBER_BRIGHTNESS = "remember_brightness";
     private static final String KEY_BRIGHTNESS = "brightness";
     private static final String KEY_HOLD_SPEED = "hold_speed";
+    private static final String KEY_HOLD_SPEED_MODE = "hold_speed_mode";
+    private static final String KEY_SHORTS_HOLD_ACTION = "shorts_hold_action";
     private static final String KEY_AUTO_FULLSCREEN = "auto_fullscreen";
     private static final String KEY_PULL_DOWN_ACTION = "pull_down_action";
     /** Full screen without turning the phone, for every video. */
@@ -30,6 +33,10 @@ public final class PlayerGesturePrefs {
     public static final int PULL_DOWN_MINIMIZE = 1;
     /** Landscape for a wide video, upright for a tall one. */
     public static final int PULL_DOWN_FULLSCREEN = 2;
+    /** A Shorts long press plays at 2x for as long as it is held. */
+    public static final int SHORTS_HOLD_SPEED = 0;
+    /** A Shorts long press hides the buttons, the next one brings them back. */
+    public static final int SHORTS_HOLD_CLEAN = 1;
 
     private PlayerGesturePrefs() {
     }
@@ -92,6 +99,15 @@ public final class PlayerGesturePrefs {
         prefs(context).edit().putBoolean(KEY_SEEK_SWIPE, on).apply();
     }
 
+    /** MEETUBE(issue #710): swipe up on the video into full screen, down in its middle out of it. */
+    public static boolean isFullscreenSwipeOn(Context context) {
+        return prefs(context).getBoolean(KEY_FULLSCREEN_SWIPE, true);
+    }
+
+    public static void setFullscreenSwipeOn(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_FULLSCREEN_SWIPE, on).apply();
+    }
+
     /** Press and hold the video for 2x; off, a hold does nothing. */
     public static boolean isHoldSpeedOn(Context context) {
         return prefs(context).getBoolean(KEY_HOLD_SPEED, true);
@@ -99,6 +115,29 @@ public final class PlayerGesturePrefs {
 
     public static void setHoldSpeedOn(Context context, boolean on) {
         prefs(context).edit().putBoolean(KEY_HOLD_SPEED, on).apply();
+    }
+
+    /** What a long press does in Shorts: 2x by default. With Hold for 2x speed off it hides the buttons. */
+    public static int shortsHoldAction(Context context) {
+        if (!isHoldSpeedOn(context)) {
+            return SHORTS_HOLD_CLEAN;
+        }
+        int action = prefs(context).getInt(KEY_SHORTS_HOLD_ACTION, SHORTS_HOLD_SPEED);
+        return action == SHORTS_HOLD_CLEAN ? SHORTS_HOLD_CLEAN : SHORTS_HOLD_SPEED;
+    }
+
+    public static void setShortsHoldAction(Context context, int action) {
+        prefs(context).edit().putInt(KEY_SHORTS_HOLD_ACTION,
+                action == SHORTS_HOLD_CLEAN ? SHORTS_HOLD_CLEAN : SHORTS_HOLD_SPEED).apply();
+    }
+
+    /** Sliding during that hold opens Speed mode's panel, for another speed (the default); off, it is plain 2x. */
+    public static boolean isHoldSpeedModeOn(Context context) {
+        return prefs(context).getBoolean(KEY_HOLD_SPEED_MODE, true);
+    }
+
+    public static void setHoldSpeedModeOn(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_HOLD_SPEED_MODE, on).apply();
     }
 
     /** A wide video goes straight to landscape full screen when it opens upright; off by default. */

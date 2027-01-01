@@ -67,6 +67,11 @@
     <string name="mobile_player_release_to_cancel">Release to cancel</string>
     <!-- Pill over the video while press-and-hold plays it at double speed. -->
     <string name="mobile_player_hold_speed" translatable="false">2x</string>
+    <!-- Player menu: opens a panel over the video where sliding picks the speed. -->
+    <string name="mobile_player_speed_mode">Speed mode</string>
+    <!-- That panel's title: "2× SPEED". -->
+    <string name="mobile_player_speed_mode_title">%1$s× SPEED</string>
+    <string name="mobile_player_speed_lock">Pull down to lock</string>
     <string name="mobile_player_pip">Picture-in-picture</string>
     <string name="mobile_player_previous">Previous</string>
     <string name="mobile_player_next">Next</string>
@@ -81,6 +86,7 @@
     <!-- Player gear bottom-sheet menu -->
     <string name="mobile_player_more">More options</string>
     <string name="mobile_menu_more">More</string>
+    <string name="mobile_menu_customize">Customize menu</string>
     <string name="mobile_menu_watch_regular">Watch in normal player</string>
     <string name="mobile_shorts_autoscroll">Auto-scroll</string>
     <string name="mobile_player_skip_segment">Skip</string>
@@ -224,6 +230,7 @@
     <string name="mobile_launch_ripple_desc">The play pops and a glass ring ripples out</string>
     <string name="mobile_launch_off">Off</string>
     <string name="mobile_launch_off_desc">Opens straight to Home</string>
+    <string name="mobile_launch_original_desc">The first one: the play melts into frosted glass</string>
     <string name="mobile_hype_title">Hype this video</string>
     <string name="mobile_hype_points">Hype points</string>
     <string name="mobile_comments_title">Comments</string>
@@ -299,6 +306,8 @@
     <string name="mobile_live_chat_all_summary">Shows every message, likely spam too</string>
     <string name="mobile_live_chat_gift">Sent a gift</string>
     <string name="mobile_live_chat_name_copied">%1$s copied</string>
+    <string name="mobile_live_chat_copy_name">Copy name</string>
+    <string name="mobile_live_chat_action_failed">Couldn\'t do that. Try again.</string>
     <string name="mobile_live_chat_latest">Jump to the newest message</string>
     <string name="mobile_live_chat_pin_hide">Hide the pinned message</string>
     <string name="mobile_live_chat_gift_count" translatable="false">x%1$d</string>
@@ -516,6 +525,8 @@
     <string name="mobile_settings_experimental">Experimental</string>
     <!-- NEWTUBE(gestures): Settings > Player, the switches for the optional player swipes (#12). -->
     <string name="mobile_settings_gestures">Gestures</string>
+    <string name="mobile_settings_gesture_fullscreen">Swipe for full screen</string>
+    <string name="mobile_settings_gesture_fullscreen_summary">Up on the video to enter, down in the middle to leave</string>
     <string name="mobile_settings_gesture_brightness">Swipe for brightness</string>
     <string name="mobile_settings_gesture_brightness_summary">Up and down on the left of the fullscreen video</string>
     <string name="mobile_settings_gesture_remember_brightness">Remember brightness</string>
@@ -526,6 +537,10 @@
     <string name="mobile_settings_gesture_seek_summary">Sideways on the video</string>
     <string name="mobile_settings_gesture_hold_speed">Hold for 2x speed</string>
     <string name="mobile_settings_gesture_hold_speed_summary">Press and hold the video to play it faster</string>
+    <string name="mobile_settings_gesture_shorts_hold">Long press in Shorts</string>
+    <string name="mobile_settings_gesture_shorts_hold_hide">Hide the buttons</string>
+    <string name="mobile_settings_gesture_hold_mode">Speed mode while holding</string>
+    <string name="mobile_settings_gesture_hold_mode_summary">Slide left or right during the hold to change the speed. Off: plain 2x</string>
     <string name="mobile_settings_auto_fullscreen">Open videos in full screen</string>
     <string name="mobile_settings_auto_fullscreen_summary">A wide video turns to landscape as soon as it starts</string>
     <string name="mobile_settings_pull_down_action">Pull down gesture</string>
@@ -652,6 +667,8 @@
     <string name="mobile_dislike_removed">Dislike removed</string>
     <string name="mobile_rate_not_ready">Still loading this video. Try again in a moment.</string>
     <string name="mobile_rating_not_saved">Couldn\'t save your rating. Check your connection and try again.</string>
+    <string name="mobile_download_waiting_title">Downloads paused for now</string>
+    <string name="mobile_download_waiting_text">Left to download: %1$d. The rest continues by itself.</string>
     <string name="mobile_download_started">Download started</string>
     <string name="mobile_download_started_size">Download started • %1$s</string>
     <string name="mobile_download_done">Downloaded</string>
@@ -685,6 +702,11 @@
     <string name="mobile_download_open_folder">Open in folder</string>
     <string name="mobile_download_saved_in">Saved in %1$s</string>
     <string name="mobile_download_retry">Retry download</string>
+    <string name="mobile_download_again">Download again</string>
+    <string name="mobile_download_keep_both">Keep both</string>
+    <string name="mobile_download_keep_both_description">The new download is saved next to the old one</string>
+    <string name="mobile_download_replace">Replace</string>
+    <string name="mobile_download_replace_description">The old download is deleted once the new one has finished</string>
     <string name="mobile_download_folder">Download folder</string>
     <string name="mobile_download_folder_video">Video folder</string>
     <string name="mobile_download_folder_audio">Music folder</string>
@@ -697,6 +719,11 @@
     <string name="mobile_download_folder_set">Downloads go to %1$s</string>
     <string name="mobile_download_folder_failed">Couldn\'t use that folder</string>
     <string name="mobile_download_cancel">Cancel download</string>
+    <string name="mobile_download_cancel_all">Cancel all downloads</string>
+    <string name="mobile_download_cancel_all_title">Cancel all downloads (%1$d)?</string>
+    <string name="mobile_download_cancel_all_body">Everything still downloading, waiting or paused is removed. Finished downloads stay.</string>
+    <string name="mobile_download_cancel_all_smart">Smart Offline won\'t start another batch until you ask for one in its settings.</string>
+    <string name="mobile_download_cancel_all_keep">Keep downloading</string>
     <string name="mobile_download_delete">Delete download</string>
     <string name="mobile_download_delete_all">Delete all downloads</string>
     <string name="mobile_download_play_part">Play downloaded part</string>
@@ -1008,4 +1035,13 @@
     <string name="mobile_incognito_turn_off">Turn off incognito</string>
     <string name="mobile_incognito_sub">Plays and searches aren\'t saved</string>
     <string name="mobile_incognito_summary">What you watch, play and search isn\'t saved, on this phone or on your account, until you turn it off</string>
+    <string name="mobile_look_page">Page colour</string>
+    <string name="mobile_look_cards">Cards and menus</string>
+    <string name="mobile_look_pattern">Page pattern</string>
+    <string name="mobile_look_glow">Glow</string>
+    <string name="mobile_look_lines">Lines</string>
+    <string name="mobile_look_dots">Dots</string>
+    <string name="mobile_look_save">Save as a theme</string>
+    <string name="mobile_look_mine">Your themes</string>
+    <string name="mobile_look_make">Make your own</string>
 </resources>

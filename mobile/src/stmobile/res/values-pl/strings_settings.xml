@@ -383,10 +383,15 @@
     <string name="mobile_settings_caption_style">Styl</string>
     <string name="mobile_settings_caption_size">Rozmiar</string>
     <string name="mobile_settings_caption_position">Odległość od dołu</string>
+    <string name="mobile_settings_caption_lines">Liczba wierszy napisów</string>
+    <string name="mobile_settings_caption_lines_auto">Tak jak w filmie. Po wybraniu liczby wiersze zbierają się do niej, a potem zaczynają od nowa</string>
     <string name="mobile_settings_caption_second">Drugi język napisów</string>
     <string name="mobile_settings_caption_second_off">Wyłączone</string>
     <string name="mobile_settings_caption_language">Język napisów</string>
     <string name="mobile_settings_caption_language_last">Ostatnio wybrany</string>
+    <string name="mobile_settings_caption_always">Zawsze pokazuj napisy w moim języku</string>
+    <string name="mobile_settings_caption_always_summary">Najpierw wybierz język napisów. Napisy włączają się same, a gdy film nie ma tego języka, jego własne napisy tłumaczy Google. Filmy bez napisów pozostają bez nich</string>
+    <string name="mobile_settings_caption_cycle">Drugi język przycisku CC</string>
     <string name="mobile_settings_caption_shorts">Napisy w Shorts</string>
     <string name="mobile_settings_caption_shorts_summary">Wyłączone: Shorts startują bez napisów</string>
     <string name="mobile_settings_caption_per_channel">Zapamiętuj napisy dla kanału</string>
@@ -508,10 +513,13 @@
     <string name="mobile_settings_home_cast">Przycisk przesyłania</string>
     <string name="mobile_settings_home_chips">Etykiety na stronie głównej</string>
     <string name="mobile_settings_home_chips_summary">Pokazuj etykiety tematów pod górnym paskiem strony głównej</string>
+    <string name="mobile_settings_chips_spread">Równo rozłożone etykiety</string>
+    <string name="mobile_settings_chips_spread_summary">Etykiety w Subskrypcjach, wyszukiwaniu, powiadomieniach i Następnych oraz karty kanału zajmują całą szerokość, jeśli się mieszczą</string>
     <string name="mobile_settings_subs_strip">Kanały w Subskrypcjach</string>
     <string name="mobile_settings_subs_strip_summary">Pokazuj rząd zdjęć kanałów u góry Subskrypcji</string>
     <string name="mobile_settings_subs_posts">Posty społeczności w Subskrypcjach</string>
     <string name="mobile_settings_subs_posts_summary">Pokazuj najnowsze posty z Twoich kanałów między filmami</string>
+    <string name="mobile_settings_home_posts">Posty społeczności na stronie głównej</string>
     <string name="mobile_settings_haptics">Haptyka</string>
     <string name="mobile_settings_haptics_summary">Lekka wibracja przy dotknięciach, przeciąganiu i przytrzymaniu</string>
     <string name="mobile_settings_haptics_strength">Siła</string>
@@ -777,6 +785,7 @@
     <string name="mobile_settings_sheet_amoled_desc">Czysta czerń w trybie ciemnym, biel w jasnym</string>
     <string name="mobile_settings_sheet_mist">Mgiełka</string>
     <string name="mobile_settings_sheet_mist_desc">Lekka mgiełka, przez którą widać rozmytą stronę</string>
+    <string name="mobile_settings_sheet_liquid_desc">Przezroczyste szkło, które na brzegach zagina stronę</string>
     <string name="mobile_settings_home_effect">Efekt tła</string>
     <string name="mobile_settings_home_effect_off_desc">Strony bez ruchu</string>
     <string name="mobile_settings_home_effect_snow">Śnieg</string>
@@ -787,6 +796,7 @@
     <string name="mobile_settings_home_effect_stars_desc">Spokojne, migoczące gwiaździste niebo</string>
     <string name="mobile_settings_home_effect_note">Widać go za kanałami, na stronie Mój profil i w wynikach wyszukiwania w MeeTube i MeeTune albo tylko na stronie głównej. Zużywa trochę więcej baterii, a na starszych telefonach przewijanie może być nieco mniej płynne. Zatrzymuje się przy oszczędzaniu baterii lub wyłączonych animacjach telefonu, a poświata okładek w MeeTune w tym czasie odpoczywa.</string>
     <string name="mobile_settings_home_effect_glow_rest">Wstrzymana, gdy działa efekt tła, by przewijanie było płynne</string>
+    <string name="mobile_settings_home_effect_still">Animacje są wyłączone (ustawienia telefonu lub Oszczędzanie baterii), więc strony nie pokazują efektu</string>
     <string name="mobile_settings_home_effect_home_only">Tylko na stronie głównej</string>
     <string name="mobile_settings_home_effect_home_only_summary">Pokazuj go tylko na stronie głównej MeeTube i MeeTune, nie na innych stronach</string>
     <string name="mobile_effects_hint">Wypróbuj efekty tła</string>
@@ -846,6 +856,7 @@
     <string name="discord_addon_remove">Usuń</string>
     <string name="discord_account">Konto Discord</string>
     <string name="discord_signed_out">Nie zalogowano</string>
+    <string name="discord_signed_out_by">Discord zakończył to logowanie. Zaloguj się ponownie</string>
     <string name="discord_signed_in">Zalogowano jako %1$s</string>
     <string name="discord_signed_in_plain">Zalogowano</string>
     <string name="discord_signin_title">Zalogować się do Discorda?</string>
@@ -879,7 +890,7 @@
     <string name="mobile_settings_seek_preview_quality_default">Domyślna</string>
     <string name="mobile_settings_seek_preview_quality_same">Taka jak film</string>
     <string name="mobile_settings_background_play">Odtwarzanie w tle</string>
-    <string name="mobile_settings_background_play_summary">Dźwięk gra dalej po wyjściu z MeeTube, zablokowaniu ekranu lub usunięciu z ostatnich aplikacji. Wyłączone: film się zatrzymuje (utwory MeeTune grają dalej)</string>
+    <string name="mobile_settings_background_play_summary">Dźwięk gra dalej po wyjściu z MeeTube lub zablokowaniu ekranu, a po usunięciu z ostatnich aplikacji milknie. Wyłączone: film się zatrzymuje (utwory MeeTune grają dalej)</string>
     <string name="mobile_settings_smart_offline">Smart Offline</string>
     <string name="mobile_settings_on">Wł.</string>
     <string name="mobile_settings_smart_offline_summary">Zapisuje przez Wi-Fi paczkę filmów z Głównej, Shorts, subskrypcji lub playlist do oglądania bez połączenia. Następna paczka przychodzi dopiero, gdy obejrzysz lub usuniesz wszystkie filmy z tej.</string>
@@ -928,9 +939,12 @@
     <string name="mobile_settings_shorts_side_right">Prawa</string>
     <string name="mobile_settings_shorts_side_left">Lewa (dla leworęcznych)</string>
     <string name="mobile_settings_shorts_side_gap">Odstęp między przyciskami</string>
+    <string name="mobile_settings_pin_chips">Przypnij filtry Następnych</string>
+    <string name="mobile_settings_pin_chips_summary">Filtry nad listą Następne zostają tuż pod odtwarzaczem podczas przewijania</string>
     <string name="mobile_settings_player_menu">Menu odtwarzacza</string>
-    <string name="mobile_settings_player_menu_summary">Które pozycje pokazuje menu koła zębatego, dla filmów i Shorts</string>
-    <string name="mobile_settings_player_menu_note">Wyłącz to, czego nie używasz w menu koła zębatego. Więcej zostaje zawsze, a pozycja pojawia się tylko tam, gdzie ma zastosowanie.</string>
+    <string name="mobile_settings_player_menu_summary">Które pozycje są w menu koła zębatego, w sekcji Więcej lub ukryte, dla filmów i Shorts</string>
+    <string name="mobile_settings_player_menu_note">Wybierz miejsce każdej pozycji: samo menu koła zębatego, sekcja Więcej albo ukryta. Pozycja pojawia się tylko tam, gdzie ma zastosowanie.</string>
+    <string name="mobile_settings_player_menu_main">Menu główne</string>
     <string name="mobile_feed_new_uploads">Nowe filmy: %d</string>
     <string name="mobile_settings_romanized_lyrics">Tekst piosenek alfabetem łacińskim</string>
     <string name="mobile_settings_romanized_lyrics_summary">Pod każdym wersem po tamilsku, w hindi, po koreańsku i w innych pismach te same słowa łacińskimi literami</string>
@@ -1077,7 +1091,7 @@
 
     <!-- issue #740 -->
     <string name="mobile_settings_renderer">Renderowanie wideo</string>
-    <string name="mobile_settings_renderer_auto_desc">Najlepszy wybór dla każdego filmu: SurfaceView dla HDR i wysokiej liczby klatek, TextureView dla pozostałych</string>
+    <string name="mobile_settings_renderer_auto_desc">Najlepszy wybór dla każdego filmu: SurfaceView dla HDR, 4K i wysokiej liczby klatek, TextureView dla pozostałych</string>
     <string name="mobile_settings_renderer_texture_desc">Zawsze TextureView. Najpłynniejsze z animacjami i szkłem odtwarzacza, ale filmy HDR tracą wygląd HDR</string>
     <string name="mobile_settings_renderer_surface_desc">Zawsze SurfaceView. Mniej obciąża telefon i zachowuje HDR; Shorts i miniodtwarzacz nadal używają TextureView</string>
     <string name="mobile_settings_solid">Wyłącz przezroczystość</string>
@@ -1089,4 +1103,11 @@
     <string name="mobile_settings_links_some">Włączone adresy: %1$d z %2$d. Dotknij, aby dodać resztę</string>
     <string name="mobile_settings_links_off">Wyłączone. Dotknij i dodaj wszystkie adresy. Jeśli nadal otwiera je aplikacja YouTube, wyłącz też jej obsługiwane linki</string>
     <string name="mobile_settings_links_choose">Wybierz w ustawieniach Androida, czy linki YouTube z innych aplikacji mają otwierać się tutaj</string>
+    <string name="voice_offline">Wyszukiwanie głosowe offline</string>
+    <string name="voice_offline_summary">Słucha na tym telefonie, w wybranych językach</string>
+    <string name="voice_offline_note">Włącz języki, którymi mówisz. Każdy jest pobierany raz. Potem mikrofon w Wyszukiwaniu słucha na tym telefonie, a Twój głos nigdy go nie opuszcza.</string>
+    <string name="voice_offline_mic">Wyszukiwanie głosowe potrzebuje mikrofonu</string>
+    <string name="voice_offline_listening">Słucham…</string>
+    <string name="voice_offline_none">Nie udało się zrozumieć</string>
+    <string name="voice_offline_failed">Nie udało się pobrać języka. Sprawdź połączenie.</string>
 </resources>

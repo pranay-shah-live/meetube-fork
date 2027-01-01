@@ -33,12 +33,15 @@ import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.misc.NetPath;
 import com.liskovsoft.smartyoutubetv2.common.misc.PhoneUi;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.ProfileLimits;
 import com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads;
 import com.liskovsoft.smartyoutubetv2.common.misc.StreamReminderService;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
+import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
+import com.liskovsoft.youtubeapi.app.ProfileScope;
 import com.liskovsoft.youtubeapi.channelgroups.PhoneSubs;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.rxjava3.core.Observable;
@@ -831,7 +834,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     }
 
     private boolean isLocalHistory(Video video) {
-        return MediaServiceManager.instance().getSelectedAccount() == null
+        return MediaServiceManager.instance().hasPhoneHistory()
                 && VideoStateService.instance(getContext()).getByVideoId(video.videoId) != null;
     }
 
@@ -903,6 +906,24 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
         // NEWTUBE(share): on the phone a card's Share links the video, not the resume point in it.
         AppDialogUtil.appendShareLinkDialogItem(getContext(), mDialogPresenter, mVideo, PhoneUi.isEnabled() ? 0 : -1);
+        appendOpenInYouTubeButton();
+    }
+
+    /** MEETUBE(open-in-youtube): for what only YouTube's app does (Remix); goes with Share, never in a Kids profile. */
+    private void appendOpenInYouTubeButton() {
+        if (!PhoneUi.isEnabled() || ProfileScope.sRestricted || mVideo == null || mVideo.videoId == null) {
+            return;
+        }
+
+        mDialogPresenter.appendSingleButton(
+                UiOptionItem.from(getContext().getString(R.string.open_in_youtube), optionItem -> {
+                    mDialogPresenter.closeDialog();
+                    PlaybackPresenter playback = PlaybackPresenter.instance(getContext());
+                    boolean playing = playback.getPlayer() != null && playback.getVideo() != null
+                            && mVideo.videoId.equals(playback.getVideo().videoId);
+                    Utils.openInYouTube(getContext(), mVideo.videoId, // issue #850: where it is now
+                            Utils.toSec(playing ? playback.getPlayer().getPositionMs() : mVideo.getPositionMs()));
+                }));
     }
 
     private void appendShareQRLinkButton() {
@@ -1039,7 +1060,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 UiOptionItem.from(getContext().getString(
                         mVideo.isSynced || mVideo.isSubscribed || (!getSignInService().isSigned() && mVideo.channelId != null) ? mVideo.isSubscribed ?
                                 R.string.unsubscribe_from_channel : R.string.subscribe_to_channel : R.string.subscribe_unsubscribe_from_channel),
-                        optionItem -> toggleSubscribe()));
+                        optionItem -> ProfileLimits.guardSubscribe(this::toggleSubscribe)));
     }
 
     /** MEETUBE(phone subs): signed in, the list kept on this phone beside the account's (signed out Subscribe is it). */
@@ -1052,7 +1073,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         boolean on = !PhoneSubs.contains(mVideo.channelId);
         mDialogPresenter.appendSingleButton(
                 UiOptionItem.from(getContext().getString(on ? R.string.subscribe_on_phone : R.string.unsubscribe_on_phone),
-                        optionItem -> {
+                        optionItem -> ProfileLimits.guardSubscribe(() -> {
                             Video video = mVideo; // closeDialog() may reset it
                             closeDialog();
                             if (video.channelId != null) {
@@ -1063,7 +1084,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                                     subscribeOnPhone(video, on);
                                 });
                             }
-                        }));
+                        })));
     }
 
     private void subscribeOnPhone(Video video, boolean on) {

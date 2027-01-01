@@ -348,10 +348,15 @@
     <string name="mobile_settings_caption_style">Стиль</string>
     <string name="mobile_settings_caption_size">Размер</string>
     <string name="mobile_settings_caption_position">Расстояние от нижнего края</string>
+    <string name="mobile_settings_caption_lines">Число строк субтитров</string>
+    <string name="mobile_settings_caption_lines_auto">Как в видео. Если выбрать число, строки копятся до него, а затем начинаются заново</string>
     <string name="mobile_settings_caption_second">Второй язык субтитров</string>
     <string name="mobile_settings_caption_second_off">Выкл.</string>
     <string name="mobile_settings_caption_language">Язык субтитров</string>
     <string name="mobile_settings_caption_language_last">Последний выбранный</string>
+    <string name="mobile_settings_caption_always">Всегда показывать субтитры на моём языке</string>
+    <string name="mobile_settings_caption_always_summary">Сначала выберите язык субтитров. Они включаются сами, а если этого языка нет, субтитры видео переводит Google. Видео без субтитров останутся без них</string>
+    <string name="mobile_settings_caption_cycle">Второй язык для кнопки CC</string>
     <string name="mobile_settings_caption_shorts">Субтитры в Shorts</string>
     <string name="mobile_settings_caption_shorts_summary">Выкл.: Shorts начинаются без субтитров</string>
     <string name="mobile_settings_caption_per_channel">Запоминать субтитры для каждого канала</string>
@@ -560,6 +565,7 @@
     <string name="mobile_settings_subs_strip_summary">Показывать ряд с картинками каналов вверху раздела «Подписки»</string>
     <string name="mobile_settings_subs_posts">Записи сообщества в подписках</string>
     <string name="mobile_settings_subs_posts_summary">Показывать новые записи ваших каналов между видео</string>
+    <string name="mobile_settings_home_posts">Записи сообщества на главной</string>
     <string name="mobile_settings_haptics">Виброотклик</string>
     <string name="mobile_settings_haptics_summary">Лёгкая вибрация при касании, перетаскивании и долгом нажатии</string>
     <string name="mobile_settings_haptics_strength">Сила</string>
@@ -807,7 +813,7 @@
     <string name="mobile_settings_seek_preview_quality_default">По умолчанию</string>
     <string name="mobile_settings_seek_preview_quality_same">Как у видео</string>
     <string name="mobile_settings_background_play">Фоновое воспроизведение</string>
-    <string name="mobile_settings_background_play_summary">Звук продолжает играть, когда вы выходите из MeeTube, блокируете экран или убираете приложение из недавних. При выключении видео ставится на паузу (песни MeeTune играют дальше)</string>
+    <string name="mobile_settings_background_play_summary">Звук продолжает играть, когда вы выходите из MeeTube или блокируете экран, и останавливается, когда вы убираете приложение из недавних. При выключении видео ставится на паузу (песни MeeTune играют дальше)</string>
     <string name="mobile_settings_smart_offline">Smart Offline</string>
     <string name="mobile_settings_on">Вкл.</string>
     <string name="mobile_settings_smart_offline_summary">Сохраняет по Wi-Fi пакет видео из Главной, Shorts, подписок или плейлистов, чтобы смотреть без сети. Следующий пакет придёт, только когда вы посмотрите или удалите все видео этого.</string>
@@ -862,6 +868,7 @@
     <string name="mobile_settings_home_effect_stars_desc">Спокойное звёздное небо, которое мерцает</string>
     <string name="mobile_settings_home_effect_note">Виден за лентами, на странице «Вы» и в результатах поиска в MeeTube и MeeTune или только на Главной. Расходует чуть больше заряда, а на старых телефонах прокрутка может стать чуть менее плавной. Останавливается в режиме энергосбережения или когда анимации телефона выключены, а свечение обложек в MeeTune в это время отдыхает.</string>
     <string name="mobile_settings_home_effect_glow_rest">Отключено, пока включён эффект фона, чтобы прокрутка оставалась плавной</string>
+    <string name="mobile_settings_home_effect_still">Анимация выключена (настройки телефона или Энергосбережение), поэтому страницы не показывают эффект</string>
     <string name="mobile_settings_home_effect_home_only">Только на Главной</string>
     <string name="mobile_settings_home_effect_home_only_summary">Показывать только на Главной в MeeTube и MeeTune, не на других страницах</string>
     <string name="mobile_effects_hint">Попробуйте эффекты фона</string>
@@ -869,9 +876,12 @@
     <string name="mobile_settings_shorts_side_right">Справа</string>
     <string name="mobile_settings_shorts_side_left">Слева (для левшей)</string>
     <string name="mobile_settings_shorts_side_gap">Расстояние между кнопками</string>
+    <string name="mobile_settings_pin_chips">Закрепить фильтры «Далее»</string>
+    <string name="mobile_settings_pin_chips_summary">Фильтры над списком «Далее» остаются прямо под плеером при прокрутке</string>
     <string name="mobile_settings_player_menu">Меню плеера</string>
-    <string name="mobile_settings_player_menu_summary">Какие пункты показывает меню с шестерёнкой для видео и Shorts</string>
-    <string name="mobile_settings_player_menu_note">Отключите то, чем не пользуетесь в меню с шестерёнкой. Пункт «Ещё» остаётся всегда, а остальные видны только там, где они применимы.</string>
+    <string name="mobile_settings_player_menu_summary">Какие пункты находятся в меню с шестерёнкой, в разделе «Ещё» или скрыты, для видео и Shorts</string>
+    <string name="mobile_settings_player_menu_note">Выберите место для каждого пункта: само меню с шестерёнкой, раздел «Ещё» или скрыть. Пункты видны только там, где они применимы.</string>
+    <string name="mobile_settings_player_menu_main">Главное меню</string>
     <string name="mobile_feed_new_uploads">Новые видео: %d</string>
     <string name="mobile_settings_romanized_lyrics">Текст песен латиницей</string>
     <string name="mobile_settings_romanized_lyrics_summary">Под каждой строкой на тамильском, хинди, корейском и других языках те же слова латинскими буквами</string>
@@ -1040,6 +1050,7 @@
     <string name="mobile_settings_sheet_amoled_desc">Чисто чёрный в тёмной теме, белый в светлой</string>
     <string name="mobile_settings_sheet_mist">Дымка</string>
     <string name="mobile_settings_sheet_mist_desc">Мягкая дымка, страница позади размыта</string>
+    <string name="mobile_settings_sheet_liquid_desc">Прозрачное стекло, искривляющее страницу по краям</string>
     <string name="mobile_settings_shorts_sharp_ends">Чёткий верх и низ у Shorts</string>
     <string name="mobile_settings_shorts_sharp_ends_summary">Верх и низ Shorts получают чёткие скруглённые края, как по бокам, вместо перехода в свечение</string>
     <string name="mobile_settings_customize_nav">Панель навигации</string>
@@ -1092,6 +1103,7 @@
     <string name="discord_addon_remove">Удалить</string>
     <string name="discord_account">Аккаунт Discord</string>
     <string name="discord_signed_out">Вход не выполнен</string>
+    <string name="discord_signed_out_by">Discord завершил этот вход. Войдите снова</string>
     <string name="discord_signed_in">Вход выполнен как %1$s</string>
     <string name="discord_signed_in_plain">Вход выполнен</string>
     <string name="discord_signin_title">Войти в Discord?</string>
@@ -1121,7 +1133,7 @@
 
     <!-- issue #740 -->
     <string name="mobile_settings_renderer">Вывод видео</string>
-    <string name="mobile_settings_renderer_auto_desc">Лучший вариант для каждого видео: SurfaceView для HDR и высокой частоты кадров, TextureView для остальных</string>
+    <string name="mobile_settings_renderer_auto_desc">Лучший вариант для каждого видео: SurfaceView для HDR, 4K и высокой частоты кадров, TextureView для остальных</string>
     <string name="mobile_settings_renderer_texture_desc">Всегда TextureView. Плавнее всего с анимацией и стеклом плеера, но HDR-видео теряют эффект HDR</string>
     <string name="mobile_settings_renderer_surface_desc">Всегда SurfaceView. Меньше нагружает телефон и сохраняет HDR; Shorts и мини-плеер по-прежнему используют TextureView</string>
     <string name="mobile_settings_solid">Отключить прозрачность</string>
@@ -1133,4 +1145,11 @@
     <string name="mobile_settings_links_some">Включено для адресов: %1$d из %2$d. Нажмите, чтобы добавить остальные</string>
     <string name="mobile_settings_links_off">Выключено. Нажмите и добавьте все адреса. Если ссылки всё ещё открывает приложение YouTube, отключите для него поддерживаемые ссылки</string>
     <string name="mobile_settings_links_choose">Выберите в настройках Android, открывать ли здесь ссылки YouTube из других приложений</string>
+    <string name="voice_offline">Голосовой поиск без интернета</string>
+    <string name="voice_offline_summary">Слушает на этом телефоне, на выбранных языках</string>
+    <string name="voice_offline_note">Включите языки, на которых говорите. Каждый скачивается один раз. После этого микрофон в поиске слушает на этом телефоне, и ваш голос никуда с него не уходит.</string>
+    <string name="voice_offline_mic">Голосовому поиску нужен микрофон</string>
+    <string name="voice_offline_listening">Слушаю…</string>
+    <string name="voice_offline_none">Не удалось разобрать</string>
+    <string name="voice_offline_failed">Не удалось скачать язык. Проверьте подключение.</string>
 </resources>

@@ -34,8 +34,10 @@ import java.util.List;
 public final class SettingsPages {
     public static final String ROOT = "root";
     public static final String GENERAL = "general";
+    public static final String VOICE = "voice"; // MEETUBE(offline voice search)
     public static final String CUSTOMIZE = "customize";
     public static final String CUSTOMIZE_THEME = "customize_theme";
+    public static final String THEMES = "themes"; // MEETUBE(themes)
     public static final String CUSTOMIZE_LISTS = "customize_lists";
     public static final String CUSTOMIZE_PLAYER = "customize_player";
     public static final String CUSTOMIZE_BARS = "customize_bars";
@@ -89,10 +91,14 @@ public final class SettingsPages {
         switch (id) {
             case GENERAL:
                 return AppPages.general(context);
+            case VOICE:
+                return AppPages.voice(context);
             case CUSTOMIZE:
                 return AppPages.customize(context);
             case CUSTOMIZE_THEME:
                 return AppPages.customizeTheme(context);
+            case THEMES:
+                return AppPages.themes(context);
             case CUSTOMIZE_LISTS:
                 return AppPages.customizeLists(context);
             case CUSTOMIZE_PLAYER:
@@ -170,6 +176,9 @@ public final class SettingsPages {
 
         // MEETUBE: no account or coffee rows here - the You tab switches accounts, About thanks.
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_app)));
+        // MEETUBE(profiles): not ic_settings_account, the search takes that one for the account row.
+        rows.add(SettingsRow.action(R.drawable.ic_mobile_account, context.getString(R.string.profiles_title), null,
+                page -> com.newtube.mobile.ui.profiles.ProfilePickerActivity.openFromSettings(page.requireActivity())));
         rows.add(SettingsRow.page(R.drawable.ic_settings_general, context.getString(R.string.mobile_settings_general),
                 context.getString(R.string.mobile_settings_general_summary), GENERAL));
         rows.add(SettingsRow.page(R.drawable.ic_settings_customize, context.getString(R.string.mobile_settings_customize),

@@ -51,8 +51,9 @@ import java.util.Locale;
  * from the Shorts tab ({@link Video#belongsToShorts()}) switches the watch screen into shorts mode:
  * the video fills the screen (the host resizes it), this overlay shows the channel row, title and
  * actions like YouTube's Shorts, and a vertical drag pages to the next / previous short. Tap
- * pauses, double tap likes (with a heart), hold is the player's own 2x. Looping and preloading
- * the next one come from the shared playback controllers.
+ * pauses, double tap likes (with a heart), and a long press is the player's 2x, or hides the
+ * buttons (Settings > Player > Gestures). Looping and preloading the next one come from
+ * the shared playback controllers.
  *
  * <p>Paging follows the finger 1:1 with the neighbour's portrait thumbnail (oar2, preloaded into
  * Glide's memory cache a moment after each short opens) sliding in behind it, as YouTube's pager
@@ -185,6 +186,9 @@ final class ShortsOverlay {
     @Nullable
     private String mPictureUpId;
     private final Runnable mUncover = this::uncover;
+    /** The paged-to short its thumbnail still covers: no real frame was ready for the swipe. */
+    @Nullable
+    private String mThumbCoverId;
     /** Where the peek's frame waits while unused: far off screen, but laid out and drawn. */
     private static final float PARKED = 100_000f;
     private final SeekBar mProgress;
@@ -243,6 +247,7 @@ final class ShortsOverlay {
         addBehindHeart(root.getContext());
         mPeek = root.findViewById(R.id.mobile_shorts_peek);
         mPeekFrame = root.findViewById(R.id.mobile_shorts_peek_video);
+        com.newtube.mobile.player.VideoColors.track(mPeekFrame);
         mPeekFrame.setTranslationY(PARKED);
         mPeekPlayer = new ShortsPeekPlayer(root.getContext(), mPeekFrame, this::onPeekFrame);
         mProgress = root.findViewById(R.id.mobile_shorts_progress);
@@ -429,6 +434,10 @@ final class ShortsOverlay {
             uncover();
             return true;
         }
+        if (mThumbCoverId != null && mThumbCoverId.equals(videoId)) {
+            hidePeek();
+            return true;
+        }
         return false;
     }
 
@@ -509,7 +518,7 @@ final class ShortsOverlay {
                 mOverlay.removeCallbacks(mPreloadNeighbours);
                 mOverlay.postDelayed(mPreloadNeighbours, NEIGHBOUR_PRELOAD_DELAY_MS);
                 pageQueueIfLow();
-                if (mPeek.getVisibility() == View.VISIBLE && mPeekDir == 0) {
+                if (mPeek.getVisibility() == View.VISIBLE && mPeekDir == 0 && !item.videoId.equals(mThumbCoverId)) {
                     mOverlay.removeCallbacks(mHidePeek);
                     mOverlay.postDelayed(mHidePeek, 60); // the host's still has drawn by then
                 }
@@ -840,6 +849,9 @@ final class ShortsOverlay {
         }
         mDragFrom = Float.NaN;
         boolean fling = Math.abs(yVelocity) > FLING_PX_PER_S && Math.signum(yVelocity) == Math.signum(dy);
+        if (dy < 0 && mPeekVideo == null) {
+            pageQueueIfLow(); // MEETUBE(issue #781): a swipe at the queue's end asks again, or it stays the end
+        }
         if (dy == 0 || mPeekVideo == null || !(far || fling)) {
             mVideo.animate().translationY(0f).setDuration(IN_MS).setInterpolator(new DecelerateInterpolator())
                     .withEndAction(this::hidePeek).start();
@@ -931,6 +943,11 @@ final class ShortsOverlay {
         // in for the LAST paged-to short (a swipe inside its open) is not this one: park it.
         boolean frame = mPeekCoverId == null && mPeekVideo != null && mPeekFrame.getTranslationY() != PARKED
                 && needsCover(mPeekVideo.videoId, mPictureUpId);
+        // MEETUBE(shorts swipe): with no real frame the thumbnail stays where it slid in until the video is
+        // up. The host's still took over before, in a box still shaped for the last short: it jumped there,
+        // then back as the video came.
+        mThumbCoverId = !frame && mPeekVideo != null && needsCover(mPeekVideo.videoId, mPictureUpId)
+                ? mPeekVideo.videoId : null;
         com.liskovsoft.smartyoutubetv2.common.misc.NetPath.log("shorts-paged cover=" + (frame ? "peek" : mPictureUpId != null ? "none" : "thumb"));
         mPictureUpId = null;
         mOverlay.removeCallbacks(mUncover);
@@ -947,8 +964,10 @@ final class ShortsOverlay {
         mPendingBind = null;
         if (pending != null) {
             bind(pending);
-            // Its still (or already its video) has been under the frozen frame since the open.
-            hidePeek();
+            if (mThumbCoverId == null || !mThumbCoverId.equals(pending.videoId)) {
+                // Its still (or already its video) has been under the frozen frame since the open.
+                hidePeek();
+            }
         }
     }
 
@@ -1091,7 +1110,10 @@ final class ShortsOverlay {
     /** MEETUBE(shorts): a held short shows only itself - every button and line fades until the finger lifts. */
     void setClean(boolean clean) {
         mChrome.animate().cancel();
-        mChrome.animate().alpha(clean ? 0f : 1f).setDuration(150).start();
+        mChrome.setVisibility(View.VISIBLE);
+        // Gone from the drawing once faded, not only see-through: its glass would go on being blurred (issue #840).
+        mChrome.animate().alpha(clean ? 0f : 1f).setDuration(150)
+                .withEndAction(clean ? () -> mChrome.setVisibility(View.INVISIBLE) : null).start();
     }
 
     private void showChrome(boolean show) {
@@ -1101,6 +1123,7 @@ final class ShortsOverlay {
     }
 
     private void showPeek(int dir) {
+        mThumbCoverId = null;
         mPeekDir = dir;
         mPeekVideo = dir != 0 ? neighbour(dir) : null;
         if (mPeekVideo == null || mPeekVideo.videoId == null) {
@@ -1146,6 +1169,7 @@ final class ShortsOverlay {
     }
 
     private void hidePeek() {
+        mThumbCoverId = null;
         mOverlay.removeCallbacks(mHidePeek);
         mPeekDir = 0;
         mPeekVideo = null;
@@ -1174,10 +1198,15 @@ final class ShortsOverlay {
             return;
         }
         // MEETUBE(issue #227): a Home shelf's queue grows from the Shorts feed; Home itself has no page for it.
-        if (queue.size() == 1) {
-            com.newtube.mobile.ui.common.ShortsFeedTail.arm(); // a lone short (a /shorts/ link): the feed follows it
+        if (com.newtube.mobile.ui.common.ShortsFeedTail.extend()) {
+            return;
         }
-        if (!com.newtube.mobile.ui.common.ShortsFeedTail.extend() && last != mPagedFrom) {
+        // Nothing after this one: a lone short (a /shorts/ link), or MEETUBE(issue #781) a list that ran out
+        // (a channel's, a search's, a page that failed). The feed follows it; not after a list of downloads.
+        if (queue.size() == 1 || (last.equals(mCurrent) && !last.isLocal())) {
+            com.newtube.mobile.ui.common.ShortsFeedTail.arm();
+            com.newtube.mobile.ui.common.ShortsFeedTail.extend();
+        } else if (last != mPagedFrom) {
             mPagedFrom = last; // one request per page
             BrowsePresenter.instance(mOverlay.getContext().getApplicationContext()).onScrollEnd(last);
         }

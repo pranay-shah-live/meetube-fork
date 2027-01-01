@@ -129,6 +129,7 @@ public final class Tiles {
     static final int SHEET_GLASS = 64;
     static final int SHEET_AMOLED = 65;
     static final int SHEET_MIST = 66;
+    static final int SHEET_LIQUID = 83;
     /** The seek bar tapped ahead of the dot: a ripple where the finger lands and a buzz either side. */
     static final int FX_SEEK_TAP = 67;
     // MEETUBE(issue #409): a phone buzzing, one to three waves a side for Light, Medium, Strong.
@@ -150,6 +151,8 @@ public final class Tiles {
     static final int NEW_RING_ACCENT = 78;
     static final int NEW_RING_RAINBOW = 79;
     static final int SOLID = 82;
+    /** MEETUBE(themes): the option's value is a theme's id; its picture is a phone in it. */
+    static final int LOOK = 84;
     // MeeTube's own pictures MeeTune's same switches show.
     public static final int SEARCH_GLOW = FX_SEARCH;
     public static final int TYPING_GLOW = FX_TYPING;
@@ -292,9 +295,15 @@ public final class Tiles {
         row.custom = (parent, page) -> {
             LinearLayout root = (LinearLayout) tiles.create(parent, page);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(parent.getContext(), 150));
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
             params.topMargin = dp(parent.getContext(), 14);
             root.addView(HomeEffect.preview(parent.getContext()), params);
+            if (!com.newtube.mobile.ui.common.BatterySaver.animationsEnabled(parent.getContext())) {
+                TextView why = (TextView) android.view.LayoutInflater.from(parent.getContext())
+                        .inflate(R.layout.item_mobile_settings_note, root, false);
+                why.setText(R.string.mobile_settings_home_effect_still);
+                root.addView(why);
+            }
             return root;
         };
         return row;
@@ -349,7 +358,10 @@ public final class Tiles {
             int picturePad = dp(context, pictures[i] == SPLASH ? 0 : own ? 14 : pictures[i] >= GLOW_WHITE ? 6 : 8);
             picture.setPadding(picturePad, picturePad, picturePad, picturePad);
             picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            Drawable drawable = own ? ContextCompat.getDrawable(context, option.icon) : new Picture(context, pictures[i]);
+            Drawable drawable = own ? ContextCompat.getDrawable(context, option.icon)
+                    : pictures[i] == LOOK ? new com.newtube.mobile.ui.common.LookArt.Tile(
+                            com.newtube.mobile.ui.common.Look.find(context, (String) option.value), dp(context, 1))
+                    : new Picture(context, pictures[i]);
             picture.setImageDrawable(drawable);
             if (pictures[i] == LOADER) {
                 GradientDrawable stage = new GradientDrawable();
@@ -955,7 +967,8 @@ public final class Tiles {
             switch (mKind) {
                 case SHEET_GLASS:
                 case SHEET_AMOLED:
-                case SHEET_MIST: {
+                case SHEET_MIST:
+                case SHEET_LIQUID: {
                     boolean dark = mScreen != 0xFFFFFFFF;
                     float corner = h * 0.14f;
                     float pw = Math.min(w, h * 1.5f);
@@ -972,6 +985,7 @@ public final class Tiles {
                     RectF sheet = new RectF(page.left, page.top + h * 0.42f, page.right, page.bottom + corner);
                     int fill = mKind == SHEET_AMOLED ? (dark ? 0xFF000000 : 0xFFFFFFFF)
                             : mKind == SHEET_MIST ? (dark ? 0xB84A4D52 : 0xC8F1F3F6)
+                            : mKind == SHEET_LIQUID ? (dark ? 0x66000000 : 0x8CFFFFFF)
                             : (dark ? 0xA6000000 : 0xC8FFFFFF);
                     mPaint.setColor(fill);
                     canvas.drawRoundRect(sheet, corner, corner, mPaint);
@@ -987,8 +1001,9 @@ public final class Tiles {
                     }
                     if (mKind != SHEET_AMOLED) { // the glass's rim
                         mPaint.setStyle(Paint.Style.STROKE);
-                        mPaint.setStrokeWidth(Math.max(1f, h * 0.015f));
-                        mPaint.setColor(dark ? 0x3DFFFFFF : 0x1F000000);
+                        boolean liquid = mKind == SHEET_LIQUID; // a thick, lit edge
+                        mPaint.setStrokeWidth(Math.max(1f, h * (liquid ? 0.04f : 0.015f)));
+                        mPaint.setColor(liquid ? (dark ? 0x80FFFFFF : 0xE6FFFFFF) : dark ? 0x3DFFFFFF : 0x1F000000);
                         canvas.drawRoundRect(sheet, corner, corner, mPaint);
                         mPaint.setStyle(Paint.Style.FILL);
                     }

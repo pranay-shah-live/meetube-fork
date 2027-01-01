@@ -279,7 +279,7 @@
 
     </LinearLayout>
 
-    <LinearLayout
+    <com.newtube.mobile.ui.playback.LandColumn
         android:id="@+id/meetune_player_controls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -619,6 +619,21 @@
                 android:fontFeatureSettings="tnum"
                 android:textColor="#B3FFFFFF"
                 android:textSize="13sp" />
+
+            <!-- Enhance sound is on: faint, glowing in the cover's colour. -->
+            <TextView
+                android:id="@+id/meetune_player_enhance"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:alpha="0.6"
+                android:letterSpacing="0.06"
+                android:maxLines="1"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="10sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/meetune_player_remaining"
@@ -1002,6 +1017,6 @@
         </LinearLayout>
 
 
-    </LinearLayout>
+    </com.newtube.mobile.ui.playback.LandColumn>
 
 </FrameLayout>

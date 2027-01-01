@@ -47,6 +47,13 @@ public final class DownloadMenu {
                             openFolder(context, item);
                         }));
             }
+            if (!item.song) { // MEETUBE(issue #803): other quality, captions or part
+                dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_download_again),
+                        optionItem -> {
+                            dialog.closeDialog();
+                            DownloadPicker.showAgain(context, item);
+                        }));
+            }
         }
         if (PartialPlay.canPlay(context, item)) { // MEETUBE(issue #619)
             dialog.appendSingleButton(UiOptionItem.from(context.getString(R.string.mobile_download_play_part),
@@ -136,7 +143,7 @@ public final class DownloadMenu {
     public static List<DownloadItem> deletable(Context context) {
         List<DownloadItem> items = new ArrayList<>();
         for (DownloadItem item : DownloadRegistry.instance(context).items()) {
-            if (!item.song && !item.isActive()) items.add(item);
+            if (!item.song && !item.isActive() && DownloadRegistry.visible(item)) items.add(item);
         }
         return items;
     }
@@ -154,11 +161,48 @@ public final class DownloadMenu {
                 .show();
     }
 
+    /** What Cancel all stops: every download still to finish, but MeeTune's songs (not on this page). */
+    public static List<DownloadItem> cancellable(Context context) {
+        List<DownloadItem> items = new ArrayList<>();
+        for (DownloadItem item : DownloadRegistry.instance(context).items()) {
+            if (!item.song && (item.isActive() || item.isPaused()) && DownloadRegistry.visible(item)) items.add(item);
+        }
+        return items;
+    }
+
+    public static void confirmCancelAll(Context context) {
+        List<DownloadItem> items = cancellable(context);
+        Context app = context.getApplicationContext();
+        String body = context.getString(R.string.mobile_download_cancel_all_body);
+        if (SmartOffline.owns(context, items)) {
+            body += "\n\n" + context.getString(R.string.mobile_download_cancel_all_smart);
+        }
+        new MaterialAlertDialogBuilder(context, R.style.MobileAlertDialog)
+                .setTitle(context.getString(R.string.mobile_download_cancel_all_title, items.size()))
+                .setMessage(body)
+                .setPositiveButton(R.string.meetune_cancel_all, (d, which) -> new Thread(() -> {
+                    if (SmartOffline.owns(app, cancellable(app))) SmartOffline.hold(app); // first, so it adds no more
+                    for (DownloadItem item : cancellable(app)) {
+                        if (item.isActive()) MobileDownloadService.cancel(app, item);
+                        else delete(app, item);
+                    }
+                }, "CancelAllDownloads").start())
+                .setNegativeButton(R.string.mobile_download_cancel_all_keep, null)
+                .show();
+    }
+
     public static void delete(Context context, DownloadItem item) {
         DownloadStorage storage = new DownloadStorage(context);
         storage.delete(item.outputUri);
-        DownloadSubtitles.delete(context, item.videoId);
-        DownloadDescription.delete(context, item.videoId);
+        // Another copy of the video still needs what they share.
+        boolean lastCopy = true, ownSubtitles = true;
+        for (DownloadItem other : DownloadRegistry.instance(context).items()) {
+            if (other == item || !other.videoId.equals(item.videoId)) continue;
+            lastCopy = false;
+            ownSubtitles &= !DownloadSubtitles.key(other).equals(DownloadSubtitles.key(item));
+        }
+        if (ownSubtitles) DownloadSubtitles.delete(context, DownloadSubtitles.key(item));
+        if (lastCopy) DownloadDescription.delete(context, item.videoId);
         if (item.thumbPath != null) {
             //noinspection ResultOfMethodCallIgnored
             new File(item.thumbPath).delete();

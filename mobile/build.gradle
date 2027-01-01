@@ -289,10 +289,10 @@ android {
     // AppCompat, media3) carry ~80 more, whose strings would sit next to English app text anyway.
     // A new translation adds its locale here.
     androidResources {
-        localeFilters += ['en', 'ar', 'az', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'es', 'et', 'fa-rIR',
+        localeFilters += ['en', 'ar', 'az', 'bg', 'bn', 'ca', 'cs', 'da', 'de', 'el', 'es', 'et', 'fa-rIR',
                 'fi', 'fr', 'gl-rES', 'he', 'hi', 'hr', 'hu', 'hy', 'in', 'it', 'iw', 'ja', 'ko', 'lt',
                 'lv', 'mo', 'nb', 'nl', 'pl', 'pt', 'pt-rBR', 'pt-rPT', 'ro', 'ru', 'sk', 'sl', 'sq',
-                'sr', 'sv', 'te', 'th', 'tr', 'uk', 'vi', 'zh', 'zh-rCN', 'zh-rTW']
+                'sr', 'sv', 'ta', 'te', 'th', 'tr', 'uk', 'vi', 'zh', 'zh-rCN', 'zh-rTW']
     }
 
     lint {
@@ -334,10 +334,10 @@ android {
             // 1.0.0 -> 10000, 1.0.1 -> 10001, 1.1.0 -> 10100, 2.0.0 -> 20000.
             // MEETUBE: every release has a code name after its number (Settings > About, App info);
             // APK files and the update manifest use the number alone.
-            versionCode 30900
+            versionCode 30908
             // Telegram betas (tools/telegram_beta.py) pass -PbetaVersion=3.6.5.N: same versionCode,
             // so a beta installs over the release and the next release updates it.
-            versionName project.findProperty('betaVersion') ? "${project.betaVersion} Beta" : "3.9.0 Fork"
+            versionName project.findProperty('betaVersion') ? "${project.betaVersion} Beta" : "3.9.8 Fork"
         }
     }
 }
@@ -410,7 +410,9 @@ dependencies {
     implementation 'androidx.dynamicanimation:dynamicanimation:1.1.0'
     // MEETUBE(back peek): Material brings 1.5.0, where a settings page swiped back too quickly stayed
     // on screen for good: its slide ended before it was ready to start. Fixed in 1.5.1.
-    implementation 'androidx.transition:transition:1.5.1'
+    // 1.6.0 fixes TransitionSet.resume() running off its own list: a page opened while the last one was
+    // still sliding away cancels that slide mid loop, and the app crashed.
+    implementation 'androidx.transition:transition:1.6.0'
 
     implementation 'com.github.bumptech.glide:glide:' + glideVersion
     implementation 'com.github.bumptech.glide:annotations:' + glideVersion

@@ -48,7 +48,12 @@ public final class SmartOffline {
     private static final String KEY_BATCH = "so_batch";
     private static final String KEY_DONE = "so_done";
     private static final String KEY_STATUS = "so_status";
+    /** Cancel all was tapped: no new batch by itself until the user asks for one. */
+    private static final String KEY_HELD = "so_held";
     private static final int MAX_PAGES = 10;
+    private static volatile boolean sBuilding;
+    /** Counts the Cancel alls, so a batch being built sees one and stops adding. */
+    private static final java.util.concurrent.atomic.AtomicInteger sCancels = new java.util.concurrent.atomic.AtomicInteger();
     public static final int[] SIZES = {50, 100, 200, 500};
     public static final int[] LIMITS_GB = {1, 2, 5, 10, 20, 0};
 
@@ -62,7 +67,7 @@ public final class SmartOffline {
     }
 
     public static void setEnabled(Context context, boolean on) {
-        prefs(context).edit().putBoolean("so_on", on).apply();
+        prefs(context).edit().putBoolean("so_on", on).remove(KEY_HELD).apply();
         if (on) {
             fill(context, false);
         } else {
@@ -237,6 +242,11 @@ public final class SmartOffline {
      * waits for the night hours and the charger when those are set (#635).
      */
     public static void fill(Context context, boolean fresh) {
+        if (fresh) {
+            prefs(context).edit().remove(KEY_HELD).apply();
+        } else if (prefs(context).getBoolean(KEY_HELD, false)) {
+            return;
+        }
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE,
                 new OneTimeWorkRequest.Builder(Job.class)
                         .setInputData(new Data.Builder().putBoolean(FRESH, fresh).build())
@@ -249,6 +259,27 @@ public final class SmartOffline {
                                 .setRequiresCharging(!fresh && charging(context))
                                 .build())
                         .build());
+    }
+
+    /** Whether cancelling {@code items} cuts a batch short: one is being built, or they are part of it. */
+    static boolean owns(Context context, List<DownloadItem> items) {
+        if (!enabled(context)) return false;
+        if (sBuilding) return true;
+        Set<String> batch = new HashSet<>(batch(context));
+        for (DownloadItem item : items) {
+            if (batch.contains("s" + item.id) || batch.contains("v" + item.id)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Cancel all: the batch being built stops, and no other follows by itself. Cancelled items count as
+     * dismissed, so the next app start would have downloaded a whole new batch.
+     */
+    static void hold(Context context) {
+        prefs(context).edit().putBoolean(KEY_HELD, true).apply();
+        sCancels.incrementAndGet();
+        WorkManager.getInstance(context).cancelUniqueWork(WORK);
     }
 
     /** The app came to the front: a used-up batch is followed by the next one. Off the main thread. */
@@ -269,7 +300,7 @@ public final class SmartOffline {
         List<Video> cards = new ArrayList<>();
         for (String entry : batch) {
             DownloadItem item = done.contains(entry) ? null : registry.find(entry.substring(1));
-            if (item != null && item.isDone()) {
+            if (item != null && item.isDone() && DownloadRegistry.visible(item)) {
                 cards.add(DownloadsBridge.instance(context).videoFor(item));
             }
         }
@@ -306,19 +337,24 @@ public final class SmartOffline {
 
     /** One fill: a new batch, saved in feed order, if this one is used up or {@code fresh}. */
     private static void build(Context context, boolean fresh) {
-        if (!enabled(context)) return;
+        int cancels = sCancels.get();
+        if (!enabled(context) || com.newtube.mobile.Profiles.hidesBackgroundWork()) return;
         int[] progress = progress(context);
         if (!fresh && progress[0] > 0) return; // no refresh until the batch is used up
         // Each picked feed, in this order, with its share of the batch; what one can't fill goes to the next.
         ContentService content = YouTubeServiceManager.instance().getContentService();
         int size = size(context);
         List<Map<String, Boolean>> feeds = new ArrayList<>(); // each: video id -> is a Short, feed order
-        if (home(context)) feeds.add(feed(content, false, 2 * size));
-        if (subscriptions(context)) feeds.add(feed(content, false, 2 * size, SUBSCRIPTIONS));
+        boolean shorts = shorts(context) && !com.newtube.mobile.Profiles.hidesShorts();
+        if (shorts) feeds.add(feed(content, true, 2 * size)); // first: most of the batch, and small files
+        // MEETUBE(profiles): no feed the profile goes without; approved only, Home is its subscriptions
+        boolean onlySubs = com.newtube.mobile.Profiles.isApprovedOnly() && home(context);
+        if (home(context) && !onlySubs && !com.newtube.mobile.Profiles.hidesHomeFeed()) feeds.add(feed(content, false, 2 * size));
+        if (onlySubs || subscriptions(context)) feeds.add(feed(content, false, 2 * size, SUBSCRIPTIONS));
+        int firstPlaylist = feeds.size();
         for (String playlistId : playlists(context).keySet()) {
             feeds.add(feed(content, false, 2 * size, playlistId));
         }
-        if (shorts(context)) feeds.add(feed(content, true, 2 * size));
         boolean any = false;
         for (Map<String, Boolean> feed : feeds) any |= !feed.isEmpty();
         if (!any) return; // offline, signed out or nothing picked: keep the old batch
@@ -327,25 +363,33 @@ public final class SmartOffline {
         long limit = limitGb(context) * 1_000_000_000L;
         long bytes = 0;
         boolean limited = false;
+        int maxShorts = shorts ? shortsShare(size, feeds.size() > 1) : 0;
+        int shortsTaken = 0;
         List<String> batch = new ArrayList<>();
         Set<String> tried = new HashSet<>(); // dedupe across feeds
+        pick:
         for (int f = 0; f < feeds.size() && !limited; f++) {
-            int share = (size - batch.size()) / (feeds.size() - f);
+            int share = shorts && f == 0 ? maxShorts : (size - batch.size()) / (feeds.size() - f);
             int taken = 0;
             for (Map.Entry<String, Boolean> candidate : feeds.get(f).entrySet()) {
                 if (taken >= share) break;
-                boolean isShort = candidate.getValue();
                 String videoId = candidate.getKey();
                 if (!tried.add(videoId) || registry.findDone(videoId, DownloadOption.KIND_VIDEO) != null
                         || registry.findActive(videoId) != null || registry.hasFailed(videoId)) {
                     continue; // already here or on its way: no format request for it
                 }
+                if (candidate.getValue() && f < firstPlaylist && shortsTaken >= maxShorts) continue; // no request for it either
                 try {
                     MediaItemFormatInfo info = YouTubeMediaItemService.instance().getFormatInfo(videoId);
                     if (info == null || info.isUnplayable()) continue;
-                    DownloadOption option = atMost(DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats(),
-                            com.newtube.mobile.player.VideoCodec.forDownloads(context)),
-                            isShort ? shortsQuality(context) : videoQuality(context));
+                    List<DownloadOption> options = DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats(),
+                            com.newtube.mobile.player.VideoCodec.forDownloads(context));
+                    // Home and Subscriptions don't mark every Short they hold
+                    boolean isShort = candidate.getValue() || looksShort(options, info.getLengthSeconds());
+                    // Home's and Subscriptions' Shorts only make up for what the Shorts feed lacked; a
+                    // picked playlist is saved as it is.
+                    if (isShort && f < firstPlaylist && shortsTaken >= maxShorts) continue;
+                    DownloadOption option = atMost(options, isShort ? shortsQuality(context) : videoQuality(context));
                     if (option == null) continue; // nothing at or under the maximum: skipped
                     long optionBytes = Math.max(0, option.totalBytes);
                     if (limit > 0 && bytes + optionBytes > limit) {
@@ -354,11 +398,14 @@ public final class SmartOffline {
                     }
                     DownloadItem item = DownloadItem.create(videoId, info.getTitle() != null ? info.getTitle() : videoId,
                             info.getAuthor(), "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg", option);
+                    item.isShort = isShort;
+                    if (sCancels.get() != cancels) break pick; // Cancel all, while this one's formats loaded
                     registry.add(item);
                     DownloadDescription.save(context, videoId, info.getDescription());
                     batch.add((isShort ? "s" : "v") + item.id);
                     bytes += optionBytes;
                     taken++;
+                    if (isShort) shortsTaken++;
                 } catch (Exception e) {
                     Log.w(TAG, videoId + ": " + e);
                 }
@@ -407,7 +454,8 @@ public final class SmartOffline {
                     last = group;
                     for (MediaItem item : group.getMediaItems()) {
                         String id = item.getVideoId();
-                        if (id != null && !item.isLive() && !item.isUpcoming() && !wanted.containsKey(id)) {
+                        if (id != null && !item.isLive() && !item.isUpcoming() && !wanted.containsKey(id)
+                                && !com.liskovsoft.smartyoutubetv2.common.misc.ProfileLimits.hides(Video.from(item), -1)) {
                             wanted.put(id, shorts || item.isShorts());
                         }
                     }
@@ -433,6 +481,23 @@ public final class SmartOffline {
         return best;
     }
 
+    /** How many of a batch are Shorts: 35 of 50 next to other sources, all of it when they are the only one. */
+    static int shortsShare(int size, boolean otherSources) {
+        return otherSources ? size * 7 / 10 : size;
+    }
+
+    /** Portrait and 3 minutes or less, as {@link DownloadsBridge#isShort} tells from a finished file. */
+    static boolean looksShort(List<DownloadOption> options, String lengthSeconds) {
+        int seconds = com.liskovsoft.sharedutils.helpers.Helpers.parseInt(lengthSeconds);
+        if (seconds <= 0 || seconds > 180) return false;
+        for (DownloadOption option : options) {
+            if (option.video != null && option.video.getWidth() > 0) {
+                return option.video.getHeight() > option.video.getWidth();
+            }
+        }
+        return false;
+    }
+
     private static int side(DownloadOption option) {
         int width = option.video != null ? option.video.getWidth() : 0;
         return width > 0 ? Math.min(width, option.height) : option.height;
@@ -456,7 +521,12 @@ public final class SmartOffline {
                 fill(getApplicationContext(), false); // Wi-Fi or the charger came after the night: next night
                 return Result.success();
             }
-            build(getApplicationContext(), fresh);
+            sBuilding = true;
+            try {
+                build(getApplicationContext(), fresh);
+            } finally {
+                sBuilding = false;
+            }
             MobileDownloadService.startOrDrain(getApplicationContext(), this::isStopped);
             return Result.success();
         }

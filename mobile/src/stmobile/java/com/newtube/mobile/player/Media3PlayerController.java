@@ -155,10 +155,39 @@ public class Media3PlayerController implements Player.Listener {
      */
     private float mUserVolume = AudioEffects.FULL_VOLUME;
     private float mLoudnessGain = 1f;
+    /** MEETUNE(loudness): the player's knob whose trim levels a song before Wide's limiter; null: none. */
+    @Nullable
+    private BassSwap mKnob;
+    /** This song is levelled by {@link #mKnob}, not by the volume. Decided as it starts, so it never jumps. */
+    private boolean mTrimmed;
+    @Nullable
+    private Format mLoudnessFormat;
+    /** Headphones in or out: the phone's speaker plays songs as loud as they are. */
+    private final android.media.AudioDeviceCallback mOutputs = new android.media.AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] added) {
+            changed();
+        }
+
+        @Override
+        public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] removed) {
+            changed();
+        }
+
+        private void changed() {
+            mOutputHandler.removeCallbacksAndMessages(null);
+            for (long delay : new long[] {0, 500}) { // the route may follow the device a moment later
+                mOutputHandler.postDelayed(() -> applyLoudness(), delay);
+            }
+        }
+    };
+    private final Handler mOutputHandler = new Handler(Looper.getMainLooper());
     /** MEETUBE(voice-over): the original sound's level under a Yandex voice translation (1 = untouched). */
     private float mOriginalGain = 1f;
     /** MEETUNE(crossfade): 0..1 over the user's volume while a song fades in; 1 otherwise. */
     private float mFadeGain = 1f;
+    /** MEETUBE(mini close): 0..1 over everything else while the mini player is dragged away or leaves; 1 otherwise. */
+    private float mCardGain = 1f;
     /** The crossfade drives {@link #mFadeGain} (it set it below 1): song-change fades stay out of its way. */
     private boolean mExternalFade;
     /**
@@ -582,7 +611,7 @@ public class Media3PlayerController implements Player.Listener {
 
     public void openHlsUrl(String hlsPlaylistUrl) {
         mReadinessAnswer = null;
-        openMediaSource(mMediaSourceFactory.fromHlsPlaylist(hlsPlaylistUrl), "hls");
+        openMediaSource(mMediaSourceFactory.fromHlsPlaylist(hlsPlaylistUrl, null, pickedVoice()), "hls");
     }
 
     public void openUrlList(List<String> urlList) {
@@ -619,7 +648,12 @@ public class Media3PlayerController implements Player.Listener {
     public void openHlsVod(MediaItemFormatInfo formatInfo) {
         mReadinessAnswer = formatInfo;
         openMediaSource(mMediaSourceFactory.fromHlsPlaylist(formatInfo.getHlsManifestUrl(),
-                ReadinessGate.forAnswer(formatInfo)), "hls-vod");
+                ReadinessGate.forAnswer(formatInfo), pickedVoice()), "hls-vod");
+    }
+
+    @Nullable
+    private String pickedVoice() {
+        return mTrackAdapter != null ? mTrackAdapter.pickedAudioLanguage() : null;
     }
 
     /** NEWTUBE(readiness): the answer's progressive formats, behind its readiness gate. */
@@ -880,6 +914,14 @@ public class Media3PlayerController implements Player.Listener {
             NetPath.log(NetPath.context() + " wall-swap cancelled video=" + session.videoId);
             session.fail();
         }
+    }
+
+    /** MEETUBE(issue #845): the next open resumes here, over OkHttp: a new connection, not Cronet's slow one. */
+    public void leaveSlowRoute() {
+        noteRecoveryResume();
+        Media3SourceFactory.markCronetBypass(NetPath.networkId(mContext), "slow-media", "long-stall");
+        // Already on OkHttp the reload would take the same slow connection again. Closing one writes to it: not here.
+        new Thread(com.liskovsoft.sharedutils.okhttp.OkHttpManager::evictConnections, "LeaveSlowRoute").start();
     }
 
     private void noteRecoveryResume() {
@@ -1277,8 +1319,16 @@ public class Media3PlayerController implements Player.Listener {
     // Wiring
     // ---------------------------------------------------------------------------------
 
-    public void setPlayer(ExoPlayer player) {
+    public void setPlayer(ExoPlayer player, @Nullable BassSwap knob) {
         mPlayer = player;
+        mKnob = knob;
+        mTrimmed = false;
+        mLoudnessFormat = null;
+        android.media.AudioManager audio = audioManager();
+        if (audio != null) {
+            audio.unregisterAudioDeviceCallback(mOutputs);
+            audio.registerAudioDeviceCallback(mOutputs, mOutputHandler);
+        }
         sCurrent = this;
         mKeepCodecSuspended = false; // a new player starts with its builder's foreground mode
         mUserVolume = com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateController
@@ -1333,7 +1383,8 @@ public class Media3PlayerController implements Player.Listener {
         FormatItem tempVideo = playerData.getTempVideoFormat();
         selectFormat(tempVideo != null ? tempVideo : playerData.getFormat(FormatItem.TYPE_VIDEO));
         selectFormat(playerData.getStoredAudioPreference()); // never a stored language pick (#52)
-        selectFormat(playerData.getFormat(FormatItem.TYPE_SUBTITLE));
+        FormatItem tempSubtitle = playerData.getTempSubtitleFormat();
+        selectFormat(tempSubtitle != null ? tempSubtitle : playerData.getFormat(FormatItem.TYPE_SUBTITLE));
     }
 
     public Media3SourceFactory getMediaSourceFactory() {
@@ -1351,6 +1402,10 @@ public class Media3PlayerController implements Player.Listener {
 
         stopSwitchFade();
         mPendingOpen = null;
+        mOutputHandler.removeCallbacksAndMessages(null);
+        if (audioManager() != null) {
+            audioManager().unregisterAudioDeviceCallback(mOutputs);
+        }
         if (mPlayer != null) {
             if (mPlayer.isPlaying()) {
                 UsageStats.playing(false, MeeTune.isMusic(getVideo())); // MEETUBE(stats): listener is removed before stop
@@ -1482,6 +1537,11 @@ public class Media3PlayerController implements Player.Listener {
         return mTrackAdapter != null ? mTrackAdapter.getFormats(TrackSelectorManager.RENDERER_INDEX_SUBTITLE) : null;
     }
 
+    @androidx.annotation.Nullable
+    public FormatItem getCaptionFormatIn(String code) {
+        return mTrackAdapter != null ? mTrackAdapter.captionFormatIn(code) : null;
+    }
+
     /** MEETUBE(issue #388): Wi-Fi <-> mobile data mid-video; on main, from MeteredNetworkMonitor. */
     static void onNetworkKindChanged() {
         Media3PlayerController current = sCurrent;
@@ -1610,10 +1670,15 @@ public class Media3PlayerController implements Player.Listener {
     }
 
     public static boolean isHdrDisplay(android.content.Context context) {
+        android.view.Display display = defaultDisplay(context);
+        return android.os.Build.VERSION.SDK_INT >= 26 && display != null && display.isHdr();
+    }
+
+    @Nullable
+    static android.view.Display defaultDisplay(android.content.Context context) {
         android.hardware.display.DisplayManager displays = (android.hardware.display.DisplayManager)
                 context.getSystemService(android.content.Context.DISPLAY_SERVICE);
-        android.view.Display display = displays != null ? displays.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
-        return android.os.Build.VERSION.SDK_INT >= 26 && display != null && display.isHdr();
+        return displays != null ? displays.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
     }
 
     /**
@@ -1777,7 +1842,7 @@ public class Media3PlayerController implements Player.Listener {
     /** MEETUNE(crossfade): a fade over the user's volume, which stays as set ({@link #getVolume}). */
     /** MEETUNE(crossfade): the volume before any fade (the user's, times loudness), for the tail to match. */
     public float getBaseVolume() {
-        return Math.min(mUserVolume, 1f) * mLoudnessGain;
+        return Math.min(mUserVolume, 1f) * (mTrimmed ? 1f : mLoudnessGain);
     }
 
     public void setFadeGain(float gain) {
@@ -1795,17 +1860,31 @@ public class Media3PlayerController implements Player.Listener {
             mPlayer.setVolume(playerVolume());
         }
         if (mAudioEffects != null) {
-            mAudioEffects.setFade(mFadeGain);
+            // The crossfade's two songs share the boost: it stays up, and their volumes make the blend.
+            mAudioEffects.setFade(mExternalFade ? mCardGain : mFadeGain * mCardGain);
         }
+    }
+
+    /** MEETUBE(mini close): apart from the user's volume and the crossfade's fade, so putting back 1 restores both. */
+    public void setCardGain(float gain) {
+        mCardGain = Math.max(0f, Math.min(1f, gain));
+        applyFadeGain(mFadeGain);
+    }
+
+    public float getCardGain() {
+        return mCardGain;
     }
 
     /**
      * media3's volume: the user's (at most 1, the session effect boosts past it) times loudness.
      * MEETUNE(crossfade, issue #444): a fade comes off the boost first ({@link AudioEffects#setFade}),
-     * then this - the first two thirds of a fade only take the boost down.
+     * then this - the first two thirds of a fade only take the boost down. Not in a crossfade, whose
+     * outgoing song plays under the same boost.
      */
     private float playerVolume() {
-        return Math.min(mUserVolume * mFadeGain, 1f) * mLoudnessGain * mOriginalGain;
+        float volume = mExternalFade ? Math.min(mUserVolume * mCardGain, 1f) * mFadeGain
+                : Math.min(mUserVolume * mFadeGain * mCardGain, 1f);
+        return volume * (mTrimmed ? 1f : mLoudnessGain) * mOriginalGain;
     }
 
     /** MEETUBE(voice-over): turns the original sound down under the translated voice; 1 restores it. */
@@ -1834,24 +1913,67 @@ public class Media3PlayerController implements Player.Listener {
      * video, a dub or a stable-volume variant each get their own value.
      */
     private void updateLoudnessGain(@Nullable Format audio) {
+        if (audio == null) { // a new video or song
+            if (mKnob != null) { // MEETUNE: Enhance sound listens afresh
+                mKnob.setEnhance(0f, 0f, 1f);
+                mKnob.setHeard(null);
+            }
+            // ponytail: Wide picked mid-song is levelled after its limiter until the next song.
+            mTrimmed = mKnob != null && MeeTune.isMusic(getVideo())
+                    && com.newtube.mobile.ui.meetune.MeeTuneSpatial.isWide(mContext)
+                    && !AudioPreferences.isStableVolumeEnabled(mContext);
+        }
+        mLoudnessFormat = audio;
+        applyLoudness();
+    }
+
+    @Nullable
+    private android.media.AudioManager audioManager() {
+        return (android.media.AudioManager) mContext.getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    /** The most a song is turned down only to give Wide's limiter room (3 dB). */
+    private static final float WIDE_ROOM = 0.7f;
+
+    /**
+     * A MeeTune song's gain. {@code known}: its level matching, null when its loudness is not known (a file
+     * on the phone). {@code match}: songs are to be matched here (the setting is on, not the phone's speaker).
+     */
+    static float songGain(@Nullable Float known, boolean match, boolean wide) {
+        if (match && known != null) return known;
+        return wide ? Math.max(known != null ? known : 0f, WIDE_ROOM) : 1f;
+    }
+
+    private void applyLoudness() {
         if (mPlayer == null) {
             return;
         }
 
+        Format audio = mLoudnessFormat;
+        if (audio != null && audio.channelCount != Format.NO_VALUE && audio.channelCount != 2) {
+            mTrimmed = false; // Wide passes anything but stereo through, trim and all: match it by the volume
+        }
         Video video = getVideo();
         AudioLoudness loudness = video != null ? video.loudness : null;
         Float db = null;
         float gain = 1f;
-        if (loudness != null && PlayerTweaksData.instance(mContext).isPlayerAutoVolumeEnabled()
-                && (!MeeTune.isMusic(video) || MeeTune.loudness(mContext))) {
+        boolean music = MeeTune.isMusic(video);
+        boolean match = PlayerTweaksData.instance(mContext).isPlayerAutoVolumeEnabled();
+        if (loudness != null && (match || music)) {
             db = audio != null ? loudness.dbFor(audio.id, audio.label, audio.language) : loudness.getTrackDb();
             gain = AudioLoudness.gain(db);
         }
-        if (gain != mLoudnessGain) {
+        if (music) {
+            gain = songGain(db != null ? gain : null, match && MeeTune.loudness(mContext)
+                    && com.newtube.mobile.ui.playback.MeeTunePlayerSkin.output(audioManager()) != null, mTrimmed);
+        }
+        float trim = mTrimmed ? gain : 1f;
+        if (gain != mLoudnessGain || mKnob != null && mKnob.getTrim() != trim) {
             mLoudnessGain = gain;
-            mPlayer.setVolume(mUserVolume * mLoudnessGain * mFadeGain);
+            if (mKnob != null) mKnob.setTrim(trim);
+            mPlayer.setVolume(playerVolume());
             NetPath.log("loudness video=" + getVideoId() + " format=" + (audio != null ? audio.id : "track") + " db=" + db
-                    + " gain=" + gain);
+                    + " gain=" + gain + (mTrimmed ? " before Wide" : ""));
         }
     }
 
@@ -2039,6 +2161,9 @@ public class Media3PlayerController implements Player.Listener {
                 && mResumeSnap.onSeekDiscontinuity(newPosition.positionMs)) {
             NetPath.log(NetPath.context() + " resume-seek cancelled reason=other-seek to="
                     + newPosition.positionMs);
+        }
+        if (reason == Player.DISCONTINUITY_REASON_SILENCE_SKIP) {
+            DiscordPresence.update(mContext, this); // MEETUNE(skip silence): its bar runs on the clock
         }
         if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
             if (mNextPreloader != null) {

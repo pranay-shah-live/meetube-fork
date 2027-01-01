@@ -156,6 +156,7 @@
   <string name="card_title_lines_num">Liczba wierszy tytułu karty</string>
   <string name="card_auto_scrolled_title">Automatycznie przewijaj przycięty tytuł</string>
   <string name="share_link">Udostępnij link</string>
+  <string name="open_in_youtube">Otwórz w YouTube</string>
   <string name="share_qr_link">Udostępnij link (kod QR)</string>
   <string name="subscribe_to_channel">Subskrybuj Kanał</string>
   <string name="wait_data_loading">Proszę czekać, trwa ładowanie danych…</string>
@@ -785,4 +786,8 @@
     <item quantity="many">%s sekund</item>
     <item quantity="other">%s sekundy</item>
   </plurals>
+  <string name="subscribe_on_phone">Subskrybuj na tym telefonie</string>
+  <string name="unsubscribe_on_phone">Anuluj subskrypcję na tym telefonie</string>
+  <string name="subscribed_on_phone">%1$s jest w Twoich subskrypcjach na tym telefonie</string>
+  <string name="unsubscribed_on_phone">Usunięto z tego telefonu: %1$s</string>
 </resources>

@@ -132,6 +132,48 @@ public class Media3TrackAdapterAudioTest {
         assertEquals("251", playing[1]); // the best original track, not the first one listed
     }
 
+    /** An original in Opus 251 and one AAC track, beside a dub; {@code playing} is the group media3 chose. */
+    private static Tracks playing(int playing, int aacBitrate) {
+        TrackGroup[] all = {
+                new TrackGroup("es", audio("251", "opus", 158_000, "es (dubbed)", C.ROLE_FLAG_DUB)),
+                new TrackGroup("en-webm", audio("251", "opus", 127_000, "en (original)", C.ROLE_FLAG_MAIN)),
+                new TrackGroup("en-mp4", audio("140", "mp4a.40.2", aacBitrate, "en (original)", C.ROLE_FLAG_MAIN))};
+        List<Tracks.Group> groups = new ArrayList<>();
+        for (int i = 0; i < all.length; i++) {
+            groups.add(new Tracks.Group(all[i], true, new int[]{C.FORMAT_HANDLED}, new boolean[]{i == playing}));
+        }
+        return new Tracks(ImmutableList.copyOf(groups));
+    }
+
+    private boolean pinned() {
+        for (TrackSelectionOverride override : selector.getParameters().overrides.values()) {
+            if (override.getType() == C.TRACK_TYPE_AUDIO) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    public void theOriginalAlreadyPlayingIsNotRestartedForAnotherCodec() {
+        adapter.selectFormat(FormatItem.AUDIO_51_AC3);
+        adapter.onTracksChanged(playing(1, 130_000));
+        assertFalse(pinned());
+
+        adapter.onTracksChanged(playing(1, 256_000)); // Premium's AAC is worth it
+        assertEquals("140", audioOverride()[1]);
+    }
+
+    @Test
+    public void aDubPlayingGivesWayAndTheOriginalStaysPinned() {
+        adapter.selectFormat(FormatItem.AUDIO_51_AC3);
+        adapter.onTracksChanged(playing(0, 130_000));
+        assertEquals("en (original)", audioOverride()[0]);
+
+        adapter.onTracksChanged(playing(2, 130_000)); // the pin took: dropping it would bring the dub back
+        assertEquals("en (original)", audioOverride()[0]);
+    }
+
     @Test
     public void noAudioTargetAtAllAlsoPlaysTheOriginal() {
         adapter.onTracksChanged(dubbedVideo());
@@ -403,6 +445,36 @@ public class Media3TrackAdapterAudioTest {
         adapter.selectFormat(offered("en (original)", "140"));
 
         assertEquals("en (original)", audioOverride()[0]);
+    }
+
+    /** Issue #747's video over HLS: names, order and ids as media3 reads them, no bitrate and no role. */
+    private static Tracks dubbedHls() {
+        String[][] renditions = {{"ja", "\u65e5\u672c\u8a9e - dubbed"}, {"pl", "polski - dubbed"},
+                {"tr", "T\u00fcrk\u00e7e - dubbed"}, {"en", "English - original"}};
+        List<Tracks.Group> groups = new ArrayList<>();
+        for (String[] rendition : renditions) {
+            Format low = audio("233:" + rendition[1], "mp4a.40.5", Format.NO_VALUE, null, 0).buildUpon()
+                    .setLanguage(rendition[0]).setLabel(rendition[1]).build();
+            Format high = low.buildUpon().setId("234:" + rendition[1]).setCodecs("mp4a.40.2").build();
+            groups.add(group(new TrackGroup("audio:" + rendition[1], low, high)));
+        }
+        return new Tracks(ImmutableList.copyOf(groups));
+    }
+
+    @Test
+    public void hlsPlaysTheOriginalThePickOrThePreferredLanguage() {
+        adapter.selectFormat(FormatItem.AUDIO_51_AC3); // no pick
+        adapter.onTracksChanged(dubbedHls());
+        assertEquals("234:English - original", audioOverride()[1]);
+
+        adapter.setPreferredAudioLanguages(Arrays.asList("pl-PL"), false);
+        adapter.onTracksChanged(dubbedHls());
+        assertEquals("234:polski - dubbed", audioOverride()[1]);
+
+        // A dub picked while the video still played over DASH, then its reload over HLS.
+        adapter.selectFormat(stored(audio("251", "opus", 158_000, "tr (dubbed)", C.ROLE_FLAG_DUB)));
+        adapter.onTracksChanged(dubbedHls());
+        assertEquals("T\u00fcrk\u00e7e - dubbed", audioOverride()[0]);
     }
 
     @Test

@@ -63,6 +63,10 @@
     <string name="meetune_eq_sound">Звук</string>
     <string name="meetune_eq_off">Выкл.</string>
     <string name="meetune_eq_note">Для музыки MeeTune; на видео MeeTube не влияет.</string>
+    <string name="meetune_eq_band_count">%1$d полос</string>
+    <string name="meetune_eq_devices">Отдельно для каждого устройства</string>
+    <string name="meetune_eq_devices_note">У телефона и у каждых наушников или колонки свой эквалайзер. Подключите устройство и настройте его здесь.</string>
+    <string name="meetune_eq_wired">Проводные наушники</string>
     <string name="meetune_eq_dynamic">Динамический</string>
     <string name="meetune_eq_manual">Вручную</string>
     <string name="meetune_eq_tone">Тембр</string>
@@ -292,7 +296,6 @@
     <string name="meetune_button_cast">Кнопка трансляции</string>
     <string name="meetune_button_queue">Кнопка очереди</string>
     <string name="meetune_button_comments">Кнопка комментариев</string>
-    <string name="meetune_button_summary">В нижнем ряду плеера</string>
     <string name="meetune_best_part_pill">Кнопка лучшего момента</string>
     <string name="meetune_fold">Когда панель скрывается</string>
     <string name="meetune_fold_both">Главная и Поиск</string>
@@ -347,6 +350,7 @@
     <string name="meetune_karaoke_delete_message">Удалить модель YkAI? MeeTune AI Karaoke выключится, пока вы не загрузите её снова.</string>
     <string name="meetune_karaoke_delete_failed">Не удалось удалить караоке. Попробуйте снова</string>
     <string name="meetune_spatial">Пространственный звук</string>
+    <string name="meetune_spatial_and_8d">Пространственный звук и 8D</string>
     <string name="meetune_spatial_off_summary">Песни в том виде, в каком записаны</string>
     <string name="meetune_spatial_light">Лёгкий</string>
     <string name="meetune_spatial_light_summary">Более широкая сцена в наушниках, близко к оригиналу</string>
@@ -355,7 +359,11 @@
     <string name="meetune_spatial_cinema">Кинотеатр</string>
     <string name="meetune_spatial_cinema_summary">Самый широкий и просторный, с более глубоким басом</string>
     <string name="meetune_spatial_wide">Широкий</string>
-    <string name="meetune_spatial_wide_summary">Чётко и широко, стерео раздвинуто с небольшим кроссфидом</string>
+    <string name="meetune_spatial_wide_summary">Чётко и широко, стерео раздвинуто</string>
+    <string name="meetune_spatial_orbit_summary">Песня медленно кружит вокруг головы, для наушников</string>
+    <string name="meetune_enhance">Улучшение звука</string>
+    <string name="meetune_enhanced">Улучшенный звук</string>
+    <string name="meetune_enhance_summary">Подстраивается под каждую песню: мягко поднимает глухие верха и слабый бас, смягчает резкий или гулкий звук. Песни, которые уже звучат ровно, почти не меняются</string>
     <string name="meetune_head_tracking">Отслеживание головы</string>
     <string name="meetune_head_tracking_summary">Звук остаётся на месте, когда вы поворачиваете голову, в наушниках с такой функцией. Начнёт работать со следующей песни</string>
     <string name="meetune_head_tracking_summary_none">Нужен пространственный звук этого телефона: наденьте наушники с его поддержкой и включите его в их настройках Bluetooth</string>
@@ -369,6 +377,10 @@
     <string name="meetune_loudness_summary">Приводит все песни к одной громкости. Если выкл., тихие и громкие песни альбома звучат как записаны. Начнёт работать со следующей песни</string>
     <string name="meetune_start_over">Начинать песни сначала</string>
     <string name="meetune_start_over_summary">Повторно включённая песня начинается сначала, а не с места, где вы остановились</string>
+    <string name="meetune_skip_silence">Пропуск тишины</string>
+    <string name="meetune_skip_silence_summary">Пропускает беззвучные части песен</string>
+    <string name="meetune_play_closed">Играть после закрытия приложения</string>
+    <string name="meetune_play_closed_summary">Песня и очередь после неё играют дальше, когда вы убираете MeeTube из недавних приложений. Если выключено, музыка останавливается вместе с приложением</string>
     <string name="meetune_smooth_switch">Плавная смена песен</string>
     <string name="meetune_lyrics_line">Текст над панелью песни</string>
     <string name="meetune_lyrics_line_summary">Строка, которая сейчас поётся, над панелью песни. Если выкл., текст открывается кнопкой «Текст»</string>
@@ -384,7 +396,7 @@
     <string name="meetune_stream_mobile">В мобильной сети</string>
     <string name="meetune_stream_note">Мобильная сеть включает точки доступа и другие лимитные сети</string>
     <string name="meetune_set_group_music">Музыка</string>
-    <string name="meetune_set_sound_playback">Звук и воспроизведение</string>
+    <string name="meetune_set_headphones">Наушники</string>
     <string name="meetune_speed_dial">Быстрый набор</string>
     <string name="meetune_cover_glow">Свечение обложек</string>
     <string name="meetune_cover_glow_summary">Мягкое свечение за каждой обложкой. Выключите для более плавной прокрутки</string>
@@ -439,6 +451,8 @@
     <string name="meetune_canvas_mobile_summary">Загружать фрагменты клипов и в мобильной сети, около 3 МБ на песню</string>
     <string name="meetune_canvas_light">Облегчённые фрагменты</string>
     <string name="meetune_canvas_light_summary">Вырезать фрагменты из видео 480p, примерно вдвое меньше</string>
+    <string name="meetune_canvas_lyrics">Текст песни на полноэкранном Canvas</string>
+    <string name="meetune_canvas_lyrics_summary">Коснитесь Canvas, чтобы скрыть кнопки, и текст появится внизу</string>
     <string name="meetune_canvas_note">Фрагмент загружается один раз и потом играет с телефона. Canvas замирает в режиме энергосбережения, когда телефон горячий и когда анимации выключены.</string>
     <string name="meetune_canvas_song_off">Без Canvas для этой песни</string>
     <string name="meetune_canvas_song_on">Показывать Canvas для этой песни</string>
@@ -528,6 +542,8 @@
     <string name="meetune_car_autoplay_summary">Когда выбранные песни закончатся, продолжат играть похожие.</string>
     <string name="meetune_car_lyrics">Текст на экране машины</string>
     <string name="meetune_car_lyrics_summary">Исполняемая строка показывается вместо названия песни. В плеере машины есть такой же переключатель.</string>
+    <string name="meetune_car_playlists_first">Сначала ваши плейлисты</string>
+    <string name="meetune_car_playlists_first_summary">В медиатеке машины ваши плейлисты идут перед понравившейся музыкой, загрузками и другими постоянными плитками.</string>
     <string name="meetune_car_note">В машине используется ваше качество потока. Скажите «Окей, Google, включи мои любимые песни в MeeTune» (или мои загрузки, недавние, мой микс или любую песню или исполнителя).</string>
     <string name="meetune_car_show">Показывать MeeTune в Android Auto</string>
     <string name="meetune_car_show_summary">Android Auto скрывает приложения не из Play Маркета, пока вы их не разрешите. Нажмите здесь, чтобы открыть его настройки, прокрутите вниз и нажмите «Версия» около 10 раз, затем откройте меню с тремя точками, «Настройки для разработчиков» и включите «Неизвестные источники». Переподключитесь к машине, и MeeTune появится рядом с другими музыкальными приложениями.</string>
@@ -595,4 +611,7 @@
     <string name="meetune_remove_cards_ask">Удалить из библиотеки (%1$d)? Созданные вами плейлисты будут удалены навсегда.</string>
     <string name="meetune_swipe_anywhere">Сворачивать свайпом вниз в любом месте</string>
     <string name="meetune_swipe_anywhere_summary">Свайп вниз от любой части плеера сворачивает его. Если выкл., только свайп, начатый сверху</string>
+    <string name="meetune_lrc_folder">Тексты для музыки на телефоне</string>
+    <string name="meetune_lrc_folder_summary">Выберите папку с песнями, чтобы приложение могло читать их файлы .lrc. Тексты внутри самих файлов песен показываются и без этого</string>
+    <string name="meetune_lrc_folder_set">Тексты из этой папки будут показаны вместе с песнями</string>
 </resources>

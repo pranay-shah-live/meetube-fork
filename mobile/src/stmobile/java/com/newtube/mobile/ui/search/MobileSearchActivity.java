@@ -75,7 +75,8 @@ import java.util.List;
  *   <li>The mic button runs {@link RecognizerIntent#ACTION_RECOGNIZE_SPEECH} via
  *       {@code startActivityForResult}; the recognized text is dropped into the field and
  *       searched. If voice is unavailable (e.g. emulator) it simply falls back to text input
- *       without crashing.</li>
+ *       without crashing. With a language of offline voice search on ({@link VoiceSearch}), the
+ *       button listens in the app instead.</li>
  * </ul>
  */
 public class MobileSearchActivity extends MobileActivity
@@ -83,6 +84,7 @@ public class MobileSearchActivity extends MobileActivity
     private static final int SCROLL_END_THRESHOLD_ITEMS = 20; // asked early, as Home (16 + a screen): the next page is in before you get there
     private static final int REQUEST_VOICE = 5001;
     private static final int REQUEST_HUM = 5002;
+    private static final int REQUEST_VOICE_MIC = 5003;
     /** Pause after the last keystroke before hitting the suggest endpoint. */
     private static final long SUGGEST_DEBOUNCE_MS = 200;
 
@@ -323,6 +325,29 @@ public class MobileSearchActivity extends MobileActivity
         View frost = findViewById(R.id.mobile_search_frost); // solid behind the status bar, fading below the chips
         frost.getLayoutParams().height += delta;
         frost.requestLayout();
+        fadeSuggestions();
+    }
+
+    /**
+     * MEETUBE(issue #797): the suggestions lie over the frost, and the pills only tint what is under
+     * them, so scrolled rows read through the search text. They melt into the page under the bar.
+     */
+    private void fadeSuggestions() {
+        float density = getResources().getDisplayMetrics().density;
+        int bar = mStatusTop + getResources().getDimensionPixelSize(R.dimen.mobile_title_bar_height);
+        int page = androidx.core.content.ContextCompat.getColor(this, R.color.mobile_color_background);
+        int solid = bar - Math.round(6 * density); // the pills' foot
+        android.graphics.drawable.LayerDrawable fade = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[] {new android.graphics.drawable.ColorDrawable(page),
+                        new android.graphics.drawable.GradientDrawable(
+                                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                                new int[] {page, page & 0xFFFFFF})});
+        fade.setLayerGravity(0, android.view.Gravity.TOP | android.view.Gravity.FILL_HORIZONTAL);
+        fade.setLayerHeight(0, solid);
+        fade.setLayerGravity(1, android.view.Gravity.TOP | android.view.Gravity.FILL_HORIZONTAL);
+        fade.setLayerInsetTop(1, solid);
+        fade.setLayerHeight(1, Math.round(18 * density));
+        mSuggestions.setForeground(fade);
     }
 
     /** The results run under the gesture bar as on Home; the floating bar and the lists lift by it instead. */
@@ -514,6 +539,7 @@ public class MobileSearchActivity extends MobileActivity
     }
 
     private void setupSuggestions() {
+        fadeSuggestions();
         mTagAdapter = new SearchTagAdapter(this::onTagClicked, this::onTagLongClicked, this::onTagInserted);
         mSuggestions.setAdapter(mTagAdapter);
     }
@@ -1618,10 +1644,33 @@ public class MobileSearchActivity extends MobileActivity
             } else {
                 android.widget.Toast.makeText(this, R.string.mobile_search_hum_mic, android.widget.Toast.LENGTH_LONG).show();
             }
+        } else if (requestCode == REQUEST_VOICE_MIC) {
+            if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startOfflineVoiceSearch();
+            } else {
+                android.widget.Toast.makeText(this, R.string.voice_offline_mic, android.widget.Toast.LENGTH_LONG).show();
+            }
         }
     }
 
+    private void startOfflineVoiceSearch() {
+        hideKeyboard();
+        VoiceSearch.start(this, spoken -> {
+            setQueryText(spoken);
+            submitSearch(spoken);
+        });
+    }
+
     private void launchVoiceRecognition() {
+        // MEETUBE(offline voice search): the add-on, once a language of it is downloaded.
+        if (!com.newtube.mobile.voice.VoicePack.ready(this).isEmpty()) {
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startOfflineVoiceSearch();
+            } else {
+                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQUEST_VOICE_MIC);
+            }
+            return;
+        }
         // Issue #558: no SpeechRecognizer gate. Phones without Google (HONOR, China) can have
         // a voice input activity but no RecognitionService, and the gate sent them to the keyboard.
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);

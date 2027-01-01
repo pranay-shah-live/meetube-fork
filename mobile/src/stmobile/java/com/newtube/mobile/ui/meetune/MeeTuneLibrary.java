@@ -327,16 +327,24 @@ public final class MeeTuneLibrary {
 
     /**
      * A song's Add to playlist. Signed in: straight to the YouTube playlists (New playlist first), not
-     * a sheet with one more tap to get there. Signed out: a phone playlist (New playlist first).
+     * a sheet with one more tap to get there. Signed out, or with playlists made on the phone too (#829):
+     * the sheet with the phone's playlists (New playlist first).
      */
     static void addSheet(Activity a, MusicApi.Item song) {
-        if (MusicApi.signedIn(a)) {
+        if (MusicApi.signedIn(a) && !hasPhonePlaylist(a)) {
             com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil.showAddToPlaylistDialog(a, MeeTune.video(song), null);
             return;
         }
         List<MusicApi.Item> one = new ArrayList<>();
         one.add(song);
-        addSheet(a, one, new ArrayList<>());
+        addSheet(a, one);
+    }
+
+    private static boolean hasPhonePlaylist(Activity a) {
+        for (MusicApi.Item card : shelf(a).items) {
+            if (isPlaylist(card.browseId)) return true;
+        }
+        return false;
     }
 
     /** Several songs' Add to playlist (issue #719): the phone's playlists, then the account's when signed in. */
@@ -391,6 +399,10 @@ public final class MeeTuneLibrary {
         for (com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo list : account) {
             MeeTuneSongMenu.row(content, R.drawable.ic_player_queue, list.getTitle(), null, () -> {
                 popup.dismiss();
+                if (one.size() == 1 && list.isSelected()) {
+                    MobileSnackbar.show(a, a.getString(R.string.meetune_already_in, list.getTitle()));
+                    return;
+                }
                 addToAccount(a, list, one);
             });
         }
@@ -478,7 +490,7 @@ public final class MeeTuneLibrary {
             boolean[] picked = new boolean[lists.size()];
             for (int i = 0; i < names.length; i++) {
                 MeeTuneSpotify.Playlist p = lists.get(i);
-                names[i] = p.name + " (" + a.getResources().getQuantityString(R.plurals.meetune_playlist_count, p.count, p.count) + ")";
+                names[i] = p.count < 0 ? p.name : p.name + " (" + a.getResources().getQuantityString(R.plurals.meetune_playlist_count, p.count, p.count) + ")";
             }
             new MaterialAlertDialogBuilder(a, R.style.MobileAlertDialog_GlassCheck)
                     .setTitle(R.string.meetune_spotify_import)

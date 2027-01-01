@@ -86,6 +86,7 @@ public final class SettingsPageFragment extends Fragment implements SettingsAdap
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_mobile_settings_page, container, false);
+        com.newtube.mobile.ui.common.Look.dress(view); // MEETUBE(themes)
         mTitle = view.findViewById(R.id.settings_title);
         mList = view.findViewById(R.id.settings_list);
         // MEETUBE(settings back): a beat for the button's press (animator/press_3d) to show before the page goes.
@@ -218,6 +219,9 @@ public final class SettingsPageFragment extends Fragment implements SettingsAdap
         if (SettingsPages.SMART_OFFLINE.equals(mPageId)) { // MEETUBE(issue #301): the batch line follows the queue
             com.newtube.mobile.downloads.DownloadRegistry.instance(requireContext()).addListener(mDownloadsChanged);
         }
+        if (SettingsPages.VOICE.equals(mPageId)) { // MEETUBE(offline voice search): the downloads' percent
+            com.newtube.mobile.voice.VoicePack.watch(this::rebuild);
+        }
     }
 
     private final com.newtube.mobile.downloads.DownloadRegistry.Listener mDownloadsChanged = this::rebuild;
@@ -225,6 +229,9 @@ public final class SettingsPageFragment extends Fragment implements SettingsAdap
     @Override
     public void onPause() {
         com.newtube.mobile.downloads.DownloadRegistry.instance(requireContext()).removeListener(mDownloadsChanged);
+        if (SettingsPages.VOICE.equals(mPageId)) {
+            com.newtube.mobile.voice.VoicePack.watch(null);
+        }
         super.onPause();
     }
 

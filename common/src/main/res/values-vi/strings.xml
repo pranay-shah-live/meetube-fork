@@ -171,6 +171,7 @@
   <string name="card_title_lines_num">Số dòng tiêu đề thẻ</string>
   <string name="card_auto_scrolled_title">Tự động cuộn tiêu đề đã cắt</string>
   <string name="share_link">Chia sẻ liên kết</string>
+  <string name="open_in_youtube">Mở trong YouTube</string>
   <string name="subscribe_to_channel">Đăng ký kênh</string>
   <string name="wait_data_loading">Vui lòng đợi trong khi dữ liệu đang tải…</string>
   <string name="auto_frame_rate_pause">Tốc độ khung hình tự động (tạm dừng khi chuyển đổi)</string>
@@ -781,4 +782,11 @@
   <string name="app_restore_desc">LƯU Ý: Tệp zip chứa dữ liệu sao lưu cần được sao chép vào thư mục này theo cách thủ công hoặc sử dụng trình quản lý tệp, chọn \'Mở bằng\'</string>
   <string name="local_backup_not_supported">Tính năng sao lưu tự động trên Android TV phiên bản 11+ không được hỗ trợ do các hạn chế của hệ thống. Hãy sử dụng Google Drive thay thế.</string>
   <string name="stable_restore">Khôi phục phiên bản ổn định (mọi dữ liệu sẽ bị mất)</string>
+    <string name="subscribe_on_phone">Đăng ký trên điện thoại này</string>
+    <string name="unsubscribe_on_phone">Hủy đăng ký trên điện thoại này</string>
+    <string name="subscribed_on_phone">%1$s đã có trong danh sách đăng ký trên điện thoại này</string>
+    <string name="unsubscribed_on_phone">Đã xóa %1$s khỏi điện thoại này</string>
+    <string name="unpin_playlist">Xóa danh sách phát khỏi thanh bên</string>
+    <string name="subtitle_white_glass">Chữ trắng trên kính mờ</string>
+    <string name="channel_sort_failed">Không sắp xếp được kênh này. Hãy thử lại.</string>
 </resources>

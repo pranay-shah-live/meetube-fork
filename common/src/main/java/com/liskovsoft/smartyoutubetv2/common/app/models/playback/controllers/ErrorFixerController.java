@@ -53,6 +53,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
      */
     private io.reactivex.rxjava3.disposables.Disposable mSwapAction;
     private String mSwapNotedVideoId;
+    /** MEETUBE(issue #845): the video whose long stall already had its new links and connection. */
+    private String mFreshRouteVideoId;
     private boolean mSwapAnswerCached;
     /** Which onMediaRefusedAhead a walk's callbacks belong to (a later one or a teardown retires them). */
     private int mSwapToken;
@@ -106,7 +108,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
     // resetAutoFixCap() nulls that one, see registerAutoFixAndCheckCap.
     private String mSamePositionVideoId;
     // Dead state: the cap tripped on a connectivity-class error and auto-fixing stopped. A play tap
-    // now means "retry" (onPlayClicked/onPauseClicked), a timer retries on the escalating backoff
+    // now means "retry" (onPlayClicked), a timer retries on the escalating backoff
     // below, and a default-network callback retries as soon as connectivity provably returns.
     private boolean mErrorCapped;
     /**
@@ -175,8 +177,8 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         // NEWTUBE(buffer-rescue): a branch here used to read "VOD + subtitles on" as "the
         // subtitles are what's hanging", call disableSubtitles() and reload. On a slow link that
         // attribution is simply wrong - a subtitle sidecar is a few KB and is never why 20s of
-        // buffering accumulated - and the price was permanent: disableSubtitles() writes two
-        // PERSISTED preferences, so one bad tunnel left the user with captions switched off for
+        // buffering accumulated - and the price was permanent: disableSubtitles() then wrote
+        // two PERSISTED preferences, so one bad tunnel left the user with captions switched off for
         // good, silently, across restarts. Genuine subtitle failures still disable them, on the
         // two paths that have actual evidence for it (a 429/500 on the subtitle renderer and
         // ERROR_TYPE_RENDERER/RENDERER_INDEX_SUBTITLE). A long stall now falls through to the
@@ -190,7 +192,11 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             //switchNextEngine();
             //restartEngine();
 
-            lowerVideoQuality();
+            if (isPausedByUser()) {
+                mBufferingDetector.onStartBuffering(); // a reload would start it by itself: look again later
+            } else if (!takeFreshRoute()) {
+                lowerVideoQuality();
+            }
         }
     }
 
@@ -251,6 +257,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             clearPlaybackNotice(); // a different video: the previous one's reason is not this one's
             disposeSwap();
             mSwapNotedVideoId = null;
+            mFreshRouteVideoId = null;
             mVideoDecoderFallbackVideoId = null;
             mAudioDecoderFallbackVideoId = null;
         }
@@ -267,13 +274,17 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         }
     }
 
-    @Override
-    public void onPauseClicked() {
-        // Same dead-state retry: the play/pause toggle may dispatch pause first (playWhenReady was
-        // still set when the error hit), so the FIRST tap on the only visible affordance lands here.
-        if (mErrorCapped) {
-            retryNow(true);
-        }
+    /**
+     * The video is stuck and only a retry moves it on. playWhenReady is still set then, so a
+     * play/pause toggle asks this first: its first tap is a retry, not a pause.
+     */
+    public boolean waitsForPlay() {
+        return mErrorCapped || mVideoLoaderController != null && mVideoLoaderController.isDenied();
+    }
+
+    /** Paused while stuck: it stays paused, and Play retries it. */
+    private boolean isPausedByUser() {
+        return getPlayer() != null && !getPlayer().getPlayWhenReady();
     }
 
     @Override
@@ -286,7 +297,7 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         // is a discrete user-driven event, not a timer - the "don't re-hammer a slow-but-alive
         // link" invariant the budget protects is untouched. Without this the only affordance was a
         // one-line notice in a ~190dp video box that the user had to notice and tap.
-        if (mErrorCapped && mAutoRetryAttempt >= AUTO_RETRY_BACKOFF_MS.length) {
+        if (mErrorCapped && mAutoRetryAttempt >= AUTO_RETRY_BACKOFF_MS.length && !isPausedByUser()) {
             NetPath.log(NetPath.context() + " recovery-foreground-retry attempts=" + mAutoRetryAttempt
                     + ' ' + NetPath.networkSnapshot(getContext()));
             mAutoRetryAttempt = 0;
@@ -1113,6 +1124,13 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             return;
         }
 
+        // A retry reloads the video and plays it: one paused while stuck started by itself.
+        if (isPausedByUser()) {
+            NetPath.log(NetPath.context() + " recovery-auto-retry held reason=paused trigger=" + trigger);
+            getPlayer().showPlaybackNotice(getContext().getString(R.string.msg_player_no_connection_tap));
+            return;
+        }
+
         if (connectivityEdge) {
             mAutoRetryAttempt = 0;
             mNextAutoRetryAtMs = 0;
@@ -1565,9 +1583,9 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         return getPlayer() != null && !FormatItem.SUBTITLE_NONE.equals(getPlayer().getSubtitleFormat());
     }
 
+    /** MEETUBE(issue #798): for this video only. Saved, one refused request (HTTP 429) turned captions off for good. */
     private void disableSubtitles() {
-        getPlayerData().setSubtitlesPerChannelEnabled(false); // Important!
-        getPlayerData().setFormat(FormatItem.SUBTITLE_NONE);
+        getPlayerData().setTempSubtitleFormat(FormatItem.SUBTITLE_NONE);
     }
 
     private boolean isStreamEnded() {
@@ -1577,6 +1595,32 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
 
         return getVideo().isLiveEnd && getPlayer().getDurationMs() > 0
                 && getPlayer().getDurationMs() - getPlayer().getPositionMs() < STREAM_END_THRESHOLD_MS;
+    }
+
+    /**
+     * MEETUBE(issue #845): some 4K videos crawled at 500 Kbps on a fast network until the app was
+     * restarted. A slow connection or link gives no error, so nothing ever left it. The first long
+     * stall of a video now reloads it where it was, with new links over a new connection; only
+     * a second one means the network itself is slow, and lowers the quality.
+     * @return false when this video had its turn, or can't have one (live)
+     */
+    private boolean takeFreshRoute() {
+        Video video = getVideo();
+        if (!isOfflineVideo() || video.videoId == null || mAutoReloadPending || mVideoLoaderController == null
+                || Helpers.equals(video.videoId, mFreshRouteVideoId)) {
+            return false;
+        }
+
+        mFreshRouteVideoId = video.videoId;
+        mAutoFixVideoId = video.videoId; // onNewVideo knows the reload as ours by it
+        NetPath.log(NetPath.context() + " recovery-fresh-route video=" + video.videoId
+                + " pos=" + getPlayer().getPositionMs() + ' ' + NetPath.networkSnapshot(getContext()));
+        // With history off nothing else remembers the spot, and the reload began at 0.
+        video.pendingPosMs = getPlayer().getHistoryPositionMs();
+        getPlayer().leaveSlowRoute();
+        com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.instance().invalidateCache();
+        scheduleAutoReload(true);
+        return true;
     }
 
     private boolean isOfflineVideo() {

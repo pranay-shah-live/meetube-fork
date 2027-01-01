@@ -50,7 +50,8 @@ public class VideoStateService implements ProfileChangeListener {
         restoreState();
     }
 
-    public static VideoStateService instance(Context context) {
+    /** MEETUBE: the phone app creates it on a worker thread at launch; whoever asks before it is ready waits for it. */
+    public static synchronized VideoStateService instance(Context context) {
         if (sInstance == null && context != null) {
             sInstance = new VideoStateService(context.getApplicationContext());
         }
@@ -60,6 +61,15 @@ public class VideoStateService implements ProfileChangeListener {
 
     public List<State> getStates() {
         return mStates;
+    }
+
+    /** MEETUBE(history): what was watched on this phone, newest first, as History lists it. */
+    public List<Video> getHistory() {
+        List<Video> videos = new ArrayList<>();
+        for (State state : mStates) {
+            videos.add(0, state.forHistory());
+        }
+        return videos;
     }
 
     public @Nullable State getLastState() {
@@ -122,7 +132,7 @@ public class VideoStateService implements ProfileChangeListener {
         return mSessionStartTimeMs;
     }
 
-    private void restoreState() {
+    private synchronized void restoreState() {
         mStates.clear();
         String data = mPrefs.getStateUpdaterData();
 
